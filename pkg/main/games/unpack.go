@@ -195,6 +195,7 @@ func unzipTo(ctx context.Context, file, dir string) (string, error) {
 	items := z.File
 	for itemIndex := range items {
 		f := items[itemIndex]
+
 		if err := ctx.Err(); err != nil {
 			return "", err
 		}
@@ -243,7 +244,7 @@ func unzipFile(f *zip.File, dst string) error {
 		return err
 	}
 
-	if _, err := io.Copy(out, in); err != nil {
+	if _, err := io.Copy(out, in); err != nil { //nolint:gosec // the admin's own game archives
 		out.Close()
 
 		return err

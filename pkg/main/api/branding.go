@@ -144,7 +144,7 @@ func HandleBrandFavicon(c *gin.Context) {
 // HandleBrandManifest is the web app manifest with the site's name and
 // icon (/brand/manifest.webmanifest).
 func HandleBrandManifest(c *gin.Context) {
-	m := map[string]any{}
+	m := make(map[string]any)
 
 	if data, err := os.ReadFile("./static/manifest.webmanifest"); err == nil {
 		_ = json.Unmarshal(data, &m)

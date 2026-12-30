@@ -5,10 +5,15 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/syncops"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/worker"
 	"github.com/gin-gonic/gin"
@@ -75,5 +80,67 @@ func TestQueueCancelReplyShape(t *testing.T) {
 	code, body = cancel("12345")
 	if code != http.StatusNotFound || body["success"] != false || body["error"] == nil {
 		t.Errorf("unknown id = %d %v, want 404 with success:false and an error", code, body)
+	}
+}
+
+// TestStructureAPI: a source path the group doesn't import from is answered
+// with an error (it crashed), and disabledisallowed takes a file whose name
+// holds a disallowed string.
+func TestStructureAPI(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	root := t.TempDir()
+	imp := filepath.Join(root, "in", "movies")
+	refusedImportSetup(t, imp, filepath.Join(root, "lib"))
+
+	file := filepath.Join(imp, "Some.Film.2020-BADGROUP", "clip.mkv")
+	makeOldClip(t, file)
+
+	r := gin.New()
+	r.POST("/s", apiStructure)
+
+	post := func(source string, disableDisallowed bool) int {
+		t.Helper()
+
+		body, err := json.Marshal(map[string]any{
+			"folder": filepath.Dir(file), "grouptype": "movie", "configentry": "EN",
+			"sourcepathtemplate": source, "targetpathtemplate": "lib", "forceid": 12,
+			"disableruntimecheck": true, "disabledisallowed": disableDisallowed,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		req := httptest.NewRequest(http.MethodPost, "/s", strings.NewReader(string(body)))
+		req.Header.Set("Content-Type", "application/json")
+
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+
+		return w.Code
+	}
+
+	if got := post("lib", false); got != http.StatusBadRequest {
+		t.Errorf("a path the group doesn't import from: %d", got)
+	}
+
+	if got := post("import", false); got != http.StatusOK {
+		t.Errorf("disallowed name: %d", got)
+	}
+
+	if _, err := os.Stat(file); err != nil {
+		t.Fatal("the disallowed file was taken without disabledisallowed")
+	}
+
+	if got := post("import", true); got != http.StatusOK {
+		t.Errorf("with disabledisallowed: %d", got)
+	}
+
+	if database.Getdatarow[uint](false, "select count() from movie_files where movie_id = 12") != 1 {
+		t.Error("not imported with disabledisallowed")
+	}
+
+	if len(config.GetSettingsPath("import").Disallowed) != 1 {
+		t.Error("the path's disallowed strings were changed for later imports")
 	}
 }

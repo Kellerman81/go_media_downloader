@@ -191,7 +191,7 @@ func (s *Scraper) getOrCreateSerie(_ context.Context) error {
 		return fmt.Errorf("failed to create series '%s': %w", s.config.SerieName, err)
 	}
 
-	s.dbserieID = uint(lastID) //nolint:gosec // safe: value within target type range
+	s.dbserieID = uint(lastID) // safe: value within target type range
 	logger.Logtype(logger.StatusInfo, 0).
 		Str("site", s.config.SiteName).
 		Str("series", s.config.SerieName).
@@ -647,6 +647,8 @@ func (s *Scraper) Scrape(ctx context.Context, firstpageonly bool) (int, error) {
 		maxPages = 1
 	}
 
+	prevFirst := -1
+
 	for page := range maxPages {
 		logger.Logtype(logger.StatusInfo, 0).
 			Str("site", s.config.SiteName).
@@ -674,6 +676,19 @@ func (s *Scraper) Scrape(ctx context.Context, firstpageonly bool) (int, error) {
 
 			break
 		}
+
+		// An index that clamps the page parameter serves the same hits
+		// again; without this the loop ran 1000 pages, 10 s apart.
+		if page > 0 && hits[0].ClipID == prevFirst {
+			logger.Logtype(logger.StatusInfo, 0).
+				Str("site", s.config.SiteName).
+				Int("page", page).
+				Msg("Page repeats the previous page, stopping")
+
+			break
+		}
+
+		prevFirst = hits[0].ClipID
 
 		dbFailures := 0
 		for hitIndex := range hits {

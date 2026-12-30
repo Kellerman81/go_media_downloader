@@ -15,19 +15,23 @@ import (
 
 // ffProbeStream is one stream entry from ffprobe JSON output.
 type ffProbeStream struct {
-	Tags           map[string]string `json:"tags"`
-	CodecName      string            `json:"codec_name"`
-	CodecTagString string            `json:"codec_tag_string"`
-	CodecType      string            `json:"codec_type"`
-	Height         int               `json:"height,omitempty"`
-	Width          int               `json:"width,omitempty"`
-	SampleRate     string            `json:"sample_rate"`
-	Channels       int               `json:"channels"`
-	BitRate        string            `json:"bit_rate"`
-	Duration       string            `json:"duration"`
-	Disposition    struct {
-		Default int `json:"default"`
-	} `json:"disposition"`
+	Tags           map[string]string        `json:"tags"`
+	CodecName      string                   `json:"codec_name"`
+	CodecTagString string                   `json:"codec_tag_string"`
+	CodecType      string                   `json:"codec_type"`
+	Height         int                      `json:"height,omitempty"`
+	Width          int                      `json:"width,omitempty"`
+	SampleRate     string                   `json:"sample_rate"`
+	Channels       int                      `json:"channels"`
+	BitRate        string                   `json:"bit_rate"`
+	Duration       string                   `json:"duration"`
+	Disposition    ffProbeStreamDisposition `json:"disposition"`
+}
+
+type ffProbeStreamDisposition struct {
+	Default int `json:"default"`
+	// AttachedPic marks a cover picture stored as a video stream (MP4, MP3).
+	AttachedPic int `json:"attached_pic"`
 }
 
 // language returns the stream's language tag. ffprobe normally emits the
@@ -105,7 +109,7 @@ func buildFFProbeCmd(ctx context.Context, file string) *exec.Cmd {
 		"-show_entries",
 		"format=filename,duration,bit_rate:format_tags:"+
 			"stream=codec_name,codec_tag_string,codec_type,height,width,sample_rate,bit_rate,channels:"+
-			"stream_tags=language,Language:stream_disposition=default:error",
+			"stream_tags=language,Language:stream_disposition=default,attached_pic:error",
 		file,
 	)
 }
@@ -208,7 +212,15 @@ func ExecCmdJSON[T mediaInfoJSON | ffProbeJSON](
 	cmd.Stderr = stdErr
 	if err := cmd.Run(); err != nil {
 		return errors.New(
-			logger.JoinStrings("error running cmd [", stdErr.String(), "] ", err.Error(), " [", outputBuf.String(), "]"),
+			logger.JoinStrings(
+				"error running cmd [",
+				stdErr.String(),
+				"] ",
+				err.Error(),
+				" [",
+				outputBuf.String(),
+				"]",
+			),
 		)
 	}
 

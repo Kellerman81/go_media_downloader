@@ -70,7 +70,17 @@ func Place(ctx context.Context, lat, lon float64, lang string) (place, country s
 	}
 
 	a := r.Address
-	items := []string{a.City, a.Town, a.Village, a.Municipality, a.Hamlet, a.County, a.State, r.Name}
+	items := []string{
+		a.City,
+		a.Town,
+		a.Village,
+		a.Municipality,
+		a.Hamlet,
+		a.County,
+		a.State,
+		r.Name,
+	}
+
 	for itemIndex := range items {
 		v := items[itemIndex]
 		if v = strings.TrimSpace(v); v != "" {
@@ -115,6 +125,7 @@ func Search(ctx context.Context, query, lang string, limit int) ([]Hit, error) {
 
 	hits := make([]Hit, 0, len(rows))
 	items := rows
+
 	for itemIndex := range items {
 		r := items[itemIndex]
 		lat, err1 := strconv.ParseFloat(r.Lat, 64)

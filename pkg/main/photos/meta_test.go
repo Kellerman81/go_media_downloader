@@ -171,3 +171,46 @@ func TestExifThumbnail(t *testing.T) {
 		t.Fatalf("PNG has a preview of %d bytes", len(got))
 	}
 }
+
+// TestReadTIFFXMPAfterTags: an XMP block inside the EXIF is read after the
+// other tags, so its date wins over the EXIF DateTime (file changed).
+func TestReadTIFFXMPAfterTags(t *testing.T) {
+	dateTime := []byte("2020:01:02 03:04:05\x00")
+	xmp := []byte(`<x:xmpmeta exif:DateTimeOriginal="2019:05:06 07:08:09"/>`)
+
+	// Header, IFD at 8 with two entries, data after the IFD.
+	b := []byte("II*\x00\x08\x00\x00\x00")
+	b = binary.LittleEndian.AppendUint16(b, 2)
+	dataOff := uint32(8 + 2 + 2*12 + 4)
+
+	entry := func(tag, typ uint16, value []byte, off uint32) {
+		b = binary.LittleEndian.AppendUint16(b, tag)
+		b = binary.LittleEndian.AppendUint16(b, typ)
+		b = binary.LittleEndian.AppendUint32(b, uint32(len(value)))
+		b = binary.LittleEndian.AppendUint32(b, off)
+	}
+
+	entry(tagXMP, 7, xmp, dataOff)
+	entry(tagDateTime, 2, dateTime, dataOff+uint32(len(xmp)))
+	b = binary.LittleEndian.AppendUint32(b, 0)
+	b = append(b, xmp...)
+	b = append(b, dateTime...)
+
+	var m Meta
+
+	readTIFF(b, &m)
+
+	if want := time.Date(
+		2019,
+		5,
+		6,
+		7,
+		8,
+		9,
+		0,
+		time.UTC,
+	); !m.Taken.Equal(want) ||
+		m.TakenSource != "xmp" {
+		t.Errorf("taken %v (%s), want %v (xmp)", m.Taken, m.TakenSource, want)
+	}
+}

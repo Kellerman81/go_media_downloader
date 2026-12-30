@@ -121,8 +121,17 @@ func libraryCoverFile(typ string, id *uint64) (string, error) {
 		}
 	}
 
-	stored := database.Getdatarow[string](false,
-		logger.JoinStrings("SELECT COALESCE(", src.Column, ", '') FROM ", src.Table, " WHERE id = ?"), id)
+	stored := database.Getdatarow[string](
+		false,
+		logger.JoinStrings(
+			"SELECT COALESCE(",
+			src.Column,
+			", '') FROM ",
+			src.Table,
+			" WHERE id = ?",
+		),
+		id,
+	)
 
 	sourceURL := calendarImageURL(&stored, src.Base)
 
@@ -254,26 +263,69 @@ func localCover(kind string, id *uint64) (string, error) {
 		return "", errNoCover
 	}
 
-	return cachedCoverWith(kind, *id, logger.JoinStrings("local:", loc), func() ([]byte, string, error) {
-		if img := folderCover(filepath.Dir(loc)); img != "" {
-			f, err := os.Open(img)
-			if err != nil {
-				return nil, "", err
+	// A file whose cover couldn't be used (none, or broken: a picture
+	// frame cut off at 10 MB) isn't read again until it or its folder
+	// changes; the hourly retry read and decoded such covers again and
+	// again.
+	state := localCoverState(loc)
+	if failed, ok := localCoverFailed.Load(loc); ok && failed.(string) == state {
+		return "", errNoCover
+	}
+
+	path, err := cachedCoverWith(
+		kind,
+		*id,
+		logger.JoinStrings("local:", loc),
+		func() ([]byte, string, error) {
+			if img := folderCover(filepath.Dir(loc)); img != "" {
+				f, err := os.Open(img)
+				if err != nil {
+					return nil, "", err
+				}
+				defer f.Close()
+
+				data, err := readCover(f)
+
+				return data, filepath.Ext(img), err
 			}
-			defer f.Close()
 
-			data, err := readCover(f)
+			data, mimeType := tags.ReadCoverData(loc)
+			if len(data) == 0 {
+				return nil, "", errNoCover
+			}
 
-			return data, filepath.Ext(img), err
-		}
+			return data, mimeType, nil
+		},
+	)
+	if err != nil && state != "" {
+		localCoverFailed.Store(loc, state)
+	}
 
-		data, mimeType := tags.ReadCoverData(loc)
-		if len(data) == 0 {
-			return nil, "", errNoCover
-		}
+	return path, err
+}
 
-		return data, mimeType, nil
-	})
+// localCoverFailed are the files (container paths) whose cover couldn't be
+// used, with their localCoverState then.
+var localCoverFailed sync.Map
+
+// localCoverState names the times of a file and its folder (a cover image
+// added to the folder changes the folder's): "" when it can't be read.
+func localCoverState(loc string) string {
+	st, err := os.Stat(loc)
+	if err != nil {
+		return ""
+	}
+
+	dir, err := os.Stat(filepath.Dir(loc))
+	if err != nil {
+		return ""
+	}
+
+	return logger.JoinStrings(
+		strconv.FormatInt(st.ModTime().UnixNano(), 36), ":",
+		strconv.FormatInt(st.Size(), 36), ":",
+		strconv.FormatInt(dir.ModTime().UnixNano(), 36),
+	)
 }
 
 // comicPageCover is the first page of a comic's first archive (dbcomic id).
@@ -291,14 +343,19 @@ func comicPageCover(id *uint64) (string, error) {
 		return "", errNoCover
 	}
 
-	return cachedCoverWith("comic", *id, logger.JoinStrings("page:", loc), func() ([]byte, string, error) {
-		b, name, err := comics.Page(context.Background(), loc, 0)
-		if err != nil {
-			return nil, "", err
-		}
+	return cachedCoverWith(
+		"comic",
+		*id,
+		logger.JoinStrings("page:", loc),
+		func() ([]byte, string, error) {
+			b, name, err := comics.Page(context.Background(), loc, 0)
+			if err != nil {
+				return nil, "", err
+			}
 
-		return b, filepath.Ext(name), nil
-	})
+			return b, filepath.Ext(name), nil
+		},
+	)
 }
 
 // folderCover returns the cover image of a folder, if it has one.
@@ -436,7 +493,11 @@ func shrinkCachedCover(dir, base, path string) string {
 		return p
 	}
 
-	if st2, err := os.Stat(out); err == nil && st2.Size() >= st.Size() {
+	//nolint:gosec // out is the cover cache file saveCover wrote
+	if st2, err := os.Stat(
+		out,
+	); err == nil &&
+		st2.Size() >= st.Size() {
 		keptCovers.Store(out, struct{}{})
 	}
 
@@ -540,10 +601,15 @@ func frameCover(kind string, id *uint64) (string, error) {
 		return "", errNoCover
 	}
 
-	return cachedCoverWith(kind, *id, logger.JoinStrings("frame:", loc), func() ([]byte, string, error) {
-		data, err := grabFrame(loc)
-		return data, ".jpg", err
-	})
+	return cachedCoverWith(
+		kind,
+		*id,
+		logger.JoinStrings("frame:", loc),
+		func() ([]byte, string, error) {
+			data, err := grabFrame(loc)
+			return data, ".jpg", err
+		},
+	)
 }
 
 // HandleLibraryThumb serves a frame of an episode file as its thumbnail
@@ -596,10 +662,15 @@ func episodeThumbFile(id *uint64) (string, error) {
 		return "", errNoCover
 	}
 
-	return cachedCoverWith("epthumb", *id, logger.JoinStrings("frame:", loc), func() ([]byte, string, error) {
-		data, err := grabFrame(loc)
-		return data, ".jpg", err
-	})
+	return cachedCoverWith(
+		"epthumb",
+		*id,
+		logger.JoinStrings("frame:", loc),
+		func() ([]byte, string, error) {
+			data, err := grabFrame(loc)
+			return data, ".jpg", err
+		},
+	)
 }
 
 // cachedColumnImage loads an image a db* column names (query by db ID),

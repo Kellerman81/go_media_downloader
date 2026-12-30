@@ -446,8 +446,11 @@ func TestLibraryExtraFilters(t *testing.T) {
 	out = renderComponentToString(renderLibraryExtraFilters(g, libQuery{Genre: "Horror"}))
 
 	wants := []string{
-		`<input type="hidden" name="genre" value="Horror">`, `value="Horror" checked`, `value="Comedy" onchange`,
-		`<input type="hidden" name="res" value="">`, `name="year_from"`,
+		`<input type="hidden" name="genre" value="Horror">`,
+		`value="Horror" checked`,
+		`value="Comedy" onchange`,
+		`<input type="hidden" name="res" value="">`,
+		`name="year_from"`,
 	}
 	for wantIndex := range wants {
 		want := wants[wantIndex]
@@ -483,7 +486,10 @@ func TestLibraryRatingFilter(t *testing.T) {
 		q    libQuery
 		want bool
 	}{
-		{libQuery{RatingFrom: 5.5, RatingTo: 9}, true},                    // user rating, the default
+		{
+			libQuery{RatingFrom: 5.5, RatingTo: 9},
+			true,
+		}, // user rating, the default
 		{libQuery{RatingFrom: 5.5, RatingTo: 9, RatingBy: "site"}, false}, // site rating 4.0
 		{libQuery{RatingTo: 5, RatingBy: "site"}, true},
 		{libQuery{RatingFrom: 8}, false},
@@ -499,7 +505,13 @@ func TestLibraryRatingFilter(t *testing.T) {
 	out := renderComponentToString(
 		renderLibraryExtraFilters(g, libQuery{RatingBy: "site", RatingFrom: 5.5}),
 	)
-	wants := []string{`name="rating_by"`, `value="site" selected`, `name="rating_from"`, `value="5.5"`, `name="rating_to"`}
+	wants := []string{
+		`name="rating_by"`,
+		`value="site" selected`,
+		`name="rating_from"`,
+		`value="5.5"`,
+		`name="rating_to"`,
+	}
 	for wantIndex := range wants {
 		want := wants[wantIndex]
 		if !strings.Contains(out, want) {
@@ -732,7 +744,13 @@ func TestLibraryWatched(t *testing.T) {
 	}
 
 	values := []database.PlayHistory{
-		{Username: "anna", Kind: "movie", FileID: 11, Position: 5720, Duration: 6000}, // 95.3%: the credits skipped
+		{
+			Username: "anna",
+			Kind:     "movie",
+			FileID:   11,
+			Position: 5720,
+			Duration: 6000,
+		}, // 95.3%: the credits skipped
 		{Username: "anna", Kind: "movie", FileID: 12, Position: 5640, Duration: 6000}, // 94%
 		{Username: "anna", Kind: "audiobook", FileID: 21, Position: 3600, Duration: 3600},
 		{Username: "bob", Kind: "movie", FileID: 13, Position: 6000, Duration: 6000},
@@ -899,10 +917,38 @@ func TestLibrarySearchTranslations(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	libraryTestData(t)
 
-	database.SetTranslation(new("dbmovie"), new(uint(1)), new("title"), new("de"), new("Unterseeboot"), "Movie 01")
-	database.SetTranslation(new("dbmovie"), new(uint(2)), new("overview"), new("fr"), new("Un sous-marin"), "Plot 2")
-	database.SetTranslation(new("dbserie"), new(uint(1)), new("title"), new("de"), new("Die Küstenwache"), "Site Show")
-	database.SetTranslation(new("dbserie_episode"), new(uint(1)), new("title"), new("de"), new("Pilotfolge"), "Pilot")
+	database.SetTranslation(
+		new("dbmovie"),
+		new(uint(1)),
+		new("title"),
+		new("de"),
+		new("Unterseeboot"),
+		"Movie 01",
+	)
+	database.SetTranslation(
+		new("dbmovie"),
+		new(uint(2)),
+		new("overview"),
+		new("fr"),
+		new("Un sous-marin"),
+		"Plot 2",
+	)
+	database.SetTranslation(
+		new("dbserie"),
+		new(uint(1)),
+		new("title"),
+		new("de"),
+		new("Die Küstenwache"),
+		"Site Show",
+	)
+	database.SetTranslation(
+		new("dbserie_episode"),
+		new(uint(1)),
+		new("title"),
+		new("de"),
+		new("Pilotfolge"),
+		"Pilot",
+	)
 
 	tcs := []struct{ query, want, not string }{
 		{"group=movie_EN&filter=all&q=unterseeboot", "Movie 01", "Movie 02"},
@@ -959,7 +1005,13 @@ func TestLibraryProgress(t *testing.T) {
 
 	values := []database.PlayHistory{
 		{Username: "anna", Kind: "episode", FileID: 11, Position: 1800, Duration: 1800},
-		{Username: "anna", Kind: "episode", FileID: 12, Position: 60, Duration: 1800}, // started only
+		{
+			Username: "anna",
+			Kind:     "episode",
+			FileID:   12,
+			Position: 60,
+			Duration: 1800,
+		}, // started only
 		{Username: "anna", Kind: "audiobook", FileID: 21, Position: 3600, Duration: 3600},
 		{Username: "bob", Kind: "audiobook", FileID: 22, Position: 3600, Duration: 3600},
 	}
@@ -1380,5 +1432,23 @@ func TestPagerNav(t *testing.T) {
 
 	if render(pagerNav(1, 1, false, link)) != "" {
 		t.Error("pager for a single page")
+	}
+}
+
+// TestLibPlayButton: the play button has the arrow that queues the file.
+func TestLibPlayButton(t *testing.T) {
+	var b strings.Builder
+
+	if err := libPlayButton("track", 7, "tracks", 1, "Song", false, false).
+		Render(&b); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, want := range []string{
+		`onclick="libPlay(this)"`, `data-play-id="7"`, `onclick="libQueueRow(this)"`,
+	} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("missing %s in %s", want, b.String())
+		}
 	}
 }

@@ -148,7 +148,15 @@ func TestSharedPlayers(t *testing.T) {
 	// The details of the entry, as in the Library.
 	movieURL := create("movie", "player", "10", "", http.StatusOK)
 	movieMarkup := get(movieURL, "", http.StatusOK, "lpShareRoot").Body.String()
-	wants := []string{"A film about films.", "Roll it.", "120 min", ">Drama<", ">Comedy<", "film.mp4", "share-cover"}
+	wants := []string{
+		"A film about films.",
+		"Roll it.",
+		"120 min",
+		">Drama<",
+		">Comedy<",
+		"film.mp4",
+		"share-cover",
+	}
 	for wantIndex := range wants {
 		want := wants[wantIndex]
 		if !strings.Contains(movieMarkup, want) {
@@ -272,7 +280,40 @@ func TestSharedPlayers(t *testing.T) {
 	download := create("album", "download", "10", "", http.StatusOK)
 	get(download+"/file/10", "", http.StatusOK, "track.mp3")
 	get(download+"/file/11", "", http.StatusNotFound, "")
-	get(download+"/player/info", "", http.StatusNotFound, "")
+	// A download link plays its files too, and nothing else.
+	get(download, "", http.StatusOK, "lpPlayList(lpShareItems,0,")
+	// Found, though no real song (500, not 404).
+	get(download+"/play/10/stream", "", http.StatusInternalServerError, "")
+	get(download+"/play/11/stream", "", http.StatusNotFound, "")
+	get(download+"/play/12/stream", "", http.StatusNotFound, "")
+
+	for _, kind := range []string{"movie", "series", "album", "audiobook"} {
+		link := create(kind, "download", "", "", http.StatusOK)
+		markup := get(link, "", http.StatusOK, "lpPlayList(lpShareItems,0,").Body.String()
+		if !strings.Contains(markup, link+"/file/10") {
+			t.Errorf("%s: no download next to play", kind)
+		}
+		get(link+"/play/12/stream", "", http.StatusNotFound, "")
+		w := serve(r, http.MethodPost, link+"/progress", "", url.Values{
+			"sid": {"visitordl" + kind}, "kind": {libPlayKinds[kind]}, "id": {"10"}, "state": {"start"}, "pos": {"0"}, "dur": {"100"},
+		})
+		if w.Code != http.StatusOK {
+			t.Errorf("%s: progress %d %s", kind, w.Code, w.Body)
+		}
+	}
+
+	locked := create("album", "download", "", "geheim", http.StatusOK)
+	get(locked+"/play/10/stream", "", http.StatusNotFound, "")
+
+	for _, kind := range []string{"book", "comic"} {
+		link := create(kind, "download", "", "", http.StatusOK)
+		if strings.Contains(get(link, "", http.StatusOK, link+"/file/10").Body.String(), "lpShareItems") {
+			t.Errorf("%s: a download link got a player", kind)
+		}
+		get(link+"/play/10/content", "", http.StatusNotFound, "")
+		get(link+"/player/content", "", http.StatusNotFound, "")
+		get(link+"/player/pages", "", http.StatusNotFound, "")
+	}
 
 	bookURL := create("book", "player", "10", "geheim", http.StatusOK)
 	get(bookURL+"/player/content", "", http.StatusNotFound, "")

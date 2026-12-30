@@ -71,7 +71,12 @@ func TestAccountContact(t *testing.T) {
 		{bea, "nope", "x", "Choose a reason"},
 		{bea, "other", "  ", "at most 4000 characters"},
 		{bea, "other", strings.Repeat("x", 4001), "at most 4000 characters"},
-		{&Session{UserID: DefaultUsername, Role: database.RoleAdmin}, "other", "x", "can’t write to itself"},
+		{
+			&Session{UserID: DefaultUsername, Role: database.RoleAdmin},
+			"other",
+			"x",
+			"can’t write to itself",
+		},
 	}
 	for testCaseIndex := range tcs {
 		tc := tcs[testCaseIndex]
@@ -192,7 +197,11 @@ func TestContactReplies(t *testing.T) {
 	bea := &Session{UserID: "bea", Role: database.RoleUser}
 	admin := &Session{UserID: DefaultUsername, Role: database.RoleAdmin}
 
-	if err := database.AddContactMessage(new("bea"), new("problem"), new("No sound in film A")); err != nil {
+	if err := database.AddContactMessage(
+		new("bea"),
+		new("problem"),
+		new("No sound in film A"),
+	); err != nil {
 		t.Fatal(err)
 	}
 

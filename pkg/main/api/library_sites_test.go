@@ -14,7 +14,12 @@ func TestLibSiteButton(t *testing.T) {
 		Media: config.MediaConfig{Movies: mediaGroup("EN")},
 		Sites: []config.SiteConfig{
 			{Name: "Tube", SearchURL: "ytsearch5:{query}", MediaType: "movie", MediaGroup: "EN"},
-			{Name: "Sound", SearchURL: "scsearch5:{query}", MediaType: "music", MediaGroup: "Music"},
+			{
+				Name:       "Sound",
+				SearchURL:  "scsearch5:{query}",
+				MediaType:  "music",
+				MediaGroup: "Music",
+			},
 		},
 	})
 
@@ -26,17 +31,23 @@ func TestLibSiteButton(t *testing.T) {
 	}
 
 	album := &libItem{libRow: libRow{Title: "Discovery", Sub: "Daft Punk"}}
-	if q, name := libSiteQuery(libKindByType("album"), album); q != "Daft Punk Discovery" || name != "Daft Punk - Discovery" {
+	if q, name := libSiteQuery(
+		libKindByType("album"),
+		album,
+	); q != "Daft Punk Discovery" ||
+		name != "Daft Punk - Discovery" {
 		t.Errorf("album: %q %q", q, name)
 	}
 
 	target := libSiteTarget(k, it)
-	if target == nil || len(target.Sites) != 1 || target.Sites[0] != "Tube" || target.Group != "EN" {
+	if target == nil || len(target.Sites) != 1 || target.Sites[0] != "Tube" ||
+		target.Group != "EN" {
 		t.Fatalf("target %+v", target)
 	}
 
 	html := renderComponentToString(libSiteButton(target, "Heat 1995", "Heat (1995)", 6000, false))
-	if !strings.Contains(html, "libSiteSearch(") || !strings.Contains(html, "Heat (1995)") || !strings.Contains(html, "6000") {
+	if !strings.Contains(html, "libSiteSearch(") || !strings.Contains(html, "Heat (1995)") ||
+		!strings.Contains(html, "6000") {
 		t.Errorf("button %s", html)
 	}
 
@@ -51,7 +62,10 @@ func TestLibSiteButton(t *testing.T) {
 		t.Error("button without a media group")
 	}
 
-	if libSiteTarget(libKindByType("audiobook"), &libItem{libRow: libRow{Listname: "EN List"}, Admin: true}) != nil {
+	if libSiteTarget(
+		libKindByType("audiobook"),
+		&libItem{libRow: libRow{Listname: "EN List"}, Admin: true},
+	) != nil {
 		t.Error("button without a site of the type")
 	}
 }

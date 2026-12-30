@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
@@ -62,7 +63,15 @@ func clientTestData(t *testing.T) *clientFixture {
 	useTestConfig(t, cfg)
 	useRememberSecret(t)
 
-	items := []string{"movie.mkv", "e1.mkv", "e2.mkv", "01 - Song.mp3", "part1.mp3", "novel.epub", "saga 2.cbz"}
+	items := []string{
+		"movie.mkv",
+		"e1.mkv",
+		"e2.mkv",
+		"01 - Song.mp3",
+		"part1.mp3",
+		"novel.epub",
+		"saga 2.cbz",
+	}
 	for itemIndex := range items {
 		f := items[itemIndex]
 		if err := os.WriteFile(filepath.Join(dir, f), []byte("data of "+f), 0o600); err != nil {
@@ -75,30 +84,44 @@ func clientTestData(t *testing.T) *clientFixture {
 	values := []string{
 		"insert into dbmovies (id, title, year, overview, imdb_id, moviedb_id, genres) values (1, 'Alien', 1979, 'In space', 'tt0078748', 348, 'Horror,Sci-Fi'), (2, 'Missing', 2000, '', '', 0, '')",
 		"insert into movies (id, dbmovie_id, listname) values (1, 1, 'EN List'), (2, 2, 'EN List')",
-		"insert into movie_files (id, movie_id, dbmovie_id, location, file_size) values (11, 1, 1, '" + loc("movie.mkv") + "', 18)",
+		"insert into movie_files (id, movie_id, dbmovie_id, location, file_size) values (11, 1, 1, '" + loc(
+			"movie.mkv",
+		) + "', 18)",
 		"insert into dbseries (id, seriename, firstaired, overview) values (1, 'Show', '2020-01-01', 'A show')",
 		"insert into series (id, dbserie_id, listname) values (1, 1, 'X List')",
 		"insert into dbserie_episodes (id, dbserie_id, identifier, title, season, episode) values (1, 1, 'S01E01', 'Pilot', '1', '1'), (2, 1, 'S01E02', 'Second', '1', '2')",
 		"insert into serie_episodes (id, serie_id, dbserie_id, dbserie_episode_id) values (5, 1, 1, 1), (6, 1, 1, 2)",
 		"insert into serie_episode_files (id, serie_id, serie_episode_id, dbserie_episode_id, dbserie_id, location, runtime_seconds) values " +
-			"(21, 1, 5, 1, 1, '" + loc("e1.mkv") + "', 1200), (22, 1, 6, 2, 1, '" + loc("e2.mkv") + "', 1200)",
+			"(21, 1, 5, 1, 1, '" + loc(
+			"e1.mkv",
+		) + "', 1200), (22, 1, 6, 2, 1, '" + loc(
+			"e2.mkv",
+		) + "', 1200)",
 		"insert into dbartists (id, name) values (1, 'Band')",
 		"insert into dbalbums (id, title, year, genres) values (1, 'Record', 2001, 'rock,pop')",
 		"insert into dbalbum_artists (dbalbum_id, dbartist_id, position) values (1, 1, 0)",
 		"insert into albums (id, dbalbum_id, listname) values (1, 1, 'M List')",
 		"insert into album_files (id, album_id, dbalbum_id, location, track_number, runtime_ms, file_size) values (31, 1, 1, '" +
-			loc("01 - Song.mp3") + "', 1, 180000, 22)",
+			loc(
+				"01 - Song.mp3",
+			) + "', 1, 180000, 22)",
 		"insert into dbauthors (id, name) values (1, 'Writer')",
 		"insert into dbaudiobooks (id, title) values (1, 'Tale')",
 		"insert into dbaudiobook_authors (dbaudiobook_id, dbauthor_id, position) values (1, 1, 0)",
 		"insert into audiobooks (id, dbaudiobook_id, listname) values (1, 1, 'A List')",
-		"insert into audiobook_files (id, audiobook_id, dbaudiobook_id, location, runtime_ms) values (41, 1, 1, '" + loc("part1.mp3") + "', 600000)",
+		"insert into audiobook_files (id, audiobook_id, dbaudiobook_id, location, runtime_ms) values (41, 1, 1, '" + loc(
+			"part1.mp3",
+		) + "', 600000)",
 		"insert into dbbooks (id, title, dbauthor_id, year, description) values (1, 'Novel', 1, 2010, 'A story')",
 		"insert into books (id, dbbook_id, listname) values (1, 1, 'B List')",
-		"insert into book_files (id, book_id, dbbook_id, location, file_size) values (51, 1, 1, '" + loc("novel.epub") + "', 19)",
+		"insert into book_files (id, book_id, dbbook_id, location, file_size) values (51, 1, 1, '" + loc(
+			"novel.epub",
+		) + "', 19)",
 		"insert into dbcomics (id, title, series_name, number, unit, publisher, year) values (1, 'Saga #2', 'Saga', '2', 'issue', 'Image', 2012)",
 		"insert into comics (id, dbcomic_id, listname) values (1, 1, 'C List')",
-		"insert into comic_files (id, comic_id, dbcomic_id, location, file_size) values (61, 1, 1, '" + loc("saga 2.cbz") + "', 19)",
+		"insert into comic_files (id, comic_id, dbcomic_id, location, file_size) values (61, 1, 1, '" + loc(
+			"saga 2.cbz",
+		) + "', 19)",
 	}
 	for valueIndex := range values {
 		s := values[valueIndex]
@@ -184,6 +207,14 @@ func TestClientAuthenticate(t *testing.T) {
 	if acc, err := clientAuthenticate(c, DefaultUsername, "adminpass"); err != nil || !acc.Admin() {
 		t.Fatalf("admin: %+v %v", acc, err)
 	}
+
+	// Changing an account (deleteUserSessions) forgets the checked logins
+	// and tokens.
+	jfTokens.Store("token", jfTokenEntry{acc: adminAccess, until: time.Now().Add(time.Minute)})
+	sessionStore.deleteUserSessions("anna")
+
+	clientLogins.Range(func(k, _ any) bool { t.Errorf("app login kept: %v", k); return false })
+	jfTokens.Range(func(k, _ any) bool { t.Errorf("token kept: %v", k); return false })
 
 	if _, err := clientAuthenticate(c, "anna", "wrong"); !errors.Is(err, errClientLogin) {
 		t.Fatalf("wrong password: %v", err)
@@ -335,7 +366,14 @@ func TestRenderAccountApps(t *testing.T) {
 	c.Request = httptest.NewRequest(http.MethodGet, "http://media.example/account", nil)
 
 	out := renderComponentToString(renderAccountApps(c, adminAccess))
-	wants := []string{"http://media.example/jellyfin", "http://media.example/dav", "http://media.example/subsonic", "http://media.example/audiobookshelf", "http://media.example/opds", "DLNA"}
+	wants := []string{
+		"http://media.example/jellyfin",
+		"http://media.example/dav",
+		"http://media.example/subsonic",
+		"http://media.example/audiobookshelf",
+		"http://media.example/opds",
+		"DLNA",
+	}
 	for wantIndex := range wants {
 		want := wants[wantIndex]
 		if !strings.Contains(out, want) {

@@ -25,7 +25,10 @@ func TestCleanMediaFx(t *testing.T) {
 	cases := []struct{ in, want string }{
 		{"", ""},
 		{`{"brightness":100,"scale":100}`, ""},
-		{`{"brightness":120.04,"hue":999,"blur":-3,"bogus":7,"rotate":-90}`, `{"brightness":120,"hue":360,"rotate":-90}`},
+		{
+			`{"brightness":120.04,"hue":999,"blur":-3,"bogus":7,"rotate":-90}`,
+			`{"brightness":120,"hue":360,"rotate":-90}`,
+		},
 		{`{"scale":10}`, `{"scale":25}`},
 	}
 	for i := range cases {
@@ -73,8 +76,18 @@ func TestMediaFx(t *testing.T) {
 	lat, lon := 52.5, 13.4
 
 	id, err := database.UpsertPicture(&database.Picture{
-		MediaGroup: "family", Location: orig, Folder: "Trip", FileSize: int64(buf.Len()), FileMtime: time.Now().Unix(),
-		Width: 8, Height: 6, TakenAt: "2025-07-10 09:00:00", TakenSource: "exif", Camera: "Cam", Latitude: &lat, Longitude: &lon,
+		MediaGroup:  "family",
+		Location:    orig,
+		Folder:      "Trip",
+		FileSize:    int64(buf.Len()),
+		FileMtime:   time.Now().Unix(),
+		Width:       8,
+		Height:      6,
+		TakenAt:     "2025-07-10 09:00:00",
+		TakenSource: "exif",
+		Camera:      "Cam",
+		Latitude:    &lat,
+		Longitude:   &lon,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -106,12 +119,24 @@ func TestMediaFx(t *testing.T) {
 	path := "/photos/fx/" + strconv.FormatUint(uint64(id), 10)
 	form := "application/x-www-form-urlencoded"
 
-	w := do(anna, http.MethodPost, path, form, []byte(url.Values{"settings": {`{"brightness":130,"rotate":90,"nope":1}`}}.Encode()))
+	w := do(
+		anna,
+		http.MethodPost,
+		path,
+		form,
+		[]byte(url.Values{"settings": {`{"brightness":130,"rotate":90,"nope":1}`}}.Encode()),
+	)
 	if w.Code != http.StatusOK {
 		t.Fatalf("save: %d %s", w.Code, w.Body)
 	}
 
-	if w := do(anna, http.MethodGet, path, "", nil); w.Body.String() != `{"brightness":130,"rotate":90}` {
+	if w := do(
+		anna,
+		http.MethodGet,
+		path,
+		"",
+		nil,
+	); w.Body.String() != `{"brightness":130,"rotate":90}` {
 		t.Errorf("anna reads %s", w.Body)
 	}
 
@@ -129,7 +154,13 @@ func TestMediaFx(t *testing.T) {
 		t.Errorf("defaults kept a row: %s", got)
 	}
 
-	if w := do(anna, http.MethodPost, "/library/play/fx", form, []byte("kind=picture&id=1&settings=%7B%7D")); w.Code != http.StatusNotFound {
+	if w := do(
+		anna,
+		http.MethodPost,
+		"/library/play/fx",
+		form,
+		[]byte("kind=picture&id=1&settings=%7B%7D"),
+	); w.Code != http.StatusNotFound {
 		t.Errorf("the player stored a picture: %d", w.Code)
 	}
 
@@ -149,7 +180,10 @@ func TestMediaFx(t *testing.T) {
 		t.Errorf("a text file was saved: %d", w.Code)
 	}
 
-	if w := upload(buf.Bytes()); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "a (edited).jpg") {
+	if w := upload(
+		buf.Bytes(),
+	); w.Code != http.StatusOK ||
+		!strings.Contains(w.Body.String(), "a (edited).jpg") {
 		t.Fatalf("save as new: %d %q", w.Code, w.Body.String())
 	}
 
@@ -158,8 +192,14 @@ func TestMediaFx(t *testing.T) {
 	}
 
 	p, err := database.Structscan[database.Picture](
-		"select id, folder, taken_at, camera, latitude from pictures where location = ?", false, new(filepath.Join(pics, "Trip", "a (edited).jpg")))
-	if err != nil || p.ID == 0 || p.TakenAt[:10] != "2025-07-10" || p.Camera != "Cam" || p.Latitude == nil || *p.Latitude != lat || p.Folder != "Trip" {
+		"select id, folder, taken_at, camera, latitude from pictures where location = ?",
+		false,
+		new(filepath.Join(pics, "Trip", "a (edited).jpg")),
+	)
+	if err != nil || p.ID == 0 || p.TakenAt[:10] != "2025-07-10" || p.Camera != "Cam" ||
+		p.Latitude == nil ||
+		*p.Latitude != lat ||
+		p.Folder != "Trip" {
 		t.Errorf("new picture row: %+v %v", p, err)
 	}
 }

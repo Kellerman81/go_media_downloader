@@ -18,13 +18,13 @@ import (
 const allowedjobscomicsstr = "rss,data,datafull,checkmissing,checkmissingflag,checkreachedflag,structure,searchmissingfull,searchmissinginc,searchupgradefull,searchupgradeinc,searchmissingfulltitle,searchmissinginctitle,searchupgradefulltitle,searchupgradeinctitle,clearhistory,feeds,refresh,refreshinc"
 
 // @Summary      List comics (metadata)
-// @Description  The comics of the database (dbcomics), paged.
+// @Description  Returns the comics of the dbcomics table (metadata independent of lists), paginated, with the total count.
 // @Tags         comics · data
-// @Param        limit  query     int     false  "Rows per page"
-// @Param        page   query     int     false  "Page"
-// @Param        order  query     string  false  "Order by"
+// @Param        limit  query     int     false  "Rows per page (default 100, max 1000)"
+// @Param        page   query     int     false  "Page number, starting at 1; only used together with limit"
+// @Param        order  query     string  false  "Sort order: column names with optional asc/desc, e.g. 'id desc' or 'year desc, title'"
 // @Param        apikey query     string  true   "API key: the webapikey setting from [general] in config.toml"
-// @Success      200  {object}  object
+// @Success      200  {object}  Jsondatarows{data=[]database.Dbcomic}  "One page of rows and the total row count"
 // @Failure      401  {object}  Jsonunauthorized  "Missing or wrong apikey"
 // @Router       /api/comics [get].
 func apiComicsDBList(ctx *gin.Context) {
@@ -39,7 +39,13 @@ func apiComicsDBList(ctx *gin.Context) {
 	}
 
 	if params.Limit > 0 {
-		query = logger.JoinStrings(query, " limit ", itoa(int(params.Limit)), " offset ", itoa(int(params.Offset)))
+		query = logger.JoinStrings(
+			query,
+			" limit ",
+			itoa(int(params.Limit)),
+			" offset ",
+			itoa(int(params.Offset)),
+		)
 	}
 
 	sendJSONResponse(
@@ -51,11 +57,14 @@ func apiComicsDBList(ctx *gin.Context) {
 }
 
 // @Summary      List the comics of a list
-// @Description  The list entries (comics) of a list, paged.
+// @Description  Returns the comic entries of one list, paginated, with the total count.
 // @Tags         comics · data
-// @Param        name   path      string  true   "List name"
+// @Param        name   path      string  true   "Name of the list (case-insensitive), as configured in the media group"
+// @Param        limit  query     int     false  "Rows per page; without it all rows are returned"
+// @Param        page   query     int     false  "Page number, starting at 1; only used together with limit"
+// @Param        order  query     string  false  "Sort order: column names with optional asc/desc, e.g. 'id desc' or 'year desc, title'"
 // @Param        apikey query     string  true   "API key: the webapikey setting from [general] in config.toml"
-// @Success      200  {object}  object
+// @Success      200  {object}  Jsondatarows{data=[]database.Comic}  "One page of rows and the total row count"
 // @Failure      401  {object}  Jsonunauthorized  "Missing or wrong apikey"
 // @Router       /api/comics/list/{name} [get].
 func apiComicsListGet(ctx *gin.Context) {
@@ -77,7 +86,13 @@ func apiComicsListGet(ctx *gin.Context) {
 	}
 
 	if params.Limit > 0 {
-		query = logger.JoinStrings(query, " limit ", itoa(int(params.Limit)), " offset ", itoa(int(params.Offset)))
+		query = logger.JoinStrings(
+			query,
+			" limit ",
+			itoa(int(params.Limit)),
+			" offset ",
+			itoa(int(params.Offset)),
+		)
 	}
 
 	sendJSONResponse(
@@ -88,13 +103,14 @@ func apiComicsListGet(ctx *gin.Context) {
 	)
 }
 
-// @Summary      Delete a comic entry
-// @Description  Removes a list entry (comic) and its file rows; the files stay on disk.
+// @Summary      Remove a comic from a list
+// @Description  Deletes one comic list entry and its file rows. Files on disk are not touched.
 // @Tags         comics · data
-// @Param        id     path      int     true   "Comic entry id"
+// @Param        id     path      int     true   "comics (list entry) ID"
 // @Param        apikey query     string  true   "API key: the webapikey setting from [general] in config.toml"
-// @Success      200  {object}  object
+// @Success      200  {object}  Jsonsuccess  "Deleted"
 // @Failure      401  {object}  Jsonunauthorized  "Missing or wrong apikey"
+// @Failure      500  {object}  Jsonerror  "Deleting the files or the row failed"
 // @Router       /api/comics/{id} [delete].
 func apiComicDelete(ctx *gin.Context) {
 	id, ok := getParamID(ctx, StrID)
@@ -123,13 +139,17 @@ func apiComicDelete(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, gin.H{"success": true})
 }
 
-// @Summary      Refresh a comic
-// @Description  Looks the series of a comic (dbcomic id) up again on Comic Vine and AniList.
+// @Summary      Refresh the metadata of one comic
+// @Description  Queues a metadata refresh of one comic series (Comic Vine, AniList). Returns immediately; the work runs in the job queue.
 // @Tags         comics · jobs
-// @Param        id     path      int     true   "dbcomic id"
+// @Param        id     path      int     true   "ID of the comic in the dbcomics table"
 // @Param        apikey query     string  true   "API key: the webapikey setting from [general] in config.toml"
-// @Success      200  {object}  object
+// @Success      200  {object}  Jsonstarted  "Queued as a background job"
+// @Failure      400  {object}  Jsonbadrequest  "Invalid id"
 // @Failure      401  {object}  Jsonunauthorized  "Missing or wrong apikey"
+// @Failure      404  {object}  Jsonnotfound  "No media group has this entry"
+// @Failure      409  {object}  Jsonconflict  "The job is already queued"
+// @Failure      500  {object}  Jsonservererror  "The job could not be queued"
 // @Router       /api/comics/refresh/{id} [get].
 func apirefreshComic(c *gin.Context) {
 	id := c.Param(logger.StrID)
@@ -157,12 +177,17 @@ func apirefreshComic(c *gin.Context) {
 	)
 }
 
-// @Summary      Run a job for all comic groups
+// @Summary      Start a job for all comic groups
+// @Description  Queues the given job for every comic media group (list jobs like feeds once per enabled list) and returns how many were started. Returns immediately; the work runs in the job queue.
 // @Tags         comics · jobs
-// @Param        job    path      string  true   "Job"
+// @Param        job    path      string  true   "Job to start, one of: rss, data, datafull, checkmissing, checkmissingflag, checkreachedflag, structure, searchmissingfull, searchmissinginc, searchupgradefull, searchupgradeinc, searchmissingfulltitle, searchmissinginctitle, searchupgradefulltitle, searchupgradeinctitle, clearhistory, feeds, refresh, refreshinc"
 // @Param        apikey query     string  true   "API key: the webapikey setting from [general] in config.toml"
-// @Success      200  {object}  object
+// @Success      200  {object}  Jsonjobstarted  "'Job <job> started', or 'Nothing Done'"
+// @Failure      400  {object}  Jsonbadrequest  "Job is not allowed for this media type"
 // @Failure      401  {object}  Jsonunauthorized  "Missing or wrong apikey"
+// @Failure      404  {object}  Jsonnotfound  "No configuration of this media type"
+// @Failure      409  {object}  Jsonconflict  "The job is already queued"
+// @Failure      500  {object}  Jsonservererror  "The job could not be queued"
 // @Router       /api/comics/job/{job} [get].
 func apiComicsAllJobs(c *gin.Context) {
 	dispatchMediaAllJobs(
@@ -175,13 +200,18 @@ func apiComicsAllJobs(c *gin.Context) {
 	)
 }
 
-// @Summary      Run a job for a comic group
+// @Summary      Start a job for one comic group
+// @Description  Queues the given job for one comic media group and returns how many were started. Returns immediately; the work runs in the job queue.
 // @Tags         comics · jobs
-// @Param        job    path      string  true   "Job"
-// @Param        name   path      string  true   "Media group name"
+// @Param        job    path      string  true   "Job to start, one of: rss, data, datafull, checkmissing, checkmissingflag, checkreachedflag, structure, searchmissingfull, searchmissinginc, searchupgradefull, searchupgradeinc, searchmissingfulltitle, searchmissinginctitle, searchupgradefulltitle, searchupgradeinctitle, clearhistory, feeds, refresh, refreshinc"
+// @Param        name   path      string  true   "Media group name without type prefix, e.g. EN"
 // @Param        apikey query     string  true   "API key: the webapikey setting from [general] in config.toml"
-// @Success      200  {object}  object
+// @Success      200  {object}  Jsonjobstarted  "'Job <job> started', or 'Nothing Done'"
+// @Failure      400  {object}  Jsonbadrequest  "Job is not allowed for this media type"
 // @Failure      401  {object}  Jsonunauthorized  "Missing or wrong apikey"
+// @Failure      404  {object}  Jsonnotfound  "Media group not found"
+// @Failure      409  {object}  Jsonconflict  "The job is already queued"
+// @Failure      500  {object}  Jsonservererror  "The job could not be queued"
 // @Router       /api/comics/job/{job}/{name} [get].
 func apiComicsJobs(c *gin.Context) {
 	dispatchMediaJob(
@@ -195,33 +225,46 @@ func apiComicsJobs(c *gin.Context) {
 }
 
 // @Summary      Preview the RSS releases of a comic group
+// @Description  Reads the indexers' RSS feeds for one comic group and returns the accepted and denied releases. Nothing is downloaded.
 // @Tags         comics · search
-// @Param        group  path      string  true   "Media group name"
+// @Param        group  path      string  true   "Media group name without type prefix, e.g. EN"
 // @Param        apikey query     string  true   "API key: the webapikey setting from [general] in config.toml"
-// @Success      200  {object}  object
+// @Success      200  {object}  Jsonresults  "Releases the indexers returned, split into accepted and denied with the reason"
+// @Success      204  "Nothing Done - no media group or nothing to search (no body)"
 // @Failure      401  {object}  Jsonunauthorized  "Missing or wrong apikey"
+// @Failure      404  {object}  string  "failed with <search error> (plain JSON string)"
 // @Router       /api/comics/rss/search/list/{group} [get].
 func apiComicsRssSearchList(c *gin.Context) {
 	rssPreviewGroup(c, logger.StrComic)
 }
 
 // @Summary      Search the releases of a comic entry
+// @Description  Searches the indexers for one comic list entry and waits for the result: returns the accepted and denied releases with the reasons. download=true also downloads the best accepted release.
 // @Tags         comics · search
-// @Param        id     path      int     true   "Comic entry id"
-// @Param        apikey query     string  true   "API key: the webapikey setting from [general] in config.toml"
-// @Success      200  {object}  object
+// @Param        id             path      int     true   "comics (list entry) ID"
+// @Param        searchByTitle  query     string  false  "true: also search by title"
+// @Param        download       query     bool    false  "true: download the best accepted release"
+// @Param        apikey         query     string  true   "API key: the webapikey setting from [general] in config.toml"
+// @Success      200  {object}  Jsonresults  "Releases the indexers returned, split into accepted and denied with the reason"
+// @Success      204  "Nothing Done - no media group or nothing to search (no body)"
+// @Failure      400  {object}  Jsonbadrequest  "Invalid id"
 // @Failure      401  {object}  Jsonunauthorized  "Missing or wrong apikey"
+// @Failure      404  {object}  string  "failed with <search error> (plain JSON string)"
 // @Router       /api/comics/search/list/{id} [get].
 func apiComicsSearchList(c *gin.Context) {
 	searchListEntry(c, logger.StrComic, "comics")
 }
 
-// @Summary      Search the missing comics of a group
+// @Summary      Search missing comics of a group
+// @Description  Queues an incremental search for the missing comics of a comic group; accepted releases are downloaded. Returns immediately; the work runs in the job queue.
 // @Tags         comics · search
-// @Param        name   path      string  true   "Media group or list name"
+// @Param        name   path      string  true   "Media group name, or the name of one of its lists (the whole group is processed)"
 // @Param        apikey query     string  true   "API key: the webapikey setting from [general] in config.toml"
-// @Success      200  {object}  object
+// @Success      200  {object}  Jsonsearchstarted  "Search queued; the text names the list"
 // @Failure      401  {object}  Jsonunauthorized  "Missing or wrong apikey"
+// @Failure      404  {object}  Jsonnotfound  "Media group or list not found"
+// @Failure      409  {object}  Jsonconflict  "The job is already queued"
+// @Failure      500  {object}  Jsonservererror  "The job could not be queued"
 // @Router       /api/comics/search/missing/{name} [get].
 func apiComicsSearchMissing(c *gin.Context) {
 	listName := c.Param(StrName)
@@ -237,23 +280,29 @@ func apiComicsSearchMissing(c *gin.Context) {
 	)
 }
 
-// @Summary      Clear the download history of a comic group
+// @Summary      Clear the download history of a group or list
+// @Description  Queues deleting the comic download history of a comic media group (or of one of its lists). Returns immediately; the work runs in the job queue.
 // @Tags         comics · search
-// @Param        name   path      string  true   "Media group or list name"
+// @Param        name   path      string  true   "Media group name, or the name of one of its lists (the whole group is processed)"
 // @Param        apikey query     string  true   "API key: the webapikey setting from [general] in config.toml"
-// @Success      200  {object}  object
+// @Success      200  {object}  Jsonstarted  "Queued as a background job"
 // @Failure      401  {object}  Jsonunauthorized  "Missing or wrong apikey"
+// @Failure      404  {object}  Jsonnotfound  "Media group or list not found"
+// @Failure      409  {object}  Jsonconflict  "The job is already queued"
+// @Failure      500  {object}  Jsonservererror  "The job could not be queued"
 // @Router       /api/comics/search/history/clear/{name} [get].
 func apiComicsClearHistoryName(c *gin.Context) {
 	dispatchClearHistory(c, logger.StrComic, logger.StrComic, c.Param(StrName))
 }
 
-// @Summary      Clear the download history of a comic entry
+// @Summary      Clear the download history of a comic
+// @Description  Deletes all download history rows of one comic list entry, so its releases can be downloaded again. Returns the number of deleted rows.
 // @Tags         comics · search
-// @Param        id     path      int     true   "Comic entry id"
+// @Param        id     path      int     true   "comics (list entry) ID"
 // @Param        apikey query     string  true   "API key: the webapikey setting from [general] in config.toml"
-// @Success      200  {object}  object
+// @Success      200  {object}  Jsoncount  "Number of deleted history rows"
 // @Failure      401  {object}  Jsonunauthorized  "Missing or wrong apikey"
+// @Failure      403  {object}  Jsonforbidden  "Database error"
 // @Router       /api/comics/search/history/clearid/{id} [get].
 func apiComicsClearHistoryID(c *gin.Context) {
 	id, ok := getParamID(c, StrID)

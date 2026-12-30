@@ -16,7 +16,9 @@ func TestImageURLs(t *testing.T) {
 		}
 	}
 
-	if got := TVDBImage("posters/310882-2.jpg"); got != "https://artworks.thetvdb.com/banners/posters/310882-2.jpg" {
+	if got := TVDBImage(
+		"posters/310882-2.jpg",
+	); got != "https://artworks.thetvdb.com/banners/posters/310882-2.jpg" {
 		t.Errorf("TVDBImage = %q", got)
 	}
 

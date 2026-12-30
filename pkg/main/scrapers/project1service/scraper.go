@@ -74,6 +74,11 @@ type Config struct {
 	SerieName       string
 }
 
+// errDBWrite marks createEpisode failures caused by the database rather than
+// by the scene's own data, so Scrape can stop when every write of a page
+// failed (as the algolia and csrfapi scrapers do).
+var errDBWrite = errors.New("database write failed")
+
 // Scraper handles scraping from Project1Service API.
 type Scraper struct {
 	config        *Config
@@ -160,7 +165,7 @@ func (s *Scraper) getOrCreateSerie(_ context.Context) error {
 		return fmt.Errorf("failed to create series '%s': %w", s.config.SerieName, err)
 	}
 
-	s.dbserieID = uint(lastID) //nolint:gosec // safe: value within target type range
+	s.dbserieID = uint(lastID) // safe: value within target type range
 	logger.Logtype(logger.StatusInfo, 0).
 		Str("site", s.config.SiteName).
 		Str("series", s.config.SerieName).
@@ -224,13 +229,13 @@ func (s *Scraper) buildURL(page int) string {
 	params.Add("type", "scene")
 
 	if page > 0 {
-		params.Add("offset", fmt.Sprintf("%d", offset))
+		params.Add("offset", strconv.Itoa(offset))
 	}
 
 	if s.config.FilterBrandID != 0 {
-		params.Add("brandId", fmt.Sprintf("%d", s.config.FilterBrandID))
+		params.Add("brandId", strconv.Itoa(s.config.FilterBrandID))
 	} else if s.config.FilterCollectionID != 0 {
-		params.Add("collectionId", fmt.Sprintf("%d", s.config.FilterCollectionID))
+		params.Add("collectionId", strconv.Itoa(s.config.FilterCollectionID))
 	}
 
 	return logger.JoinStrings(baseURL, "?", params.Encode())
@@ -300,7 +305,10 @@ const plotBackfillBatch = 20
 
 // releaseURL is the API URL of one release.
 func releaseURL(id string) string {
-	return logger.JoinStrings("https://site-api.project1service.com/v2/releases/", url.PathEscape(id))
+	return logger.JoinStrings(
+		"https://site-api.project1service.com/v2/releases/",
+		url.PathEscape(id),
+	)
 }
 
 // backfillPlots fills the overview of up to plotBackfillBatch episodes of
@@ -400,7 +408,13 @@ func buildProject1ItemURL(startURL string, id int, title string) string {
 	startURL = strings.ReplaceAll(startURL, "/videos/", "/video/")
 	startURL = strings.ReplaceAll(startURL, "/scenes/", "/scene/")
 
-	return logger.JoinStrings(strings.TrimRight(startURL, "/"), "/", strconv.Itoa(id), "/", cleanTitle(title))
+	return logger.JoinStrings(
+		strings.TrimRight(startURL, "/"),
+		"/",
+		strconv.Itoa(id),
+		"/",
+		cleanTitle(title),
+	)
 }
 
 // createEpisode creates or updates an episode in the database.
@@ -475,7 +489,7 @@ func (s *Scraper) createEpisode(_ context.Context, release *SceneRelease) error 
 			&existingID,
 		)
 		if err != nil {
-			return fmt.Errorf("failed to update episode '%s': %w", release.Title, err)
+			return fmt.Errorf("failed to update episode '%s': %w: %w", release.Title, errDBWrite, err)
 		}
 
 		logger.Logtype(logger.StatusDebug, 0).
@@ -497,7 +511,7 @@ func (s *Scraper) createEpisode(_ context.Context, release *SceneRelease) error 
 			&episode.ScraperURL,
 		)
 		if err != nil {
-			return fmt.Errorf("failed to insert episode '%s': %w", release.Title, err)
+			return fmt.Errorf("failed to insert episode '%s': %w: %w", release.Title, errDBWrite, err)
 		}
 
 		logger.Logtype(logger.StatusInfo, 0).
@@ -536,6 +550,8 @@ func (s *Scraper) Scrape(ctx context.Context, firstpageonly bool) (int, error) {
 		maxPages = 1
 	}
 
+	prevFirst := -1
+
 	for page := range maxPages {
 		logger.Logtype(logger.StatusInfo, 0).
 			Str("site", s.config.SiteName).
@@ -556,6 +572,19 @@ func (s *Scraper) Scrape(ctx context.Context, firstpageonly bool) (int, error) {
 			break
 		}
 
+		// An API that clamps the page parameter serves the same releases again.
+		if page > 0 && releases[0].ID == prevFirst {
+			logger.Logtype(logger.StatusInfo, 0).
+				Str("site", s.config.SiteName).
+				Int("page", page).
+				Msg("Page repeats the previous page, stopping")
+
+			break
+		}
+
+		prevFirst = releases[0].ID
+
+		dbFailures := 0
 		for releaseIndex := range releases {
 			if err := s.createEpisode(ctx, &releases[releaseIndex]); err != nil {
 				logger.Logtype(logger.StatusError, 0).
@@ -563,10 +592,23 @@ func (s *Scraper) Scrape(ctx context.Context, firstpageonly bool) (int, error) {
 					Str("title", releases[releaseIndex].Title).
 					Msg("Failed to create episode")
 
+				if errors.Is(err, errDBWrite) {
+					dbFailures++
+				}
+
 				continue
 			}
 
 			totalProcessed++
+		}
+
+		if dbFailures == len(releases) {
+			return totalProcessed, fmt.Errorf(
+				"all %d episodes on page %d failed to save: %w",
+				len(releases),
+				page,
+				errDBWrite,
+			)
 		}
 
 		// Break if first page only

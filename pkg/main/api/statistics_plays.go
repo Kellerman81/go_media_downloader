@@ -151,7 +151,9 @@ func computeViewStats(sessions []database.PlayStatSession) viewStats {
 	cur := 0
 	for edgeIndex := range edges {
 		e := edges[edgeIndex]
+
 		cur += e.delta
+
 		if cur > v.Peak {
 			v.Peak, v.PeakAt = cur, e.at.Format("2006-01-02 15:04")
 		}
@@ -197,12 +199,15 @@ func renderViewStats(v viewStats) gomponents.Node {
 	// Most played: a table per media group.
 	tops := make([]gomponents.Node, 0, len(v.Groups))
 	groups := v.Groups
+
 	for groupIndex := range groups {
 		group := groups[groupIndex]
 		rows := make([]gomponents.Node, 0, len(v.Top[group]))
 		items := v.Top[group]
+
 		for itemIndex := range items {
 			t := items[itemIndex]
+
 			rows = append(rows, html.Tr(html.Td(playTitleLinkOf(t.Link, t.Title)),
 				html.Td(html.Class("text-end"), gomponents.Text(strconv.Itoa(t.Plays))),
 				html.Td(html.Class("text-end"), gomponents.Text(fmt.Sprintf("%.1f h", t.Hours)))))
@@ -221,6 +226,7 @@ func renderViewStats(v viewStats) gomponents.Node {
 
 	modeRows := make([]gomponents.Node, 0, len(v.Modes))
 	values := []string{"direct", "remux", "transcode", "hls", "browser", "unknown"}
+
 	for valueIndex := range values {
 		m := values[valueIndex]
 		if n := v.Modes[m]; n > 0 {
@@ -233,7 +239,13 @@ func renderViewStats(v viewStats) gomponents.Node {
 	return statSection("bg-info text-white", "fa-solid fa-chart-column", "Viewing",
 		html.H6(
 			html.Class("text-muted"),
-			gomponents.Text(logger.JoinStrings("Most played by media group, last ", strconv.Itoa(playStatDays), " days")),
+			gomponents.Text(
+				logger.JoinStrings(
+					"Most played by media group, last ",
+					strconv.Itoa(playStatDays),
+					" days",
+				),
+			),
 		),
 		html.Div(html.Class("row"), gomponents.Group(tops)),
 		html.Div(html.Class("row mt-2"),
@@ -250,7 +262,10 @@ func renderViewStats(v viewStats) gomponents.Node {
 				html.P(
 					html.Class("small text-muted mt-3"),
 					gomponents.Textf("Most streams at the same time: %d", v.Peak),
-					gomponents.If(v.PeakAt != "", gomponents.Text(logger.JoinStrings(" (", v.PeakAt, ")"))),
+					gomponents.If(
+						v.PeakAt != "",
+						gomponents.Text(logger.JoinStrings(" (", v.PeakAt, ")")),
+					),
 				),
 			)),
 		html.H6(html.Class("text-muted mt-4"), gomponents.Text("When (plays by weekday and hour)")),
@@ -333,6 +348,7 @@ func renderPlayStats(
 		rows := make([]gomponents.Node, 0, len(stats))
 		for statIndex := range stats {
 			s := stats[statIndex]
+
 			rows = append(rows, html.Tr(
 				html.Td(html.Strong(gomponents.Text(label(s.Key)))),
 				html.Td(html.Class("text-end"), gomponents.Text(strconv.Itoa(s.Plays))),
@@ -379,7 +395,13 @@ func renderPlayStats(
 				html.Class("col-md-6"),
 				html.H6(
 					html.Class("text-muted"),
-					gomponents.Text(logger.JoinStrings("By account, last ", strconv.Itoa(playStatDays), " days")),
+					gomponents.Text(
+						logger.JoinStrings(
+							"By account, last ",
+							strconv.Itoa(playStatDays),
+							" days",
+						),
+					),
 				),
 				statTable(head("Account"), sumRows(byUser, func(k string) string { return k })),
 			),
@@ -387,7 +409,9 @@ func renderPlayStats(
 				html.Class("col-md-6"),
 				html.H6(
 					html.Class("text-muted"),
-					gomponents.Text(logger.JoinStrings("By type, last ", strconv.Itoa(playStatDays), " days")),
+					gomponents.Text(
+						logger.JoinStrings("By type, last ", strconv.Itoa(playStatDays), " days"),
+					),
 				),
 				statTable(
 					head("Type"),

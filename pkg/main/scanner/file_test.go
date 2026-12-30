@@ -105,6 +105,59 @@ func TestMoveFileOntoItself(t *testing.T) {
 	}
 }
 
+// TestMoveFileOntoItselfOtherPath: the destination is the source under a
+// second path (a symlinked folder here, a second mount of the share in
+// Docker) or a hard link; the file must survive.
+func TestMoveFileOntoItselfOtherPath(t *testing.T) {
+	dir := t.TempDir()
+	real := filepath.Join(dir, "real")
+	alias := filepath.Join(dir, "alias")
+
+	if err := os.Mkdir(real, 0o777); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Symlink(real, alias); err != nil {
+		t.Skipf("symlink: %v", err)
+	}
+
+	src := filepath.Join(real, "a.mkv")
+	writeTestFile(t, src, "keep-me")
+
+	done, err := moveOntoItself(src, filepath.Join(alias, "a.mkv"))
+	if !done || err != nil {
+		t.Fatalf("moveOntoItself = %v, %v; want handled", done, err)
+	}
+
+	if got := readTestFile(t, src); got != "keep-me" {
+		t.Fatalf("content = %q after moving onto itself", got)
+	}
+
+	// Hard link in another folder: the source link goes, the content stays.
+	other := filepath.Join(dir, "other")
+	if err := os.Mkdir(other, 0o777); err != nil {
+		t.Fatal(err)
+	}
+
+	link := filepath.Join(other, "a.mkv")
+	if err := os.Link(src, link); err != nil {
+		t.Skipf("hard link: %v", err)
+	}
+
+	if _, err := MoveFile(link, nil, real, "", MoveFileOptions{UseNil: true}); err != nil {
+		t.Fatalf("MoveFile of a hard link: %v", err)
+	}
+
+	if CheckFileExist(link) || readTestFile(t, src) != "keep-me" {
+		t.Fatal("hard link move: source link kept or content lost")
+	}
+
+	// Nothing at the destination yet: an ordinary move.
+	if done, _ := moveOntoItself(src, filepath.Join(other, "b.mkv")); done {
+		t.Fatal("moveOntoItself handled a move to a free path")
+	}
+}
+
 // TestMoveFileStaleTemp verifies a leftover staging file from an interrupted
 // move does not block a retry.
 func TestMoveFileStaleTemp(t *testing.T) {
@@ -422,6 +475,39 @@ func TestMoveFolderDstInsideSrc(t *testing.T) {
 	}
 }
 
+// TestMoveFolderAlias: the same folder or a folder inside it reached through
+// another path. The rename into its own subfolder fails, and the copy
+// fallback then deleted the source with everything copied into it.
+func TestMoveFolderAlias(t *testing.T) {
+	dir := t.TempDir()
+	real := filepath.Join(dir, "real")
+	alias := filepath.Join(dir, "alias")
+	src := filepath.Join(real, "folder")
+
+	if err := os.MkdirAll(src, 0o777); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Symlink(real, alias); err != nil {
+		t.Skipf("symlink: %v", err)
+	}
+
+	writeTestFile(t, filepath.Join(src, "a.txt"), "a")
+
+	err := MoveFolder(src, filepath.Join(alias, "folder", "sub", "moved"), MoveFileOptions{})
+	if !errors.Is(err, errDstInsideSrc) {
+		t.Fatalf("inside: err = %v; want errDstInsideSrc", err)
+	}
+
+	if err := MoveFolder(src, filepath.Join(alias, "folder"), MoveFileOptions{}); err != nil {
+		t.Fatalf("same folder: %v", err)
+	}
+
+	if got := readTestFile(t, filepath.Join(src, "a.txt")); got != "a" {
+		t.Fatalf("source content = %q", got)
+	}
+}
+
 // TestMoveFolderSkipsSymlink: symlinks are not followed; the move reports
 // an incomplete result and keeps the source.
 func TestMoveFolderSkipsSymlink(t *testing.T) {
@@ -590,5 +676,28 @@ func TestCopyHonorsPathReserve(t *testing.T) {
 		MoveFileOptions{UseNil: true, MinFreeSpaceGB: reserve},
 	); err != nil {
 		t.Fatalf("same-drive rename should still work: %v", err)
+	}
+}
+
+// TestCapFileNameDistinct: names that differ only past the cut stay distinct.
+func TestCapFileNameDistinct(t *testing.T) {
+	base := strings.Repeat("Ein sehr langer Hörbuchtitel ", 8)
+	a := capFileName(base + "Kapitel 1.mp3")
+	b := capFileName(base + "Kapitel 2.mp3")
+
+	if a == b {
+		t.Fatalf("both capped to %q", a)
+	}
+
+	names := []string{a, b}
+	for i := range names {
+		n := names[i]
+		if len(n) > maxFileNameBytes || !strings.HasSuffix(n, ".mp3") {
+			t.Errorf("capped name %q (%d bytes)", n, len(n))
+		}
+	}
+
+	if short := "short.mp3"; capFileName(short) != short {
+		t.Error("a short name was changed")
 	}
 }

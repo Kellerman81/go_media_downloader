@@ -61,10 +61,15 @@ func (p *Provider) PlaylistItems(
 
 // itemsURI is the uri parameter naming library items of the server.
 func itemsURI(machineID string, ratingKeys []string) string {
-	return logger.JoinStrings("server://", machineID, "/com.plexapp.plugins.library/library/metadata/", logger.JoinStringsSep(
-		ratingKeys,
-		",",
-	))
+	return logger.JoinStrings(
+		"server://",
+		machineID,
+		"/com.plexapp.plugins.library/library/metadata/",
+		logger.JoinStringsSep(
+			ratingKeys,
+			",",
+		),
+	)
 }
 
 // send runs a request of the server that answers nothing needed.
@@ -131,6 +136,17 @@ func (p *Provider) RemoveFromPlaylist(
 	serverURL, token, playlistKey string,
 	playlistItemID int,
 ) error {
-	return p.send(ctx, http.MethodDelete, serverURL, token,
-		logger.JoinStrings("/playlists/", url.PathEscape(playlistKey), "/items/", strconv.Itoa(playlistItemID)), nil)
+	return p.send(
+		ctx,
+		http.MethodDelete,
+		serverURL,
+		token,
+		logger.JoinStrings(
+			"/playlists/",
+			url.PathEscape(playlistKey),
+			"/items/",
+			strconv.Itoa(playlistItemID),
+		),
+		nil,
+	)
 }

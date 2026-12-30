@@ -155,7 +155,14 @@ func TestPlayer(t *testing.T) {
 	}
 
 	tcs := []struct{ kind, id, mode string }{
-		{"movie", "1", "remux"}, {"movie", "2", "transcode"}, {"track", "3", "direct"}, {"track", "4", "transcode"},
+		{
+			"movie",
+			"1",
+			"remux",
+		},
+		{"movie", "2", "transcode"},
+		{"track", "3", "direct"},
+		{"track", "4", "transcode"},
 	}
 	for testCaseIndex := range tcs {
 		tc := tcs[testCaseIndex]
@@ -453,7 +460,8 @@ func TestPlayerHWAccel(t *testing.T) {
 		"vaapi",
 		defaultSel,
 	)
-	if err != nil || !usedHW || !strings.Contains(logger.JoinStringsSep(args, " "), "-c:v h264_vaapi") {
+	if err != nil || !usedHW ||
+		!strings.Contains(logger.JoinStringsSep(args, " "), "-c:v h264_vaapi") {
 		t.Fatalf("vaapi args: %v %v %v", usedHW, err, args)
 	}
 
@@ -649,6 +657,47 @@ func TestPlayerHLS(t *testing.T) {
 
 	if w := file("index.m3u8"); w.Code != http.StatusNotFound {
 		t.Errorf("stopped session still served: %d", w.Code)
+	}
+
+	// The photo viewer (direct=1): what browsers play as it is stays a file.
+	mp4 := filepath.Join(t.TempDir(), "h264.mp4")
+	if out, err := exec.Command("ffmpeg", "-v", "error", "-i", paths["h264.mkv"], "-c", "copy", mp4).
+		CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+
+	if err := database.ExecNErr("insert into movie_files (id, location) values (77, ?)", &mp4); err != nil {
+		t.Fatal(err)
+	}
+
+	for id, direct := range map[string]bool{"77": true, "2": false} {
+		path, pk, ok := playFile("movie", id)
+		if !ok {
+			t.Fatalf("no file %s", id)
+		}
+
+		p, err := probeMedia(t.Context(), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if got := playMode(path, pk, p) == "direct"; got != direct {
+			t.Fatalf("file %s direct: %v", id, got)
+		}
+
+		w := playerRequest(t, HandlePlayerHLSStart, "movie", id, "direct=1", nil)
+
+		var ans struct {
+			Direct  bool   `json:"direct"`
+			Session string `json:"session"`
+		}
+
+		if err := json.Unmarshal(w.Body.Bytes(), &ans); err != nil || w.Code != http.StatusOK ||
+			ans.Direct != direct || (ans.Session == "") != direct {
+			t.Errorf("file %s with direct=1: %d %s", id, w.Code, w.Body.String())
+		}
+
+		hlsStop(ans.Session)
 	}
 
 	// Audio isn't converted to HLS.
@@ -853,20 +902,52 @@ func TestPlayMetaOf(t *testing.T) {
 		tags           map[string]string
 		want           playMeta
 	}{
-		{"track", "901", "/m/01 - x.mp3", tags, playMeta{
-			Title: "Wannabe", Sub: "Spice Girls · Bravo Hits 22", Artist: "Spice Girls", Album: "Bravo Hits 22",
-			Cover: "/library/cover/album/901",
-		}},
+		{
+			"track",
+			"901",
+			"/m/01 - x.mp3",
+			tags,
+			playMeta{
+				Title:  "Wannabe",
+				Sub:    "Spice Girls · Bravo Hits 22",
+				Artist: "Spice Girls",
+				Album:  "Bravo Hits 22",
+				Cover:  "/library/cover/album/901",
+			},
+		},
 		{"track", "902", "/m/02 - Plain Name.mp3", nil, playMeta{Title: "02 - Plain Name"}},
-		{"movie", "901", "/v/m.mkv", nil, playMeta{
-			Title: "Monster und Mythen", Sub: "2018 · Documentary, History", Album: "2018",
-			Cover: "/library/cover/movie/901", Year: "2018", Overview: "Myths explained", Rating: "7.5",
-		}},
-		{"episode", "901", "/v/e.mkv", nil, playMeta{
-			Title: "Der große Bluff", Sub: "Terra X · S2018E32", Artist: "Terra X", Album: "S2018E32",
-			Cover: "/library/cover/series/901", Year: "1982", EpisodeTitle: "Der große Bluff", Aired: "2018-11-04",
-			EpisodeOverview: "About bluffing",
-		}},
+		{
+			"movie",
+			"901",
+			"/v/m.mkv",
+			nil,
+			playMeta{
+				Title:    "Monster und Mythen",
+				Sub:      "2018 · Documentary, History",
+				Album:    "2018",
+				Cover:    "/library/cover/movie/901",
+				Year:     "2018",
+				Overview: "Myths explained",
+				Rating:   "7.5",
+			},
+		},
+		{
+			"episode",
+			"901",
+			"/v/e.mkv",
+			nil,
+			playMeta{
+				Title:           "Der große Bluff",
+				Sub:             "Terra X · S2018E32",
+				Artist:          "Terra X",
+				Album:           "S2018E32",
+				Cover:           "/library/cover/series/901",
+				Year:            "1982",
+				EpisodeTitle:    "Der große Bluff",
+				Aired:           "2018-11-04",
+				EpisodeOverview: "About bluffing",
+			},
+		},
 	}
 	for tcIndex := range tcs {
 		tc := tcs[tcIndex]
@@ -882,7 +963,14 @@ func TestPlayMetaOf(t *testing.T) {
 	}
 
 	// In the account's language where there are translations.
-	database.SetTranslation(new("dbserie"), new(uint(901)), new("title"), new("en"), new("Terra X Docs"), "Terra X")
+	database.SetTranslation(
+		new("dbserie"),
+		new(uint(901)),
+		new("title"),
+		new("en"),
+		new("Terra X Docs"),
+		"Terra X",
+	)
 	database.SetTranslation(
 		new("dbserie_episode"),
 		new(uint(901)),
@@ -1150,7 +1238,13 @@ func TestTranscoderSettings(t *testing.T) {
 	}
 
 	joined := logger.JoinStringsSep(args, " ")
-	wants := []string{"-readrate 1.5 -readrate_initial_burst 60 ", "-preset slow", "-threads 3", "-crf 21 -maxrate 4000k", "volume=2"}
+	wants := []string{
+		"-readrate 1.5 -readrate_initial_burst 60 ",
+		"-preset slow",
+		"-threads 3",
+		"-crf 21 -maxrate 4000k",
+		"volume=2",
+	}
 	for wantIndex := range wants {
 		want := wants[wantIndex]
 		if !strings.Contains(joined, want) {
@@ -1387,7 +1481,13 @@ func TestLosslessAudio(t *testing.T) {
 		"none",
 		playSel{},
 	)
-	if j := logger.JoinStringsSep(args, " "); !strings.Contains(j, "-c:a flac -ac 2 -ar 88200 -f flac") {
+	if j := logger.JoinStringsSep(
+		args,
+		" ",
+	); !strings.Contains(
+		j,
+		"-c:a flac -ac 2 -ar 88200 -f flac",
+	) {
 		t.Errorf("dsd original: %s", j)
 	}
 

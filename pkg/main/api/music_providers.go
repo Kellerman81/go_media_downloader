@@ -102,7 +102,9 @@ func musicSearchAlbums(
 	provider, artist, title string,
 	limit int,
 ) (results []apiexternal_v2.ReleaseSearchResult, fellBack bool, err error) {
-	query := strings.TrimSpace(logger.JoinStrings(strings.TrimSpace(artist), " ", strings.TrimSpace(title)))
+	query := strings.TrimSpace(
+		logger.JoinStrings(strings.TrimSpace(artist), " ", strings.TrimSpace(title)),
+	)
 
 	switch provider {
 	case provDiscogs:

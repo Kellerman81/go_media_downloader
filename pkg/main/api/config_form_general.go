@@ -26,6 +26,7 @@ func renderGeneralConfig(configv *config.GeneralConfig, csrfToken string) gompon
 		),
 		renderTypeFilter(),
 		html.Script(gomponents.Raw(generalTestScript)),
+		keyPageScript(),
 		html.Form(
 			html.Class("config-form"),
 
@@ -49,7 +50,10 @@ func convertMapToSelectOptions(optionsMap map[string][]string) []SelectOption {
 	if options, ok := optionsMap["options"]; ok {
 		selectOptions = make([]SelectOption, len(options))
 		for optionIndex := range options {
-			selectOptions[optionIndex] = SelectOption{Value: options[optionIndex], Label: options[optionIndex]}
+			selectOptions[optionIndex] = SelectOption{
+				Value: options[optionIndex],
+				Label: options[optionIndex],
+			}
 		}
 	}
 
@@ -65,6 +69,7 @@ func convertSelectOptionsToMap(optionsMap []SelectOption) map[string][]string {
 
 	for optionsMapIndex := range optionsMap {
 		row := optionsMap[optionsMapIndex]
+
 		selectOptions = append(selectOptions, row.Label)
 		values = append(values, fmt.Sprint(row.Value))
 	}
@@ -614,6 +619,8 @@ func renderGeneralConfigSections(
 				},
 				{Name: "WatchedAcrossGroups", Type: "checkbox", Value: configv.WatchedAcrossGroups},
 				{Name: "SuggestionsEnabled", Type: "checkbox", Value: configv.SuggestionsEnabled},
+				{Name: "MusicAnalysis", Type: "checkbox", Value: configv.MusicAnalysis},
+				{Name: "MusicAnalysisWorkers", Type: "number", Value: configv.MusicAnalysisWorkers},
 			}, group, comments, displayNames),
 
 		// UserNotifications
@@ -843,6 +850,7 @@ func configChoices(values ...string) []SelectOption {
 	options := make([]SelectOption, 0, len(values))
 	for valueIndex := range values {
 		value := values[valueIndex]
+
 		options = append(options, SelectOption{Value: value, Label: value})
 	}
 

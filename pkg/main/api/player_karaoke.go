@@ -63,6 +63,7 @@ type karaokeJob struct {
 var (
 	karaokeJobs sync.Map                 // stem path -> karaokeJob
 	karaokeSem  = make(chan struct{}, 1) // one separation at a time
+	whisperSem  = make(chan struct{}, 1) // one recognition at a time: others would run into its timeout
 )
 
 // karaokeAgedMark is the empty file left for an instrumental the
@@ -134,7 +135,7 @@ func planKaraokeStem(path string, start bool) (stem, state, service string) {
 	for {
 		value, loaded := karaokeJobs.Load(stem)
 		if loaded {
-			current := value.(karaokeJob)
+			current, _ := value.(karaokeJob)
 			if current.state == karaokeWorking || time.Since(current.at) < karaokeRetry {
 				return "", current.state, ""
 			}
@@ -190,6 +191,7 @@ func separateKaraoke(parent context.Context, service, path, stem string) error {
 		// An instrumental is as big as the song: with a retention the old
 		// ones go as new ones come, not only in the daily cache cleanup.
 		var res cacheCleanupResult
+
 		cleanupAgedFolder(parent, &res, time.Now(), "karaoke")
 	}
 
@@ -207,6 +209,7 @@ type karaokeLyrics struct {
 	Synced bool      `json:"synced"`
 	Source string    `json:"source"`
 	until  time.Time
+	failed bool // Whisper couldn't be asked: there may be lyrics
 }
 
 var karaokeLyricsCache sync.Map // path -> karaokeLyrics
@@ -471,10 +474,10 @@ func loadLyrics(
 	path string,
 	m playMeta,
 	duration float64,
-	whisper bool,
+	useWhisper bool,
 ) karaokeLyrics {
 	key := path
-	if !whisper {
+	if !useWhisper {
 		key = logger.JoinStrings(key, "\x00quick")
 	}
 
@@ -483,9 +486,12 @@ func loadLyrics(
 		return out
 	}
 
-	res := findKaraokeLyrics(ctx, path, m, duration, whisper)
+	res := findKaraokeLyrics(ctx, path, m, duration, useWhisper)
 
 	res.until = time.Now().Add(lyricsCacheTime)
+	if res.failed {
+		res.until = time.Now().Add(5 * time.Minute)
+	}
 
 	if res.Synced {
 		fillWordTimes(res.Lines)
@@ -495,7 +501,11 @@ func loadLyrics(
 		res.Lines = make([]playCue, 0)
 	}
 
-	karaokeLyricsCache.Store(key, res)
+	// The listener left while they were loading: nothing found then doesn't
+	// mean there are none.
+	if ctx.Err() == nil {
+		karaokeLyricsCache.Store(key, res)
+	}
 
 	return res
 }
@@ -528,15 +538,27 @@ func findKaraokeLyrics(
 		return karaokeLyrics{Lines: parseLRC(synced), Synced: true, Source: "lrclib"}
 	}
 
+	failed := false
+
 	if w := providers.GetWhisper(); w != nil && useWhisper {
 		if st, err := os.Stat(path); err == nil && st.Size() < 100<<20 {
 			if audio, err := os.ReadFile(path); err == nil {
+				select {
+				case whisperSem <- struct{}{}:
+				case <-ctx.Done():
+					return karaokeLyrics{}
+				}
+
 				wctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 				segs, err := w.Transcribe(wctx, audio, filepath.Base(path), "")
 
 				cancel()
 
+				<-whisperSem
+
 				if err != nil {
+					failed = true
+
 					logger.Logtype("warn", 0).
 						Err(err).
 						Str("file", path).
@@ -560,17 +582,17 @@ func findKaraokeLyrics(
 	}
 
 	if tag != "" {
-		return karaokeLyrics{Lines: plainLines(tag), Source: "tag"}
+		return karaokeLyrics{Lines: plainLines(tag), Source: "tag", failed: failed}
 	}
 
 	lctx, cancel = context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
 	if text := lyrics.Fetch(lctx, m.Artist, m.Title, m.Album); text != "" {
-		return karaokeLyrics{Lines: plainLines(text), Source: "web"}
+		return karaokeLyrics{Lines: plainLines(text), Source: "web", failed: failed}
 	}
 
-	return karaokeLyrics{}
+	return karaokeLyrics{failed: failed}
 }
 
 // karaokePrefetching are the files whose lyrics are being loaded ahead.
@@ -590,21 +612,22 @@ func karaokePrefetch(path string, m playMeta, duration float64) {
 		return
 	}
 
-	go func() {
+	go func(m playMeta) {
 		defer karaokePrefetching.Delete(path)
 
-		ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 		defer cancel()
 
 		loadKaraokeLyrics(ctx, path, m, duration)
-	}()
+	}(m)
 }
 
 // HandlePlayerKaraoke answers a track's karaoke data
 // (/library/play/:kind/:id/karaoke): the lyrics and the state of the
 // separated instrumental (starting the separation); with state=1 only the
 // state; with prefetch=1 it starts both in the background and answers at
-// once (the player's next track).
+// once (the player's next tracks); with ready=1 it starts both and answers
+// whether they are there (the player waits for them).
 func HandlePlayerKaraoke(c *gin.Context) {
 	path, pk, ok := playFileFor(c)
 	if !ok || !pk.Audio {
@@ -620,12 +643,29 @@ func HandlePlayerKaraoke(c *gin.Context) {
 		return
 	}
 
-	if c.Query("prefetch") == "1" {
+	if c.Query("prefetch") == "1" || c.Query("ready") == "1" {
 		karaokePrefetch(
 			path,
 			playMetaOf(c.Param("kind"), new(c.Param("id")), path, requestLanguage(c), p),
 			p.Duration,
 		)
+
+		if c.Query("ready") == "1" {
+			_, state := karaokeStem(path, false)
+			words := karaokeWorking
+
+			if v, ok := karaokeLyricsCache.Load(path); ok && time.Now().Before(v.(karaokeLyrics).until) {
+				words = karaokeReady
+				if len(v.(karaokeLyrics).Lines) == 0 {
+					words = karaokeOff
+				}
+			}
+
+			c.JSON(http.StatusOK, gin.H{"stem": state, "words": words})
+
+			return
+		}
+
 		c.Status(http.StatusAccepted)
 
 		return
@@ -741,7 +781,7 @@ func karaokeASSFile(path string, start float64) (string, error) {
 	var lines []playCue
 
 	if v, ok := karaokeLyricsCache.Load(path); ok {
-		if l := v.(karaokeLyrics); l.Synced {
+		if l, ok := v.(karaokeLyrics); ok && l.Synced {
 			lines = l.Lines
 		}
 	}
@@ -781,7 +821,10 @@ func karaokeASSFile(path string, start float64) (string, error) {
 	}
 
 	sum := sha1.Sum(fmt.Appendf(nil, "karaoke|%s|%.3f|%d", path, start, len(lines)))
-	out := filepath.Join(subCacheDir(), logger.JoinStrings("karaoke-", hex.EncodeToString(sum[:10]), ".ass"))
+	out := filepath.Join(
+		subCacheDir(),
+		logger.JoinStrings("karaoke-", hex.EncodeToString(sum[:10]), ".ass"),
+	)
 
 	if err := os.MkdirAll(subCacheDir(), 0o755); err != nil {
 		return "", err

@@ -65,8 +65,15 @@ func TestExtrasInLibrary(t *testing.T) {
 
 	out := renderComponentToString(renderExtras("movie", e, movies, nil))
 	wants := []string{
-		"Edward Norton", "Narrator", "https://image.tmdb.org/t/p/w185/n.jpg", "i.ytimg.com/vi/tr1/",
-		"In library", "openLibraryItem(&#34;movie&#34;, 7)", "themoviedb.org/movie/1", "Jo · ★ 8.0", "Great.",
+		"Edward Norton",
+		"Narrator",
+		"https://image.tmdb.org/t/p/w185/n.jpg",
+		"i.ytimg.com/vi/tr1/",
+		"In library",
+		"openLibraryItem(&#34;movie&#34;, 7)",
+		"themoviedb.org/movie/1",
+		"Jo · ★ 8.0",
+		"Great.",
 	}
 	for wantIndex := range wants {
 		want := wants[wantIndex]
@@ -181,7 +188,13 @@ func TestLiveExtrasSaved(t *testing.T) {
 		}
 	}
 
-	if e := loadExtras(t.Context(), new("movie"), new(uint64(51)), "en"); e == nil || len(e.Cast) != 1 {
+	if e := loadExtras(
+		t.Context(),
+		new("movie"),
+		new(uint64(51)),
+		"en",
+	); e == nil ||
+		len(e.Cast) != 1 {
 		t.Fatalf("live extras: %+v", e)
 	}
 
@@ -189,7 +202,13 @@ func TestLiveExtrasSaved(t *testing.T) {
 		new("movie"),
 		new(uint64(51)),
 	); len(c) != 1 || c[0].PersonID != 58225 ||
-		len(database.MediaRelatedOf(new("movie"), new(uint64(51)), new(database.RelationRecommended))) != 1 {
+		len(
+			database.MediaRelatedOf(
+				new("movie"),
+				new(uint64(51)),
+				new(database.RelationRecommended),
+			),
+		) != 1 {
 		t.Fatalf("not saved: %+v", c)
 	}
 

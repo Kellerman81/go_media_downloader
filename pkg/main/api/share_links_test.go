@@ -584,7 +584,8 @@ func TestShareCollection(t *testing.T) {
 	}
 	// Covers with the details of each movie in an overlay; covers only of
 	// the collection's movies.
-	if strings.Count(page, `class="share-card"`) != 2 || strings.Count(page, `class="share-overlay d-none"`) != 2 ||
+	if strings.Count(page, `class="share-card"`) != 2 ||
+		strings.Count(page, `class="share-overlay d-none"`) != 2 ||
 		!strings.Contains(page, `shareOpen(&#34;shareEntry3&#34;)`) ||
 		!strings.Contains(page, "/cover?entry=7") ||
 		!strings.Contains(page, download+"/file/70") {
@@ -594,6 +595,11 @@ func TestShareCollection(t *testing.T) {
 	get(download+"/cover?entry=90", http.StatusNotFound)
 	get(download+"/file/70", http.StatusOK)
 	get(download+"/file/90", http.StatusNotFound)
+	if strings.Count(page, "shareClose();lpPlayList(lpShareItems,") != 4 {
+		t.Fatalf("download page doesn't play:\n%.3000s", page)
+	}
+	get(download+"/play/70/stream", http.StatusInternalServerError) // found, though no real video
+	get(download+"/play/90/stream", http.StatusNotFound)
 
 	player := create(coll("player"), http.StatusOK)
 	page = get(player, http.StatusOK)
@@ -659,7 +665,11 @@ func TestSharePageLanguage(t *testing.T) {
 		}
 	}
 
-	if out := render("", "en"); !strings.Contains(out, `id="gmdPublicLang"`) || !strings.Contains(out, `lang="en"`) {
+	if out := render(
+		"",
+		"en",
+	); !strings.Contains(out, `id="gmdPublicLang"`) ||
+		!strings.Contains(out, `lang="en"`) {
 		t.Errorf("no picker or wrong language: %s", out)
 	}
 }

@@ -206,13 +206,27 @@ func (s *ssdpServer) notify(nts string) {
 		items := append([]string{logger.JoinStrings("uuid:", dlnaUUID())}, ssdpTypes...)
 		for itemIndex := range items {
 			nt := items[itemIndex]
-			msg := logger.JoinStrings("NOTIFY * HTTP/1.1\r\nHOST: "+ssdpAddr+"\r\nCACHE-CONTROL: max-age=", strconv.Itoa(
-				ssdpMaxAge,
-			), "\r\nLOCATION: ", ssdpLocation(
-				ip,
-			), "\r\nNT: ", nt, "\r\nNTS: ", nts, "\r\nSERVER: ", ssdpServerHeader(), "\r\nUSN: ", ssdpUSN(
+			msg := logger.JoinStrings(
+				"NOTIFY * HTTP/1.1\r\nHOST: "+ssdpAddr+"\r\nCACHE-CONTROL: max-age=",
+				strconv.Itoa(
+					ssdpMaxAge,
+				),
+				"\r\nLOCATION: ",
+				ssdpLocation(
+					ip,
+				),
+				"\r\nNT: ",
 				nt,
-			), "\r\n\r\n")
+				"\r\nNTS: ",
+				nts,
+				"\r\nSERVER: ",
+				ssdpServerHeader(),
+				"\r\nUSN: ",
+				ssdpUSN(
+					nt,
+				),
+				"\r\n\r\n",
+			)
 
 			_, _ = s.conn.WriteTo([]byte(msg), nil, dst)
 		}

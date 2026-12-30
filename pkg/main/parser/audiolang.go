@@ -38,6 +38,7 @@ type langDetector interface {
 // getLangDetector returns the configured Whisper client, or nil. Tests
 // replace it.
 var getLangDetector = func() langDetector {
+	//nolint:revive // returning a nil *Whisper directly would give a non-nil interface
 	if p := providers.GetWhisper(); p != nil {
 		return p
 	}
@@ -144,7 +145,7 @@ func DetectAudioLanguages(
 		}
 
 		if code == "" {
-			if tags[track] != "" {
+			if !untaggedLanguage(tags[track]) {
 				languages = append(languages, tags[track])
 			}
 
@@ -235,6 +236,7 @@ func voteLanguage(
 
 	for clipIndex := range clips {
 		c := clips[clipIndex]
+
 		wav, err := extractClip(ctx, c.file, c.track, c.start)
 		if err != nil {
 			return "", "", err
@@ -254,7 +256,8 @@ func voteLanguage(
 		names[det.Code] = det.Name
 	}
 
-	code = pickLanguage(votes)
+	// A short file gives one clip only; it cannot be outvoted then.
+	code = pickLanguage(votes, min(langMinVotes, len(clips)))
 
 	return code, names[code], nil
 }
@@ -310,6 +313,7 @@ func DetectBookLanguages(
 		for sampleIndex := range sample {
 			f := sample[sampleIndex]
 			d := duration
+
 			if f != sample[len(sample)/2] {
 				if d, _, err = probeAudioTags(ctx, f); err != nil {
 					return nil, nil, err
@@ -353,8 +357,8 @@ func bookSampleFiles(files []string) []string {
 }
 
 // pickLanguage returns the language with the most votes if it has at least
-// langMinVotes and no other language has as many.
-func pickLanguage(votes map[string]int) string {
+// need and no other language has as many.
+func pickLanguage(votes map[string]int, need int) string {
 	var best string
 
 	most, tie := 0, false
@@ -368,7 +372,7 @@ func pickLanguage(votes map[string]int) string {
 		}
 	}
 
-	if most < langMinVotes || tie {
+	if most < max(need, 1) || tie {
 		return ""
 	}
 

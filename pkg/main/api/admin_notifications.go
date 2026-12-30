@@ -60,9 +60,11 @@ func handleAdminMessages(c *gin.Context, acc *userAccess) {
 		event := events[eventIndex]
 		pref := providers.AdminNotificationPreference{}
 		channels := providers.Channels
+
 		for channelIndex := range channels {
 			channel := channels[channelIndex]
 			checked := slices.Contains(c.Request.PostForm[event], channel)
+
 			if (channel == providers.ChannelMail && mailOff) ||
 				(channel == providers.ChannelPush && pushCfg == nil) {
 				checked = slices.Contains(old[event].Channels, channel)
@@ -146,6 +148,7 @@ func renderAdminMessagesForm(csrf string, acc *userAccess, alert string) gompone
 	head := []gomponents.Node{html.Th(html.Scope("col"), gomponents.Text(t("Message")))}
 	for channelIndex := range channels {
 		ch := channels[channelIndex]
+
 		head = append(
 			head,
 			html.Th(html.Scope("col"), html.Class("text-center"), gomponents.Text(ch.label)),
@@ -161,6 +164,7 @@ func renderAdminMessagesForm(csrf string, acc *userAccess, alert string) gompone
 
 	rows := make([]gomponents.Node, 0, len(providers.AdminEvents))
 	events := providers.AdminEvents
+
 	for eventIndex := range events {
 		event := events[eventIndex]
 		label, pref := labels[event], prefs[event]
@@ -168,6 +172,7 @@ func renderAdminMessagesForm(csrf string, acc *userAccess, alert string) gompone
 
 		for channelIndex2 := range channels {
 			ch := channels[channelIndex2]
+
 			cells = append(cells, html.Td(html.Class("text-center"), html.Input(
 				html.Type(
 					"checkbox",
@@ -260,6 +265,7 @@ func adminNotificationPicker(
 	for optionIndex := range options {
 		option := options[optionIndex]
 		checked := slices.Contains(selected, option.Name)
+
 		if checked {
 			names = append(names, option.Name)
 		}
@@ -271,7 +277,9 @@ func adminNotificationPicker(
 				gomponents.If(checked, html.Checked())),
 			html.Span(
 				html.Class("form-check-label"),
-				gomponents.Text(logger.JoinStrings(option.Name, " (", option.NotificationType, ")")),
+				gomponents.Text(
+					logger.JoinStrings(option.Name, " (", option.NotificationType, ")"),
+				),
 			),
 		))
 	}
@@ -283,7 +291,10 @@ func adminNotificationPicker(
 
 	return html.Details(
 		html.Summary(
-			gomponents.Attr("aria-label", logger.JoinStrings(label, ": ", t("Notification providers"))),
+			gomponents.Attr(
+				"aria-label",
+				logger.JoinStrings(label, ": ", t("Notification providers")),
+			),
 			gomponents.Text(summary),
 		),
 		html.Div(html.Class("mt-2"), gomponents.Group(choices)),

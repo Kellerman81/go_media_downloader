@@ -461,6 +461,18 @@ func (s *SizedWaitGroup) Done() {
 	s.wg.Done()
 }
 
+// Go waits for a free slot, then runs f in a goroutine and releases the
+// slot when f returns (like sync.WaitGroup.Go).
+func (s *SizedWaitGroup) Go(f func()) {
+	s.Add()
+
+	go func() {
+		defer s.Done()
+
+		f()
+	}()
+}
+
 // Wait blocks until all operations added to the SizedWaitGroup have completed.
 func (s *SizedWaitGroup) Wait() {
 	atomic.AddInt64(&s.stats.Waits, 1)

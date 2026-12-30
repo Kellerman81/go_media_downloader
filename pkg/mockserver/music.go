@@ -22,6 +22,19 @@ func init() {
 	register("deezer", deezer, "api.deezer.com")
 	register("theaudiodb", theAudioDB, "www.theaudiodb.com", "theaudiodb.com")
 	register("itunes", iTunes, "itunes.apple.com")
+	register("lyrics", lyrics, "api.lyrics.ovh", "lrclib.net")
+}
+
+// lyrics answers LyricsOVH (/v1/<artist>/<title>) with a line naming both;
+// LRCLIB, the second source, knows no song.
+func lyrics(_ *mock, w http.ResponseWriter, r *request) {
+	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+	if r.host != "api.lyrics.ovh" || len(parts) != 3 {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "No lyrics found"})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{"lyrics": "Mock lyrics of " + parts[2] + " by " + parts[1]})
 }
 
 const (

@@ -39,7 +39,12 @@ func TestHandleNamingCheck(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	tcs := []struct{ name, tpl, dataType, want string }{
-		{"preview and valid", "{{.Dbmovie.Title}} ({{.Dbmovie.Year}})", "movie", "Inception (2000)"},
+		{
+			"preview and valid",
+			"{{.Dbmovie.Title}} ({{.Dbmovie.Year}})",
+			"movie",
+			"Inception (2000)",
+		},
 		{"invalid field", "{{.Dbmovie.Nope}}", "movie", "alert-warning"},
 		{"music sample title", "{{printf \"%02d\" .Track}} - {{.Title}}", "music", "04 - Time"},
 		{"notification", "{{.Title}}", "notification", "text-success"},
@@ -71,7 +76,11 @@ func TestRenderNamingFields(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	wants := []string{`data-ng-insert="{{.Dbmovie.Title}}"`, "Template structures", "Movie Information"}
+	wants := []string{
+		`data-ng-insert="{{.Dbmovie.Title}}"`,
+		"Template structures",
+		"Movie Information",
+	}
 	for wantIndex := range wants {
 		want := wants[wantIndex]
 		if !strings.Contains(b.String(), want) {
@@ -106,11 +115,36 @@ func TestNamingFieldsPerType(t *testing.T) {
 		dataType  string
 		want, not []string
 	}{
-		{"movie", []string{"Dbmovie.Title", "Source.Resolution", "TitleSource"}, []string{"Dbserie.Seriename", "Dbalbum.Title", "Track"}},
-		{"series", []string{"Dbserie.Seriename", "DbserieEpisode.Title", "Episodes"}, []string{"Dbmovie.Title", "Author.Name"}},
-		{"music", []string{"Dbalbum.Title", "AlbumArtist.Name", "Track", "TotalDiscs"}, []string{"Dbmovie.Title", "Dbaudiobook.Title"}},
-		{"book", []string{"Dbbook.Title", "Author.Name", "BookSeries.Name"}, []string{"Dbaudiobook.Title", "Track"}},
-		{"audiobook", []string{"Dbaudiobook.Title", "DbaudiobookChapter.Title", "Dbbook.SeriesPosition", "Track"}, []string{"Dbmovie.Title", "Dbalbum.Title"}},
+		{
+			"movie",
+			[]string{"Dbmovie.Title", "Source.Resolution", "TitleSource"},
+			[]string{"Dbserie.Seriename", "Dbalbum.Title", "Track"},
+		},
+		{
+			"series",
+			[]string{"Dbserie.Seriename", "DbserieEpisode.Title", "Episodes"},
+			[]string{"Dbmovie.Title", "Author.Name"},
+		},
+		{
+			"music",
+			[]string{"Dbalbum.Title", "AlbumArtist.Name", "Track", "TotalDiscs"},
+			[]string{"Dbmovie.Title", "Dbaudiobook.Title"},
+		},
+		{
+			"book",
+			[]string{"Dbbook.Title", "Author.Name", "BookSeries.Name"},
+			[]string{"Dbaudiobook.Title", "Track"},
+		},
+		{
+			"audiobook",
+			[]string{
+				"Dbaudiobook.Title",
+				"DbaudiobookChapter.Title",
+				"Dbbook.SeriesPosition",
+				"Track",
+			},
+			[]string{"Dbmovie.Title", "Dbalbum.Title"},
+		},
 	}
 	for tcIndex := range tcs {
 		tc := tcs[tcIndex]
@@ -162,7 +196,16 @@ func TestNamingExamplesValid(t *testing.T) {
 		}
 	}
 
-	typs := []string{"movie", "series", "music", "book", "comic", "audiobook", "game", "notification"}
+	typs := []string{
+		"movie",
+		"series",
+		"music",
+		"book",
+		"comic",
+		"audiobook",
+		"game",
+		"notification",
+	}
 	for typIndex := range typs {
 		typ := typs[typIndex]
 		if !seen[typ] {

@@ -144,9 +144,21 @@ func RepairAudioRootpaths(apply bool) RootpathRepairResult {
 		table, query string
 		folderOf     func(string) string
 	}{
-		{"albums", "SELECT a.rootpath, f.location, a.id FROM albums a JOIN album_files f ON f.album_id = a.id ORDER BY a.id", audioFileFolder},
-		{"audiobooks", "SELECT a.rootpath, f.location, a.id FROM audiobooks a JOIN audiobook_files f ON f.audiobook_id = a.id ORDER BY a.id", audioFileFolder},
-		{"books", "SELECT b.rootpath, f.location, b.id FROM books b JOIN book_files f ON f.book_id = b.id ORDER BY b.id", bookFileFolder(bookLibraryRoots())},
+		{
+			"albums",
+			"SELECT a.rootpath, f.location, a.id FROM albums a JOIN album_files f ON f.album_id = a.id ORDER BY a.id",
+			audioFileFolder,
+		},
+		{
+			"audiobooks",
+			"SELECT a.rootpath, f.location, a.id FROM audiobooks a JOIN audiobook_files f ON f.audiobook_id = a.id ORDER BY a.id",
+			audioFileFolder,
+		},
+		{
+			"books",
+			"SELECT b.rootpath, f.location, b.id FROM books b JOIN book_files f ON f.book_id = b.id ORDER BY b.id",
+			bookFileFolder(bookLibraryRoots()),
+		},
 	}
 	for itemIndex := range items {
 		t := items[itemIndex]
@@ -166,9 +178,17 @@ func RepairAudioRootpaths(apply bool) RootpathRepairResult {
 
 			switch t.table {
 			case "albums":
-				err = database.UpdateAlbumRootpath(&changes[changeIndex].ID, &changes[changeIndex].New)
+				err = database.UpdateAlbumRootpath(
+					&changes[changeIndex].ID,
+					&changes[changeIndex].New,
+				)
+
 			case "audiobooks":
-				err = database.UpdateAudiobookRootpath(&changes[changeIndex].ID, &changes[changeIndex].New)
+				err = database.UpdateAudiobookRootpath(
+					&changes[changeIndex].ID,
+					&changes[changeIndex].New,
+				)
+
 			default:
 				database.ExecN(
 					"UPDATE books SET rootpath = ? WHERE id = ?",

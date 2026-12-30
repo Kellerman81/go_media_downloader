@@ -2,6 +2,7 @@ package csrfapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -48,7 +49,7 @@ func TestAppendMovieImdbIDNormalizes(t *testing.T) {
 	raws := []string{"/title/tt1234567/", "tt1234567", "1234567", "garbage"}
 	for rawIndex := range raws {
 		raw := raws[rawIndex]
-		ids = s.appendMovieImdbID(ids, seen, &MovieData{ImdbID: raw})
+		ids = s.appendMovieImdbID(t.Context(), ids, seen, &MovieData{ImdbID: raw})
 	}
 
 	if len(ids) != 1 || ids[0] != "tt1234567" {
@@ -161,5 +162,70 @@ func TestMovieScrapeCancelDuringPageWait(t *testing.T) {
 
 	if len(ids) != 1 || ids[0] != "tt7654321" {
 		t.Errorf("expected first-page ids [tt7654321], got %v", ids)
+	}
+}
+
+// TestExtractMovieDataYearFromRFC3339: a release date with a time part
+// gives the year (a movie without IMDb id and year is dropped).
+func TestExtractMovieDataYearFromRFC3339(t *testing.T) {
+	s := &MovieScraper{config: &MovieConfig{ReleaseDateField: "date"}}
+
+	m := s.extractMovieData(map[string]any{"date": "2021-05-03T00:00:00Z"})
+	if m.Year != 2021 {
+		t.Errorf("year = %d, want 2021", m.Year)
+	}
+}
+
+// TestMovieScrapeWithoutCSRFCookie: a public API that sets no cookie is
+// scraped without a token; one that then rejects names the missing cookie.
+func TestMovieScrapeWithoutCSRFCookie(t *testing.T) {
+	var reject atomic.Bool
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api" {
+			return
+		}
+
+		if reject.Load() {
+			w.WriteHeader(http.StatusForbidden)
+
+			return
+		}
+
+		if r.URL.Query().Get("page") == "1" {
+			_, _ = w.Write([]byte(`{"movies":[{"title":"A","imdb":"tt1234567"}]}`))
+
+			return
+		}
+
+		_, _ = w.Write([]byte(`{"movies":[]}`))
+	}))
+	defer srv.Close()
+
+	scrape := func() ([]string, error) {
+		s, err := NewMovieScraper(&MovieConfig{
+			SiteName:         "public",
+			StartURL:         srv.URL + "/start",
+			APIURLPattern:    srv.URL + "/api?page={page}",
+			ResultsArrayPath: "movies",
+			TitleField:       "title",
+			ImdbIDField:      "imdb",
+			WaitSeconds:      -1,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return s.Scrape(t.Context(), 3)
+	}
+
+	if ids, err := scrape(); err != nil || len(ids) != 1 {
+		t.Errorf("public API: %v %v", ids, err)
+	}
+
+	reject.Store(true)
+
+	if _, err := scrape(); !errors.Is(err, errCSRFCookieMissing) {
+		t.Errorf("rejected without token: %v", err)
 	}
 }

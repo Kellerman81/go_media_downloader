@@ -246,7 +246,7 @@ func dupSets(
 		pr = &dupProgress{}
 	}
 
-	where, args := "", []any{}
+	where, args := "", make([]any, 0)
 	if group != "" {
 		where, args = logger.JoinStrings(" WHERE ", k.Group), append(args, group)
 	}
@@ -290,7 +290,7 @@ func dupSets(
 
 	for rowIndex := 0; rowIndex < len(rows); {
 		j := rowIndex
-		set := []dupFile{}
+		set := make([]dupFile, 0)
 
 		for ; j < len(rows) && rows[j].Key == rows[rowIndex].Key; j++ {
 			set = append(set, rows[j].dupFile)
@@ -311,7 +311,8 @@ func dupFiles(ctx context.Context, k *dupKind, where string, args []any) []dupFi
 	var rows []dupFile
 
 	if err := database.Getdb(false).SelectContext(ctx, &rows,
-		logger.JoinStrings("SELECT ", k.Select, ", '' AS k FROM ", k.From, where, " ORDER BY f.id"), args...); err != nil {
+		logger.JoinStrings("SELECT ", k.Select, ", '' AS k FROM ", k.From, where, " ORDER BY f.id"),
+		args...); err != nil {
 		logger.Logtype("error", 0).Err(err).Str("type", k.Type).Msg("Duplicates: query")
 
 		return nil
@@ -329,6 +330,7 @@ func oneRowPerFile(files []dupFile) []dupFile {
 	for fileIndex := range files {
 		f := files[fileIndex]
 		p := filepath.Clean(f.Location)
+
 		if _, ok := seen[p]; ok {
 			continue
 		}
@@ -352,6 +354,7 @@ func contentSets(ctx context.Context, files []dupFile, pr *dupProgress) [][]dupF
 
 	for fileIndex := range files {
 		f := files[fileIndex]
+
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -401,10 +404,11 @@ func contentSets(ctx context.Context, files []dupFile, pr *dupProgress) [][]dupF
 // bytes; files that can't be read drop out.
 func splitByContent(ctx context.Context, set []dupFile) [][]dupFile {
 	by := make(map[string][]dupFile)
-	order := []string{}
+	order := make([]string, 0)
 
 	for setIndex := range set {
 		f := set[setIndex]
+
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -593,7 +597,7 @@ func dupStart(q dupQuery) {
 		}
 	}
 
-	go func() {
+	go func(q dupQuery) {
 		ctx, cancel := context.WithTimeout(context.Background(), dupSearchLimit)
 		defer cancel()
 
@@ -613,7 +617,7 @@ func dupStart(q dupQuery) {
 			Int("sets", len(sets)).
 			Dur("took", time.Since(s.started)).
 			Msg("Duplicates: search finished")
-	}()
+	}(q)
 }
 
 // dupExisting keeps the files of the sets whose rows still exist (deleted
@@ -629,6 +633,7 @@ func dupExisting(k *dupKind, sets [][]dupFile) [][]dupFile {
 	for setIndex3 := range sets {
 		for setIndex2 := range sets[setIndex3] {
 			f := sets[setIndex3][setIndex2]
+
 			ids = append(ids, f.ID)
 		}
 	}
@@ -637,9 +642,19 @@ func dupExisting(k *dupKind, sets [][]dupFile) [][]dupFile {
 		return sets
 	}
 
-	have := map[uint]bool{}
-	idList := database.GetrowsN[uint](false, uint(len(ids)),
-		logger.JoinStrings("SELECT id FROM ", table, " WHERE id IN (?", strings.Repeat(", ?", len(ids)-1), ")"), ids...)
+	have := make(map[uint]bool)
+	idList := database.GetrowsN[uint](
+		false,
+		uint(len(ids)),
+		logger.JoinStrings(
+			"SELECT id FROM ",
+			table,
+			" WHERE id IN (?",
+			strings.Repeat(", ?", len(ids)-1),
+			")",
+		),
+		ids...)
+
 	for idIndex := range idList {
 		have[idList[idIndex]] = true
 	}
@@ -671,7 +686,10 @@ func adminPageDuplicates(c *gin.Context) {
 
 	if c.Query("run") == "1" {
 		dupStart(q)
-		c.Redirect(http.StatusSeeOther, logger.JoinStrings("/admin/duplicates?", q.values().Encode()))
+		c.Redirect(
+			http.StatusSeeOther,
+			logger.JoinStrings("/admin/duplicates?", q.values().Encode()),
+		)
 
 		return
 	}
@@ -728,7 +746,17 @@ body:not(.dup-deleting) .dup-del{display:none}`)),
 		gomponents.Group(body),
 		html.Script(
 			gomponents.Raw(
-				logger.JoinStrings("var dupType = ", jsString(q.k.Type), ", dupCsrf = ", jsString(getCSRFToken(c)), ", dupStatus = ", jsString(logger.JoinStrings("/admin/duplicates/status?", q.values().Encode())), ", dupSearching = ", strconv.FormatBool(s != nil && res == nil), ";\n"+dupJS),
+				logger.JoinStrings(
+					"var dupType = ",
+					jsString(q.k.Type),
+					", dupCsrf = ",
+					jsString(getCSRFToken(c)),
+					", dupStatus = ",
+					jsString(logger.JoinStrings("/admin/duplicates/status?", q.values().Encode())),
+					", dupSearching = ",
+					strconv.FormatBool(s != nil && res == nil),
+					";\n"+dupJS,
+				),
 			),
 		),
 	))
@@ -785,7 +813,10 @@ func dupResultNodes(c *gin.Context, q dupQuery, res *dupResult) []gomponents.Nod
 		v := q.values()
 		v.Set("page", strconv.Itoa(p))
 
-		return []gomponents.Node{html.Class("page-link"), html.Href(logger.JoinStrings("/admin/duplicates?", v.Encode()))}
+		return []gomponents.Node{
+			html.Class("page-link"),
+			html.Href(logger.JoinStrings("/admin/duplicates?", v.Encode())),
+		}
 	}
 
 	return []gomponents.Node{
@@ -889,19 +920,26 @@ func dupForm(q dupQuery, searched bool) gomponents.Node {
 
 	kinds := make([]gomponents.Node, 0, len(dupKinds))
 	dks := dupKinds
+
 	for dkIndex := range dks {
 		dk := dks[dkIndex]
+
 		kinds = append(kinds, opt(dk.Type, dk.Label, dk.Type == q.k.Type))
 	}
 
 	modes := make([]gomponents.Node, 0, len(q.k.Modes))
 	dms := q.k.Modes
+
 	for dmIndex := range dms {
 		dm := dms[dmIndex]
+
 		modes = append(modes, opt(dm.Name, dm.Label, dm.Name == q.m.Name))
 	}
 
-	groupOpts := []gomponents.Node{opt("", t("All groups"), q.groupName == "")}
+	groupOpts := make([]gomponents.Node, 0, 1+len(q.groups))
+
+	groupOpts = append(groupOpts, opt("", t("All groups"), q.groupName == ""))
+
 	for gIndex := range q.groups {
 		g := &q.groups[gIndex]
 
@@ -914,6 +952,7 @@ func dupForm(q dupQuery, searched bool) gomponents.Node {
 	items := dupPrecisions
 	for itemIndex := range items {
 		p := items[itemIndex]
+
 		precisions = append(precisions, opt(p.Name, p.Label, p.Name == current))
 	}
 
@@ -1021,10 +1060,11 @@ func dupTable(k *dupKind, sets [][]dupFile) gomponents.Node {
 	ths := make([]gomponents.Node, 0, len(head))
 	for headIndex := range head {
 		h := head[headIndex]
+
 		ths = append(ths, html.Th(html.Class("text-nowrap"), gomponents.Text(h)))
 	}
 
-	var bodies []gomponents.Node
+	bodies := make([]gomponents.Node, 0, len(sets))
 
 	for setIndex2 := range sets {
 		rows := make([]gomponents.Node, 0, len(sets[setIndex2]))
@@ -1083,6 +1123,7 @@ func dupTable(k *dupKind, sets [][]dupFile) gomponents.Node {
 					dupCell(dupRate(f.Bitrate)),
 					dupCell(f.Codec),
 				)
+
 			case k.Type == "album":
 				cells = append(
 					cells,
@@ -1091,6 +1132,7 @@ func dupTable(k *dupKind, sets [][]dupFile) gomponents.Node {
 					dupCell(f.Extra),
 					dupCell(dupRate(f.Bitrate)),
 				)
+
 			default:
 				cells = append(cells, dupCell(dupDims(f)), dupCell(f.Codec), dupCell(f.Extra))
 			}
@@ -1194,12 +1236,13 @@ func HandleDuplicatesDelete(c *gin.Context) {
 	k := dupKindOf(c.PostForm("type"))
 	acc := accessOf(c)
 
-	deleted := []uint64{}
-	errs := []string{}
+	deleted := make([]uint64, 0)
+	errs := make([]string, 0)
 
 	items := c.PostFormArray("id")
 	for itemIndex := range items {
 		v := items[itemIndex]
+
 		id, err := strconv.ParseUint(v, 10, 64)
 		if err != nil {
 			continue
@@ -1218,7 +1261,7 @@ func HandleDuplicatesDelete(c *gin.Context) {
 	if q := dupQueryOf(c.PostForm); len(deleted) > 0 {
 		if s := dupSearches.GetVal(q.key()); s != nil {
 			if res := s.result.Load(); res != nil {
-				gone := map[uint]bool{}
+				gone := make(map[uint]bool)
 				for idIndex := range deleted {
 					gone[uint(deleted[idIndex])] = true
 				}

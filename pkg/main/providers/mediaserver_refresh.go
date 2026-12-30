@@ -23,7 +23,7 @@ var refreshQueue = struct {
 	sync.Mutex
 	folders map[string]uint // folder -> media type
 	timer   *time.Timer
-}{folders: map[string]uint{}}
+}{folders: make(map[string]uint)}
 
 // plexSectionTypes are the Plex section types of a media type.
 var plexSectionTypes = map[uint]string{
@@ -64,7 +64,7 @@ func refreshMediaServers(ctx context.Context) {
 
 	folders := refreshQueue.folders
 
-	refreshQueue.folders = map[string]uint{}
+	refreshQueue.folders = make(map[string]uint)
 	refreshQueue.timer = nil
 	refreshQueue.Unlock()
 
@@ -151,7 +151,7 @@ func refreshPlex(ctx context.Context, serverURL, token string, folders map[strin
 		return
 	}
 
-	done := map[string]bool{}
+	done := make(map[string]bool)
 
 	for folder, isType := range folders {
 		key := ""
@@ -159,6 +159,7 @@ func refreshPlex(ctx context.Context, serverURL, token string, folders map[strin
 		for sectionIndex2 := range sections {
 			s := sections[sectionIndex2]
 			roots := s.Paths
+
 			for rootIndex := range roots {
 				root := roots[rootIndex]
 				if pathWithin(folder, root) {
@@ -225,5 +226,6 @@ func MapPathPrefix(entries []string, path string) string {
 func pathWithin(path, root string) bool {
 	root = strings.TrimRight(root, "/\\")
 
-	return path == root || strings.HasPrefix(path, logger.JoinStrings(root, "/")) || strings.HasPrefix(path, logger.JoinStrings(root, "\\"))
+	return path == root || strings.HasPrefix(path, logger.JoinStrings(root, "/")) ||
+		strings.HasPrefix(path, logger.JoinStrings(root, "\\"))
 }

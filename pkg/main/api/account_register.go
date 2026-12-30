@@ -35,7 +35,7 @@ const (
 var registerTries = struct {
 	sync.Mutex
 	m map[string][]time.Time // IP -> request times
-}{m: map[string][]time.Time{}}
+}{m: make(map[string][]time.Time)}
 
 // registrationAvailable reports whether the login page offers account
 // requests: switched on, with a mail notification for the login.
@@ -84,10 +84,12 @@ func HandleLoginRegister(c *gin.Context) {
 		return
 	}
 
-	form := map[string]string{}
+	form := make(map[string]string)
 	items := []string{"username", "name", "email", "reason"}
+
 	for itemIndex := range items {
 		f := items[itemIndex]
+
 		form[f] = strings.TrimSpace(c.PostForm(f))
 	}
 
@@ -224,7 +226,15 @@ func registerProblem(form map[string]string) string {
 // notifyAdminsOfAccountRequest tells the admin accounts (and the built-in
 // admin) about a new account request.
 func notifyAdminsOfAccountRequest(form map[string]string) {
-	msg := logger.JoinStrings(form["name"], " (", form["email"], ") asks for the account ", form["username"], ": ", form["reason"])
+	msg := logger.JoinStrings(
+		form["name"],
+		" (",
+		form["email"],
+		") asks for the account ",
+		form["username"],
+		": ",
+		form["reason"],
+	)
 	providers.NotifyAdmins(providers.AdminEventAccountRequest, providers.AdminMessage{
 		Title:    "Account request",
 		Message:  msg,
@@ -266,6 +276,7 @@ func renderAccountRequests(csrf, alert string) gomponents.Node {
 
 		roles := make([]gomponents.Node, 0, len(database.Roles))
 		items := database.Roles
+
 		for itemIndex := range items {
 			role := items[itemIndex]
 			if role != database.RoleAdmin {
@@ -285,7 +296,10 @@ func renderAccountRequests(csrf, alert string) gomponents.Node {
 				gomponents.Text(r.Name),
 				html.Div(
 					html.Class("small"),
-					html.A(html.Href(logger.JoinStrings("mailto:", r.Email)), gomponents.Text(r.Email)),
+					html.A(
+						html.Href(logger.JoinStrings("mailto:", r.Email)),
+						gomponents.Text(r.Email),
+					),
 				),
 			),
 			html.Td(
@@ -383,7 +397,11 @@ func HandleAccountRequestApprove(c *gin.Context) {
 		map[string]any{"User": r.Username, "Password": pw},
 	); err != nil {
 		reply(
-			logger.JoinStrings("Not approved: the login couldn't be mailed (", err.Error(), "). Check the mail notification for accounts (user_mail_notification)."),
+			logger.JoinStrings(
+				"Not approved: the login couldn't be mailed (",
+				err.Error(),
+				"). Check the mail notification for accounts (user_mail_notification).",
+			),
 			"danger",
 		)
 
@@ -406,10 +424,21 @@ func HandleAccountRequestApprove(c *gin.Context) {
 				getCSRFToken(c),
 				renderAlertNode(gomponents.Group([]gomponents.Node{
 					gomponents.Text(
-						logger.JoinStrings("Approved: the login of ", r.Username, " went to ", r.Email, ". Give the account its media groups: "),
+						logger.JoinStrings(
+							"Approved: the login of ",
+							r.Username,
+							" went to ",
+							r.Email,
+							". Give the account its media groups: ",
+						),
 					),
 					html.A(
-						html.Href(logger.JoinStrings("/admin/users?edit=", strconv.FormatUint(uint64(r.ID), 10))),
+						html.Href(
+							logger.JoinStrings(
+								"/admin/users?edit=",
+								strconv.FormatUint(uint64(r.ID), 10),
+							),
+						),
 						gomponents.Text(logger.JoinStrings("edit ", r.Username)),
 					),
 				}), "success"),

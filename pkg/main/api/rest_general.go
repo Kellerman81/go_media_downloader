@@ -195,6 +195,7 @@ func apiDBRefreshSlugs(ctx *gin.Context) {
 // @Param        toparse  body      apiparse  true  "Release name or file path to parse, and the media group whose settings are used"
 // @Param        apikey query     string    true  "API key: the webapikey setting from [general] in config.toml"
 // @Success      200  {object}  Jsondataerror{data=database.ParseInfo}  "Parsed release information"
+// @Failure      400  {object}  Jsonbadrequest  "Media group not found"
 // @Failure      401  {object}  Jsonunauthorized  "Missing or wrong apikey"
 // @Router       /api/parse/string [post].
 func apiParseString(ctx *gin.Context) {
@@ -213,6 +214,12 @@ func apiParseString(ctx *gin.Context) {
 	}
 
 	cfgp := config.GetSettingsMedia(cfgv)
+	if cfgp == nil {
+		sendBadRequest(ctx, "media config not found")
+
+		return
+	}
+
 	parse := parser_v2.ParseFile(getcfg.Name, false, false, cfgp, -1)
 	// parse := parser.NewFileParser(getcfg.Name, cfgp, false, -1)
 	parser.GetPriorityMapQual(parse, cfgp, config.GetSettingsQuality(getcfg.Quality), true, true)
@@ -228,6 +235,7 @@ func apiParseString(ctx *gin.Context) {
 // @Param        toparse  body      apiparse  true  "Release name or file path to parse, and the media group whose settings are used"
 // @Param        apikey query     string    true  "API key: the webapikey setting from [general] in config.toml"
 // @Success      200  {object}  Jsondata{data=database.ParseInfo}  "Parsed release information"
+// @Failure      400  {object}  Jsonbadrequest  "Media group not found"
 // @Failure      401  {object}  Jsonunauthorized  "Missing or wrong apikey"
 // @Router       /api/parse/file [post].
 func apiParseFile(ctx *gin.Context) {
@@ -246,7 +254,12 @@ func apiParseFile(ctx *gin.Context) {
 	}
 
 	cfgp := config.GetSettingsMedia(cfgv)
-	// defer parse.Close()
+	if cfgp == nil {
+		sendBadRequest(ctx, "media config not found")
+
+		return
+	}
+
 	parse := parser_v2.ParseFile(getcfg.Path, true, false, cfgp, -1)
 	// parse := parser.NewFileParser(filepath.Base(getcfg.Path), cfgp, false, -1)
 	parse.File = getcfg.Path
@@ -722,6 +735,7 @@ func apiListQualityPriorities(ctx *gin.Context) {
 
 	returnprios := make([]parser.Prioarr, 0, 1000)
 	prios := parser.Getallprios()
+
 	for prioIndex := range prios {
 		prio := prios[prioIndex]
 		if prio.QualityGroup == name {
@@ -964,8 +978,7 @@ func apiStructure(ctx *gin.Context) {
 		getconfig = logger.JoinStrings("serie_", cfg.Configentry)
 	}
 
-	// defer media.Close()
-	if config.GetSettingsMedia(getconfig).Name != cfg.Configentry {
+	if cfgp := config.GetSettingsMedia(getconfig); cfgp == nil || cfgp.Name != cfg.Configentry {
 		sendBadRequest(ctx, "media config not found")
 
 		return
@@ -1002,6 +1015,12 @@ func apiStructure(ctx *gin.Context) {
 		}
 	}
 
+	if cfgimport == nil {
+		sendBadRequest(ctx, "source path is not a data_import path of the media config")
+
+		return
+	}
+
 	checkruntime, deletewronglanguage := config.QualityChecks(
 		cfg.Sourcepathtemplate,
 		cfg.Targetpathtemplate,
@@ -1025,6 +1044,7 @@ func apiStructure(ctx *gin.Context) {
 		cfg.Targetpathtemplate,
 		checkruntime,
 		deletewronglanguage,
+		cfg.Disabledisallowed,
 		cfg.Forceid,
 	)
 
@@ -1059,17 +1079,18 @@ func apiAlbumForceMatch(ctx *gin.Context) {
 
 	var getconfig string
 
-	if strings.EqualFold(cfg.Grouptype, "music") {
+	switch {
+	case strings.EqualFold(cfg.Grouptype, "music"):
 		getconfig = logger.JoinStrings("music_", cfg.Configentry)
-	} else if strings.EqualFold(cfg.Grouptype, "audiobook") {
+	case strings.EqualFold(cfg.Grouptype, "audiobook"):
 		getconfig = logger.JoinStrings("audiobook_", cfg.Configentry)
-	} else {
+	default:
 		sendBadRequest(ctx, "grouptype must be music or audiobook")
 
 		return
 	}
 
-	if config.GetSettingsMedia(getconfig).Name != cfg.Configentry {
+	if cfgp := config.GetSettingsMedia(getconfig); cfgp == nil || cfgp.Name != cfg.Configentry {
 		sendBadRequest(ctx, "media config not found")
 
 		return

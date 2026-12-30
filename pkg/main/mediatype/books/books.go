@@ -49,9 +49,9 @@ var (
 		"DBCountFiles":             "select count() from book_files",
 		"DBCacheFiles":             "select location from book_files",
 		"CacheUnmatched":           "CacheUnmatchedBook",
-		"DBCountUnmatched":         "select count() from book_file_unmatcheds where (last_checked > datetime('now','-'||?||' hours') or last_checked is null)",
-		"DBRemoveUnmatched":        "delete from book_file_unmatcheds where (last_checked < datetime('now','-'||?||' hours') and last_checked is not null)",
-		"DBCacheUnmatched":         "select filepath from book_file_unmatcheds where (last_checked > datetime('now','-'||?||' hours') or last_checked is null)",
+		"DBCountUnmatched":         "select count() from book_file_unmatcheds " + mtstrings.UnmatchedFresh,
+		"DBRemoveUnmatched":        "delete from book_file_unmatcheds " + mtstrings.UnmatchedOld,
+		"DBCacheUnmatched":         "select filepath from book_file_unmatcheds " + mtstrings.UnmatchedFresh,
 		"DBCountFilesLocation":     "select count() from book_files where location = ?",
 		"TableUnmatched":           "book_file_unmatcheds",
 		"DBCountUnmatchedPath":     "select count() from book_file_unmatcheds where filepath = ?",
@@ -240,7 +240,8 @@ func (h *handler) GetDBIDsFull(
 // found books go to; -1 without one.
 func addFoundListID(cfgp *config.MediaTypeConfig) int {
 	for dataImportIndex := range cfgp.DataImport {
-		if cfgp.DataImport[dataImportIndex].AddFound && cfgp.DataImport[dataImportIndex].AddFoundList != "" {
+		if cfgp.DataImport[dataImportIndex].AddFound &&
+			cfgp.DataImport[dataImportIndex].AddFoundList != "" {
 			return cfgp.GetMediaListsEntryListID(cfgp.DataImport[dataImportIndex].AddFoundList)
 		}
 	}
@@ -736,11 +737,18 @@ func (*handler) GetRefreshFullData(cfgp *config.MediaTypeConfig) any {
 	}
 
 	args := refreshListArgs(cfgp)
-	join := logger.JoinStrings("from dbbooks inner join books on books.dbbook_id = dbbooks.id where dbbooks.isbn_13 != '' and books.listname in (?", cfgp.ListsQu, ")")
+	join := logger.JoinStrings(
+		"from dbbooks inner join books on books.dbbook_id = dbbooks.id where dbbooks.isbn_13 != '' and books.listname in (?",
+		cfgp.ListsQu,
+		")",
+	)
 
 	return database.GetrowsN[string](
 		false,
-		database.Getdatarow[uint](false, logger.JoinStrings("select count(distinct dbbooks.isbn_13) ", join), args...),
+		database.Getdatarow[uint](
+			false,
+			logger.JoinStrings("select count(distinct dbbooks.isbn_13) ", join),
+			args...),
 		logger.JoinStrings("select distinct dbbooks.isbn_13 ", join, " group by dbbooks.isbn_13"),
 		args...,
 	)

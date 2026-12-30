@@ -127,7 +127,11 @@ func qpEntries(q *config.QualityConfig, key string) []qpEntry {
 				rv, qv, _ = previewCombinedReorder(q, r.Name, ql.Name, rv, qv)
 				entries = append(
 					entries,
-					qpEntry{Name: logger.JoinStrings(r.Name, ",", ql.Name), Value: rv + qv, Wanted: true},
+					qpEntry{
+						Name:   logger.JoinStrings(r.Name, ",", ql.Name),
+						Value:  rv + qv,
+						Wanted: true,
+					},
 				)
 			}
 		}
@@ -139,8 +143,10 @@ func qpEntries(q *config.QualityConfig, key string) []qpEntry {
 
 			wanted := map[string][]string{"codec": q.WantedCodec, "audio": q.WantedAudio, "audio_format": q.WantedAudioFormats}[key]
 			values := qpSingleLists[qpSingleListIndex].entries()
+
 			for valueIndex := range values {
 				e := values[valueIndex]
+
 				entries = append(entries, qpEntry{
 					Name:   e.Name,
 					Value:  e.Gettypeidprioritysingle(key, q),
@@ -324,6 +330,7 @@ func qpCheckOrder(label string, current []qpEntry, order []string) error {
 	want := make(map[string]bool, len(current))
 	for currentIndex := range current {
 		e := current[currentIndex]
+
 		want[strings.ToLower(e.Name)] = true
 	}
 
@@ -331,6 +338,7 @@ func qpCheckOrder(label string, current []qpEntry, order []string) error {
 	for orderIndex := range order {
 		name := order[orderIndex]
 		key := strings.ToLower(name)
+
 		if !want[key] || seen[key] {
 			return fmt.Errorf("%s: unexpected or repeated entry %q - reload the page", label, name)
 		}
@@ -363,7 +371,9 @@ func qpBuildRules(
 
 	for listIndex2 := range lists {
 		l := lists[listIndex2]
+
 		current[l.Key] = qpEntries(q, l.Key)
+
 		if err := qpCheckOrder(l.Label, current[l.Key], orders[l.Key]); err != nil {
 			return nil, nil, err
 		}
@@ -389,8 +399,10 @@ func qpBuildRules(
 		l := lists[listIndex]
 		naturalValue := make(map[string]int)
 		items := qpEntries(&natural, l.Key)
+
 		for itemIndex := range items {
 			e := items[itemIndex]
+
 			naturalValue[strings.ToLower(e.Name)] = e.Value
 		}
 
@@ -405,6 +417,7 @@ func qpBuildRules(
 		for nameIndex := range names {
 			name := names[nameIndex]
 			v := values[strings.ToLower(name)]
+
 			if v == naturalValue[strings.ToLower(name)] {
 				continue
 			}
@@ -423,6 +436,7 @@ func entryNames(entries []qpEntry) []string {
 	names := make([]string, 0, len(entries))
 	for entryIndex := range entries {
 		e := entries[entryIndex]
+
 		names = append(names, e.Name)
 	}
 
@@ -468,8 +482,10 @@ func qpFormRules(
 
 	orders := make(map[string][]string)
 	items := qpLists(q)
+
 	for itemIndex := range items {
 		l := items[itemIndex]
+
 		orders[l.Key] = c.PostFormArray(logger.JoinStrings("order_", l.Key))
 	}
 
@@ -503,6 +519,7 @@ func adminPageQualityPriorities(ctx *gin.Context) {
 	items := names
 	for itemIndex := range items {
 		n := items[itemIndex]
+
 		options = append(
 			options,
 			html.Option(
@@ -580,16 +597,24 @@ func HandleQualityPrioritiesEditor(c *gin.Context) {
 		l := lists[listIndex]
 		items := make([]gomponents.Node, 0)
 		values := qpEntries(q, l.Key)
+
 		for valueIndex := range values {
 			e := values[valueIndex]
 			note := strconv.Itoa(e.Value)
+
 			if !e.Wanted {
 				note = logger.JoinStrings(note, " · not wanted")
 			}
 
 			items = append(
 				items,
-				qpItem(qpEntryLabel(l.Key, e.Name), logger.JoinStrings("order_", l.Key), e.Name, e.Wanted, note),
+				qpItem(
+					qpEntryLabel(l.Key, e.Name),
+					logger.JoinStrings("order_", l.Key),
+					e.Name,
+					e.Wanted,
+					note,
+				),
 			)
 		}
 
@@ -633,7 +658,12 @@ func HandleQualityPrioritiesEditor(c *gin.Context) {
 	notes := make([]gomponents.Node, 0)
 	if len(off) > 0 {
 		notes = append(notes, html.P(html.Class("small text-muted"), gomponents.Text(
-			logger.JoinStrings("Not used for priority by this profile, so not listed: ", logger.JoinStringsSep(off, ", "), " (the Use … For Priority switches in the quality config)."))))
+			logger.JoinStrings(
+				"Not used for priority by this profile, so not listed: ",
+				logger.JoinStringsSep(off, ", "),
+				" (the Use … For Priority switches in the quality config).",
+			),
+		)))
 	}
 
 	c.String(http.StatusOK, renderComponentToString(html.Form(
@@ -655,9 +685,14 @@ func HandleQualityPrioritiesEditor(c *gin.Context) {
 			html.I(html.Class("fas fa-gears me-1")), gomponents.Text("Generate Rules"),
 		),
 		html.Button(
-			html.Type("button"), html.Class("btn btn-secondary ms-2"),
-			hx.Get(logger.JoinStrings("/admin/quality-priorities/editor?profile=", q.Name)), hx.Target("#qpEditor"),
-			html.I(html.Class("fas fa-rotate-left me-1")), gomponents.Text("Reset"),
+			html.Type("button"),
+			html.Class("btn btn-secondary ms-2"),
+			hx.Get(
+				logger.JoinStrings("/admin/quality-priorities/editor?profile=", q.Name),
+			),
+			hx.Target("#qpEditor"),
+			html.I(html.Class("fas fa-rotate-left me-1")),
+			gomponents.Text("Reset"),
 		),
 		html.Div(html.ID("qpResult"), html.Class("mt-4")),
 	)))
@@ -713,6 +748,7 @@ func HandleQualityPrioritiesGenerate(c *gin.Context) {
 		l := items[itemIndex]
 		oldRank := make(map[string]int)
 		eList := qpEntries(q, l.Key)
+
 		for elementIndex := range eList {
 			e := &eList[elementIndex]
 
@@ -721,6 +757,7 @@ func HandleQualityPrioritiesGenerate(c *gin.Context) {
 
 		rows := make([]gomponents.Node, 0)
 		eList2 := qpEntries(&after, l.Key)
+
 		for elementIndex2 := range eList2 {
 			e := &eList2[elementIndex2]
 
@@ -757,12 +794,23 @@ func HandleQualityPrioritiesGenerate(c *gin.Context) {
 
 	if !slices.Equal(merged, q.QualityReorder) {
 		saveButton = html.Button(
-			html.Type("button"), html.Class("btn btn-success"),
+			html.Type("button"),
+			html.Class("btn btn-success"),
 			hx.Post("/admin/quality-priorities/save"),
-			hx.Include("#qpForm"), hx.Target("#qpSaveResult"),
+			hx.Include("#qpForm"),
+			hx.Target("#qpSaveResult"),
 			hx.Headers(logger.JoinStrings(`{"X-CSRF-Token": "`, getCSRFToken(c), `"}`)),
-			hx.Confirm(logger.JoinStrings("Replace the reorder rules of quality profile ", q.Name, " in config.toml?")),
-			html.I(html.Class("fas fa-floppy-disk me-1")), gomponents.Text(logger.JoinStrings("Save to ", q.Name)),
+			hx.Confirm(
+				logger.JoinStrings(
+					"Replace the reorder rules of quality profile ",
+					q.Name,
+					" in config.toml?",
+				),
+			),
+			html.I(
+				html.Class("fas fa-floppy-disk me-1"),
+			),
+			gomponents.Text(logger.JoinStrings("Save to ", q.Name)),
 		)
 	}
 
@@ -807,7 +855,10 @@ func HandleQualityPrioritiesSave(c *gin.Context) {
 	if err := config.UpdateCfgEntry(
 		config.Conf{Name: logger.JoinStrings("quality_", q.Name), Data: updated},
 	); err != nil {
-		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Saving failed: ", err.Error()), "danger"))
+		c.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("Saving failed: ", err.Error()), "danger"),
+		)
 
 		return
 	}
@@ -818,11 +869,17 @@ func HandleQualityPrioritiesSave(c *gin.Context) {
 	// data-qp-saved tells the overlay (openPriorityEditor) that rules changed.
 	c.String(
 		http.StatusOK,
-		logger.JoinStrings(`<div data-qp-saved="`, stdhtml.EscapeString(q.Name), `">`, renderAlert(fmt.Sprintf(
-			"Saved %d reorder rules to %s and rebuilt the priorities. Stored file priorities update on the next scan.",
-			len(merged),
-			q.Name,
-		), "success"), `</div>`),
+		logger.JoinStrings(
+			`<div data-qp-saved="`,
+			stdhtml.EscapeString(q.Name),
+			`">`,
+			renderAlert(fmt.Sprintf(
+				"Saved %d reorder rules to %s and rebuilt the priorities. Stored file priorities update on the next scan.",
+				len(merged),
+				q.Name,
+			), "success"),
+			`</div>`,
+		),
 	)
 }
 

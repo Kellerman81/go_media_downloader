@@ -34,7 +34,11 @@ func TestMediaReports(t *testing.T) {
 		t.Fatalf("open reports: %d", CountMediaReports())
 	}
 
-	if err := CloseMediaReports(new("movie"), new(uint(3))); err != nil || CountMediaReports() != 0 {
+	if err := CloseMediaReports(
+		new("movie"),
+		new(uint(3)),
+	); err != nil ||
+		CountMediaReports() != 0 {
 		t.Errorf("after closing the file's reports: %d, %v", CountMediaReports(), err)
 	}
 }

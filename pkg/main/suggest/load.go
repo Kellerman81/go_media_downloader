@@ -145,7 +145,7 @@ func Load(kind *string, ids []uint, p *Profile) map[uint]*Features {
 			args[partIndex] = part[partIndex]
 		}
 
-		byIMDb := map[string]*Features{}
+		byIMDb := make(map[string]*Features)
 
 		items := database.StructscanT[struct {
 			ID     uint    `db:"id"`

@@ -1,12 +1,13 @@
 package games
 
 import (
-	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // Name is what a game file's name says: No-Intro ("Super Mario World
@@ -157,8 +158,8 @@ func articleFirst(title string) string {
 	items := articles
 	for itemIndex := range items {
 		a := items[itemIndex]
-		if strings.HasSuffix(main, logger.JoinStrings(", ", a)) {
-			main = logger.JoinStrings(a, " ", strings.TrimSuffix(main, logger.JoinStrings(", ", a)))
+		if before, ok := strings.CutSuffix(main, logger.JoinStrings(", ", a)); ok {
+			main = logger.JoinStrings(a, " ", before)
 			break
 		}
 	}

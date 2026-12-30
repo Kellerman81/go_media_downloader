@@ -97,6 +97,7 @@ func cloneMainConfig(src *MainConfig) *MainConfig {
 	dst.Regex = slices.Clone(src.Regex)
 	dst.Export = slices.Clone(src.Export)
 	dst.Backup = slices.Clone(src.Backup)
+	dst.Sites = slices.Clone(src.Sites)
 	dst.Scheduler = slices.Clone(src.Scheduler)
 
 	dst.Quality = slices.Clone(src.Quality)
@@ -172,7 +173,12 @@ func checkNames[T any](
 				return validationError("%s configuration %d missing name", section, itemIndex)
 			}
 
-			c.addf(logger.JoinStrings("empty|", section), "%s configuration %d missing name", section, itemIndex)
+			c.addf(
+				logger.JoinStrings("empty|", section),
+				"%s configuration %d missing name",
+				section,
+				itemIndex,
+			)
 
 			continue
 		}
@@ -229,8 +235,13 @@ func validateMediaTypeConfigs(
 				"%s configuration '%s' missing data paths", section, items[itemIndex].Name)
 		}
 
-		_ = checkNames(c, logger.JoinStrings(section, " '", items[itemIndex].Name, "' list"), items[itemIndex].Lists,
-			func(l *MediaListsConfig) string { return l.Name }, false)
+		_ = checkNames(
+			c,
+			logger.JoinStrings(section, " '", items[itemIndex].Name, "' list"),
+			items[itemIndex].Lists,
+			func(l *MediaListsConfig) string { return l.Name },
+			false,
+		)
 	}
 
 	return nil
@@ -263,10 +274,18 @@ func validateConfiguration(config *MainConfig, c *issueCollector) error {
 		if config.General.DatabaseDSN == "" || config.General.ImdbDatabaseDSN == "" {
 			c.addf("database_dsn", "database_type 'mysql' needs database_dsn and imdb_database_dsn")
 		} else if config.General.DatabaseDSN == config.General.ImdbDatabaseDSN {
-			c.addf("imdb_database_dsn", "imdb_database_dsn must name another database than database_dsn")
+			c.addf(
+				"imdb_database_dsn",
+				"imdb_database_dsn must name another database than database_dsn",
+			)
 		}
+
 	default:
-		c.addf("database_type", "database_type %q is not 'sqlite' or 'mysql'", config.General.DatabaseType)
+		c.addf(
+			"database_type",
+			"database_type %q is not 'sqlite' or 'mysql'",
+			config.General.DatabaseType,
+		)
 	}
 
 	if config.General.WorkerSearch > 100 {
@@ -299,7 +318,9 @@ func validateConfiguration(config *MainConfig, c *issueCollector) error {
 
 	for mediaIndex := range media {
 		m := media[mediaIndex]
+
 		mediaCount += len(m.items)
+
 		if err := validateMediaTypeConfigs(c, m.section, m.items, m.legacy); err != nil {
 			return err
 		}
@@ -544,7 +565,11 @@ func (u TemplateUse) String() string {
 	return u.Owner
 }
 
-func useKey(kind, name string) string { return logger.JoinStrings(kind, "\x00", strings.ToLower(name)) }
+func useKey(
+	kind, name string,
+) string {
+	return logger.JoinStrings(kind, "\x00", strings.ToLower(name))
+}
 
 // lookupRef is the template of that name (exact, else case-insensitive).
 func lookupRef[T any](m map[string]*T, name string) (string, *T) {
@@ -908,7 +933,14 @@ func buildConfigSnapshot(src *MainConfig) (*ConfigSnapshot, error) {
 	for valueIndex := range values {
 		m := values[valueIndex]
 		for itemIndex2 := range m.items {
-			setupMediaTypeConfig(&m.items[itemIndex2], m.prefix, m.isType, itemIndex2, snapshot, refs)
+			setupMediaTypeConfig(
+				&m.items[itemIndex2],
+				m.prefix,
+				m.isType,
+				itemIndex2,
+				snapshot,
+				refs,
+			)
 		}
 	}
 
@@ -1007,14 +1039,20 @@ var (
 // checkConversions reports conversion templates without a usable name,
 // kind or arguments, and names a kind has twice.
 func checkConversions(config *MainConfig, c *issueCollector) {
-	seen := map[string]bool{}
+	seen := make(map[string]bool)
 
 	for conversionIndex := range config.Conversion {
 		t := &config.Conversion[conversionIndex]
-		key := logger.JoinStrings("conversion|", strings.ToLower(logger.JoinStrings(t.Kind, "|", t.Name)))
+		key := logger.JoinStrings(
+			"conversion|",
+			strings.ToLower(logger.JoinStrings(t.Kind, "|", t.Name)),
+		)
 
 		bad := func(format string, args ...any) {
-			c.addf(logger.JoinStrings(key, "|", format), logger.JoinStrings("conversion '", t.Name, "': ", format), args...)
+			c.addf(
+				logger.JoinStrings(key, "|", format),
+				logger.JoinStrings("conversion '", t.Name, "': ", format),
+				args...)
 		}
 
 		switch {
@@ -1044,7 +1082,7 @@ func checkConversions(config *MainConfig, c *issueCollector) {
 var conversionName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 func checkBackups(config *MainConfig, c *issueCollector) {
-	groups := map[string]bool{}
+	groups := make(map[string]bool)
 
 	values := []struct {
 		items  []MediaTypeConfig
@@ -1069,7 +1107,10 @@ func checkBackups(config *MainConfig, c *issueCollector) {
 		key := logger.JoinStrings("backup|", strings.ToLower(b.Name))
 
 		bad := func(format string, args ...any) {
-			c.addf(logger.JoinStrings(key, "|", format), logger.JoinStrings("backup '", b.Name, "': ", format), args...)
+			c.addf(
+				logger.JoinStrings(key, "|", format),
+				logger.JoinStrings("backup '", b.Name, "': ", format),
+				args...)
 		}
 
 		if b.Enabled && strings.TrimSpace(b.Remote) == "" {
@@ -1091,6 +1132,15 @@ func checkBackups(config *MainConfig, c *issueCollector) {
 			}
 		}
 	}
+}
+
+// SiteGroupPrefix starts the full name (movie_EN) of the media groups of a
+// site's media type.
+var SiteGroupPrefix = map[string]string{
+	"movie":     "movie_",
+	"series":    "serie_",
+	"music":     "music_",
+	"audiobook": "audiobook_",
 }
 
 // SiteGroups are the media groups of a site's media type.
@@ -1116,11 +1166,18 @@ func checkSites(config *MainConfig, c *issueCollector) {
 		key := logger.JoinStrings("sites|", strings.ToLower(s.Name))
 
 		bad := func(format string, args ...any) {
-			c.addf(logger.JoinStrings(key, "|", format), logger.JoinStrings("site '", s.Name, "': ", format), args...)
+			c.addf(
+				logger.JoinStrings(key, "|", format),
+				logger.JoinStrings("site '", s.Name, "': ", format),
+				args...)
 		}
 
 		if !slices.Contains(SiteMediaTypes, s.MediaType) {
-			bad("media_type must be one of %s, not %q", logger.JoinStringsSep(SiteMediaTypes, ", "), s.MediaType)
+			bad(
+				"media_type must be one of %s, not %q",
+				logger.JoinStringsSep(SiteMediaTypes, ", "),
+				s.MediaType,
+			)
 		}
 
 		if !slices.Contains(SiteMetadata, s.Metadata) {
@@ -1136,12 +1193,21 @@ func checkSites(config *MainConfig, c *issueCollector) {
 		}
 
 		if s.AudioFormat != "" && !slices.Contains(SiteAudioTypes, s.AudioFormat) {
-			bad("audio_format must be one of %s, not %q", logger.JoinStringsSep(SiteAudioTypes, ", "), s.AudioFormat)
+			bad(
+				"audio_format must be one of %s, not %q",
+				logger.JoinStringsSep(SiteAudioTypes, ", "),
+				s.AudioFormat,
+			)
 		}
 
 		oneOf := func(field, value string, values []string) {
 			if !slices.Contains(values, value) {
-				bad("%s must be one of %s, not %q", field, logger.JoinStringsSep(values[1:], ", "), value)
+				bad(
+					"%s must be one of %s, not %q",
+					field,
+					logger.JoinStringsSep(values[1:], ", "),
+					value,
+				)
 			}
 		}
 
@@ -1153,7 +1219,10 @@ func checkSites(config *MainConfig, c *issueCollector) {
 		oneOf("audio_quality", s.AudioQuality, SiteAudioRates)
 
 		if !slices.Contains(SiteResolutions, s.MaxResolution) {
-			bad("max_resolution must be 0, 2160, 1440, 1080, 720, 480 or 360, not %d", s.MaxResolution)
+			bad(
+				"max_resolution must be 0, 2160, 1440, 1080, 720, 480 or 360, not %d",
+				s.MaxResolution,
+			)
 		}
 
 		if s.AudioTracks != "" && len(s.AudioLanguages) == 0 {
@@ -1175,7 +1244,10 @@ func checkSites(config *MainConfig, c *issueCollector) {
 		}
 
 		groups := SiteGroups(&config.Media, s.MediaType)
-		if !slices.ContainsFunc(groups, func(g MediaTypeConfig) bool { return strings.EqualFold(g.Name, s.MediaGroup) }) {
+		if !slices.ContainsFunc(
+			groups,
+			func(g MediaTypeConfig) bool { return strings.EqualFold(g.Name, s.MediaGroup) },
+		) {
 			bad("media_group %q is no %s media group", s.MediaGroup, s.MediaType)
 		}
 	}
@@ -1197,7 +1269,10 @@ func checkExports(config *MainConfig, c *issueCollector) {
 		key := logger.JoinStrings("export|", strings.ToLower(e.Name))
 
 		bad := func(format string, args ...any) {
-			c.addf(logger.JoinStrings(key, "|", format), logger.JoinStrings("export '", e.Name, "': ", format), args...)
+			c.addf(
+				logger.JoinStrings(key, "|", format),
+				logger.JoinStrings("export '", e.Name, "': ", format),
+				args...)
 		}
 
 		if !slices.Contains(ExportMediaTypes, e.MediaType) {
@@ -1251,11 +1326,19 @@ func checkExports(config *MainConfig, c *issueCollector) {
 		}
 
 		if !slices.Contains(ExportSources, e.Source) {
-			bad("source must be one of %s, not %q", logger.JoinStringsSep(ExportSources, ", "), e.Source)
+			bad(
+				"source must be one of %s, not %q",
+				logger.JoinStringsSep(ExportSources, ", "),
+				e.Source,
+			)
 		}
 
 		if !slices.Contains(ExportTargets, e.Target) {
-			bad("target must be one of %s, not %q", logger.JoinStringsSep(ExportTargets, ", "), e.Target)
+			bad(
+				"target must be one of %s, not %q",
+				logger.JoinStringsSep(ExportTargets, ", "),
+				e.Target,
+			)
 		}
 
 		if e.PathStyle != "" && !slices.Contains(ExportPathStyles, e.PathStyle) {
@@ -1359,7 +1442,12 @@ func checkProtocols(config *MainConfig, c *issueCollector) {
 			ind := &config.Quality[qualityIndex].Indexer[indexerIndex]
 			if !slices.Contains(IndexerSearchModes, strings.ToLower(ind.SearchMode)) {
 				c.addf(
-					logger.JoinStrings("search_mode|", config.Quality[qualityIndex].Name, "|", ind.TemplateIndexer),
+					logger.JoinStrings(
+						"search_mode|",
+						config.Quality[qualityIndex].Name,
+						"|",
+						ind.TemplateIndexer,
+					),
 					"quality '%s' indexer '%s': search_mode must be all, manual, automatic or off, not %q (used by every search)",
 					config.Quality[qualityIndex].Name,
 					ind.TemplateIndexer,

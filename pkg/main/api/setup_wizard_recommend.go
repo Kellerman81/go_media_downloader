@@ -94,10 +94,19 @@ func wizardRecommendedNaming(key, lang string) string {
 
 	switch key {
 	case "movies":
-		return logger.JoinStrings(`{{.Dbmovie.Title}} ({{.Dbmovie.Year}})/{{.Dbmovie.Title}} ({{.Dbmovie.Year}})`, german, ` [{{.Source.Resolution}} {{.Source.Quality}} {{.Source.Codec}} {{.Source.Audio}}{{if eq .Source.Proper true}} proper{{end}}{{if eq .Source.Extended true}} extended{{end}}] ({{.Source.Imdb}})`)
+		return logger.JoinStrings(
+			`{{.Dbmovie.Title}} ({{.Dbmovie.Year}})/{{.Dbmovie.Title}} ({{.Dbmovie.Year}})`,
+			german,
+			` [{{.Source.Resolution}} {{.Source.Quality}} {{.Source.Codec}} {{.Source.Audio}}{{if eq .Source.Proper true}} proper{{end}}{{if eq .Source.Extended true}} extended{{end}}] ({{.Source.Imdb}})`,
+		)
 
 	case "series":
-		return logger.JoinStrings(`{{.Dbserie.Seriename}}/Season {{.DbserieEpisode.Season}}/{{.Dbserie.Seriename}} - S{{printf "%02s" .DbserieEpisode.Season}}{{range .Episodes}}E{{printf "%02d" . }}{{end}} - {{.DbserieEpisode.Title}}`, map[bool]string{true: " -"}[german != ""], german, ` [{{.Source.Resolution}} {{.Source.Quality}} {{.Source.Codec}} {{.Source.Audio}}{{if eq .Source.Proper true}} proper{{end}}] ({{.Source.Tvdb}})`)
+		return logger.JoinStrings(
+			`{{.Dbserie.Seriename}}/Season {{.DbserieEpisode.Season}}/{{.Dbserie.Seriename}} - S{{printf "%02s" .DbserieEpisode.Season}}{{range .Episodes}}E{{printf "%02d" . }}{{end}} - {{.DbserieEpisode.Title}}`,
+			map[bool]string{true: " -"}[german != ""],
+			german,
+			` [{{.Source.Resolution}} {{.Source.Quality}} {{.Source.Codec}} {{.Source.Audio}}{{if eq .Source.Proper true}} proper{{end}}] ({{.Source.Tvdb}})`,
+		)
 
 	case "music":
 		// Letter folder, compilations under "Various Artists", disc prefix
@@ -379,6 +388,7 @@ func renderWizardPatternRows(field string, patterns []string) gomponents.Node {
 	rows := make([]gomponents.Node, 0, len(patterns))
 	for patternIndex := range patterns {
 		p := patterns[patternIndex]
+
 		rows = append(rows, gomponents.Raw(wizardPatternRow(field, p)))
 	}
 
@@ -386,11 +396,19 @@ func renderWizardPatternRows(field string, patterns []string) gomponents.Node {
 }
 
 func wizardPatternRow(field, value string) string {
-	return logger.JoinStrings(`<div class="input-group input-group-sm mb-1"><input type="text" class="form-control font-monospace" name="`, field, `" value="`, stdhtml.EscapeString(
-		value,
-	), `">`, helperToolRowButton(
-		"regex",
-	), `<button class="btn btn-outline-danger" type="button" title="Remove" onclick="this.parentElement.remove()"><i class="fa-solid fa-xmark"></i></button></div>`)
+	return logger.JoinStrings(
+		`<div class="input-group input-group-sm mb-1"><input type="text" class="form-control font-monospace" name="`,
+		field,
+		`" value="`,
+		stdhtml.EscapeString(
+			value,
+		),
+		`">`,
+		helperToolRowButton(
+			"regex",
+		),
+		`<button class="btn btn-outline-danger" type="button" title="Remove" onclick="this.parentElement.remove()"><i class="fa-solid fa-xmark"></i></button></div>`,
+	)
 }
 
 // renderWizardGroupRecommend is a group's recommended settings in the
@@ -421,8 +439,12 @@ func renderWizardGroupRecommend(d wizardMediaGroupDef, g wizardGroupState) gompo
 		langSel = html.Div(
 			html.Class("mb-2"),
 			html.Label(html.Class("form-label small mb-1"), gomponents.Text("Release language")),
-			html.Select(html.Class("form-select form-select-sm w-auto"), html.Name(logger.JoinStrings(prefix, "lang")),
-				gomponents.Attr("onchange", "wizardRecLang(this)"), gomponents.Group(opts)),
+			html.Select(
+				html.Class("form-select form-select-sm w-auto"),
+				html.Name(logger.JoinStrings(prefix, "lang")),
+				gomponents.Attr("onchange", "wizardRecLang(this)"),
+				gomponents.Group(opts),
+			),
 			html.Div(
 				html.Class("form-text"),
 				gomponents.Text(
@@ -434,6 +456,7 @@ func renderWizardGroupRecommend(d wizardMediaGroupDef, g wizardGroupState) gompo
 
 	schedRows := make([]gomponents.Node, 0, len(wizardScheduleFields))
 	items := wizardScheduleFields
+
 	for itemIndex := range items {
 		f := items[itemIndex]
 		name := logger.JoinStrings(prefix, "cron_", f.key)
@@ -459,16 +482,27 @@ func renderWizardGroupRecommend(d wizardMediaGroupDef, g wizardGroupState) gompo
 	}
 
 	add := func(field string) gomponents.Node {
-		return html.Button(html.Type("button"), html.Class("btn btn-sm btn-outline-secondary mb-2"),
-			gomponents.Attr("onclick", logger.JoinStrings("wizardRecAddRow(this, ", jsString(field), ")")),
-			html.I(html.Class("fa-solid fa-plus me-1")), gomponents.Text("Add pattern"))
+		return html.Button(
+			html.Type("button"),
+			html.Class("btn btn-sm btn-outline-secondary mb-2"),
+			gomponents.Attr(
+				"onclick",
+				logger.JoinStrings("wizardRecAddRow(this, ", jsString(field), ")"),
+			),
+			html.I(html.Class("fa-solid fa-plus me-1")),
+			gomponents.Text("Add pattern"),
+		)
 	}
 
 	return html.Div(
 		html.Class("wizard-rec mt-2"),
 		html.Data("rec", wizardRecommendJSON(d.key)),
 		html.Data("prefix", prefix),
-		html.Input(html.Type("hidden"), html.Name(logger.JoinStrings(prefix, "shown")), html.Value("1")),
+		html.Input(
+			html.Type("hidden"),
+			html.Name(logger.JoinStrings(prefix, "shown")),
+			html.Value("1"),
+		),
 		html.Details(
 			html.Class("mb-2"),
 			html.Open(),
@@ -631,7 +665,9 @@ func wizardReadGroupSettings(
 		gs.dlcat = strings.TrimSpace(v)
 	}
 
-	if v := strings.TrimSpace(c.PostForm(logger.JoinStrings("media_main_", d.key, "_wizard_naming"))); v != "" {
+	if v := strings.TrimSpace(
+		c.PostForm(logger.JoinStrings("media_main_", d.key, "_wizard_naming")),
+	); v != "" {
 		gs.naming = v
 	}
 
@@ -641,6 +677,7 @@ func wizardReadGroupSettings(
 	items := wizardCheckPatterns(append(append(make([]string, 0), gs.required...), gs.rejected...))
 	for itemIndex := range items {
 		p := items[itemIndex]
+
 		bad = append(bad, logger.JoinStrings(g.Name, ": invalid pattern ", p))
 	}
 
@@ -870,7 +907,9 @@ func wizardReadAudioOpts(c *gin.Context, key, prefix string) wizardAudioOpts {
 		o.CountMismatch, o.ReplaceChapters = on("countmismatch"), on("chapters")
 	}
 
-	if n, err := strconv.Atoi(strings.TrimSpace(c.PostForm(logger.JoinStrings(prefix, "tolerance")))); err == nil {
+	if n, err := strconv.Atoi(
+		strings.TrimSpace(c.PostForm(logger.JoinStrings(prefix, "tolerance"))),
+	); err == nil {
 		o.Tolerance = min(max(n, 0), 120)
 	}
 
@@ -1062,6 +1101,7 @@ func renderWizardNotify(prefix string) gomponents.Node {
 
 	events := make([]gomponents.Node, 0, len(wizardNotifyEvents))
 	items := wizardNotifyEvents
+
 	for itemIndex := range items {
 		e := items[itemIndex]
 		id := logger.JoinStrings(prefix, "ev_", e.event)
@@ -1100,6 +1140,7 @@ func wizardReadNotify(c *gin.Context, key, prefix string) []config.MediaNotifica
 	for targetIndex := range targets {
 		target := targets[targetIndex]
 		t := config.GetSettingsNotification(target)
+
 		if t == nil {
 			continue
 		}

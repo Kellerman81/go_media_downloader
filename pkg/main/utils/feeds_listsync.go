@@ -95,7 +95,7 @@ func exportTraktList(
 ) (int, error) {
 	tp := providers.GetTrakt()
 	if tp == nil || tp.GetCurrentToken() == nil {
-		return 0, errors.New("Trakt isn't authorized (Trakt Authenticate)")
+		return 0, errors.New("trakt isn't authorized (Trakt Authenticate)")
 	}
 
 	user, list := cfglist.CfgList.TraktUsername, cfglist.CfgList.TraktListName
@@ -113,7 +113,7 @@ func exportTraktList(
 		return 0, err
 	}
 
-	onList := map[string]bool{}
+	onList := make(map[string]bool)
 
 	for haveIndex := range have {
 		it := have[haveIndex]
@@ -167,17 +167,18 @@ func exportPlexWatchlist(ctx context.Context, cfglist *config.MediaListsConfig) 
 		return 0, err
 	}
 
-	onList := map[string]bool{}
+	onList := make(map[string]bool)
 	for haveIndex := range have {
 		onList[have[haveIndex].IMDbID()] = true
 		onList[logger.JoinStrings("tvdb:", strconv.Itoa(have[haveIndex].TVDbID()))] = true
 	}
 
-	plexIDs := map[string]string{} // imdb ID / "tvdb:N" -> Plex ID
+	plexIDs := make(map[string]string) // imdb ID / "tvdb:N" -> Plex ID
 
 	typs := []string{"movie", "show"}
 	for typIndex := range typs {
 		typ := typs[typIndex]
+
 		items, err := pp.LibraryItems(ctx, server, token, typ)
 		if err != nil {
 			return 0, err
@@ -211,6 +212,7 @@ func exportPlexWatchlist(ctx context.Context, cfglist *config.MediaListsConfig) 
 	for keyIndex := range keys {
 		key := keys[keyIndex]
 		id := plexIDs[key]
+
 		if id == "" || onList[key] {
 			continue
 		}
@@ -241,16 +243,17 @@ func exportJellyfinFavorites(ctx context.Context, cfglist *config.MediaListsConf
 		return 0, err
 	}
 
-	fav := map[string]bool{}
+	fav := make(map[string]bool)
 	for haveIndex := range have {
 		fav[have[haveIndex].Id] = true
 	}
 
-	itemIDs := map[string]string{} // imdb ID / "tvdb:N" -> Jellyfin ID
+	itemIDs := make(map[string]string) // imdb ID / "tvdb:N" -> Jellyfin ID
 
 	typs := []string{"Movie", "Series"}
 	for typIndex := range typs {
 		typ := typs[typIndex]
+
 		items, err := jp.LibraryItems(ctx, server, key, typ)
 		if err != nil {
 			return 0, err
@@ -279,6 +282,7 @@ func exportJellyfinFavorites(ctx context.Context, cfglist *config.MediaListsConf
 	for keyIndex := range keys {
 		k := keys[keyIndex]
 		id := itemIDs[k]
+
 		if id == "" || fav[id] {
 			continue
 		}
@@ -325,6 +329,7 @@ func exportTMDBList(
 	onList := make(map[string]bool, len(have))
 	for haveIndex := range have {
 		it := have[haveIndex]
+
 		onList[logger.JoinStrings(it.MediaType, ":", strconv.Itoa(it.MediaID))] = true
 	}
 
@@ -379,15 +384,22 @@ func mediaListTMDBIDs(ctx context.Context, p *tmdb.Provider, listname *string, s
 		}
 
 		if v, ok := tmdbSeriesIDs.Load(tvdbIDs[tvdbIndex]); ok {
-			if id := v.(int); id > 0 {
+			if id, ok := v.(int); ok && id > 0 {
 				out = append(out, id)
 			}
 
 			continue
 		}
 
+		s, err := p.FindSeriesByTVDbID(ctx, tvdbIDs[tvdbIndex])
+		if err != nil {
+			// A failed lookup (timeout, rate limit) is tried again next run;
+			// only "TMDB has no such series" is remembered.
+			continue
+		}
+
 		id := 0
-		if s, err := p.FindSeriesByTVDbID(ctx, tvdbIDs[tvdbIndex]); err == nil && s != nil {
+		if s != nil {
 			id = s.ID
 		}
 

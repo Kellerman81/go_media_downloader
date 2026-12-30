@@ -2,7 +2,6 @@ package providers_test
 
 import (
 	"context"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"testing"
 	"time"
 
@@ -16,6 +15,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/musicbrainz"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/theaudiodb"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // artistNames returns a comma-separated list of artist names from an ArtistRef slice.
@@ -616,8 +616,15 @@ func TestFallbackDiag(t *testing.T) {
 		for resultIndex2 := range results {
 			r := &results[resultIndex2]
 
-			t.Logf("  [%d] %q by %q DiscogsID=%d year=%d tracks=%d",
-				resultIndex2+1, r.Title, artistNames(r.Artists), r.DiscogsID, r.ReleaseYear, r.TrackCount)
+			t.Logf(
+				"  [%d] %q by %q DiscogsID=%d year=%d tracks=%d",
+				resultIndex2+1,
+				r.Title,
+				artistNames(r.Artists),
+				r.DiscogsID,
+				r.ReleaseYear,
+				r.TrackCount,
+			)
 		}
 
 		// Fetch full details for first candidate with matching track count.
@@ -714,7 +721,12 @@ func TestFallbackDiag(t *testing.T) {
 
 			details, ferr := p.GetTracksByAlbumID(ctx, r.TheAudioDBID)
 			if ferr != nil || details == nil {
-				t.Logf("  [%d] GetTracksByAlbumID(%s) error or nil: %v", resultIndex7+1, r.TheAudioDBID, ferr)
+				t.Logf(
+					"  [%d] GetTracksByAlbumID(%s) error or nil: %v",
+					resultIndex7+1,
+					r.TheAudioDBID,
+					ferr,
+				)
 				continue
 			}
 			t.Logf(
@@ -749,8 +761,15 @@ func TestFallbackDiag(t *testing.T) {
 		for resultIndex8 := range results {
 			r := &results[resultIndex8]
 
-			t.Logf("  [%d] %q by %q ITunesID=%d tracks=%d year=%d",
-				resultIndex8+1, r.Title, artistNames(r.Artists), r.ITunesID, r.TrackCount, r.ReleaseYear)
+			t.Logf(
+				"  [%d] %q by %q ITunesID=%d tracks=%d year=%d",
+				resultIndex8+1,
+				r.Title,
+				artistNames(r.Artists),
+				r.ITunesID,
+				r.TrackCount,
+				r.ReleaseYear,
+			)
 		}
 
 		for resultIndex9 := range results {

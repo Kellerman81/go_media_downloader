@@ -139,8 +139,15 @@ func (p *Provider) Transcribe(
 
 	var res transcription
 
-	if err := p.MakeRequestWithHeaders(ctx, "POST", logger.JoinStrings("/asr?", q.Encode()), &buf, &res, nil,
-		map[string]string{"Content-Type": mw.FormDataContentType()}); err != nil {
+	if err := p.MakeRequestWithHeaders(
+		ctx,
+		"POST",
+		logger.JoinStrings("/asr?", q.Encode()),
+		&buf,
+		&res,
+		nil,
+		map[string]string{"Content-Type": mw.FormDataContentType()},
+	); err != nil {
 		return nil, err
 	}
 

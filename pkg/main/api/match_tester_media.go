@@ -149,6 +149,7 @@ func (k *mtKind) tableHead() gomponents.Node {
 	cells := make([]gomponents.Node, 0, len(heads))
 	for headIndex := range heads {
 		h := heads[headIndex]
+
 		cells = append(cells, html.Th(gomponents.Text(h)))
 	}
 
@@ -199,6 +200,7 @@ func (s *mtSession) testMediaFolder(folder string) []*mtEntry {
 	items := structure.CollectMediaFiles(s.ctx, folder, cfgp, data.CfgPath)
 	for itemIndex := range items {
 		f := items[itemIndex]
+
 		if s.ctx.Err() != nil {
 			break
 		}
@@ -307,7 +309,7 @@ func mtDispatchMedia(
 			s.mu.Unlock()
 
 			err = structure.OrganizeMediaFile(ctx, e.Media.File, e.Media.Folder, cfgp, data,
-				mtDefaultTemplate(cfgp), imp.MediaID)
+				mtDefaultTemplate(cfgp), structure.OrganizeOptions{MediaID: imp.MediaID})
 			if err != nil {
 				setStatus(mtFailed, err.Error())
 
@@ -344,7 +346,9 @@ func mtMediaHaveInfo(q *importfeed.MediaQuery) string {
 	case config.MediaTypeMovie:
 		return q.Imdb
 	case config.MediaTypeBook:
-		return strings.TrimSpace(logger.JoinStrings(q.Author, mtIf(q.ISBN != "", logger.JoinStrings(" ISBN ", q.ISBN))))
+		return strings.TrimSpace(
+			logger.JoinStrings(q.Author, mtIf(q.ISBN != "", logger.JoinStrings(" ISBN ", q.ISBN))),
+		)
 	}
 
 	return ""
@@ -357,7 +361,12 @@ func mtMediaSource(c *importfeed.MediaCandidate) string {
 	case c.DBID == 0:
 		return logger.JoinStrings(c.Source, " (new)")
 	case c.MediaID == 0:
-		return logger.JoinStrings("database #", strconv.FormatUint(uint64(c.DBID), 10), " (not in a list)")
+		return logger.JoinStrings(
+			"database #",
+			strconv.FormatUint(uint64(c.DBID), 10),
+			" (not in a list)",
+		)
+
 	default:
 		return logger.JoinStrings("list ", c.ListName)
 	}
@@ -488,6 +497,7 @@ func renderMTMediaDetail(
 
 	candRows := make([]gomponents.Node, 0, len(p.Set.Candidates))
 	items := p.Set.Candidates
+
 	for itemIndex := range items {
 		c := items[itemIndex]
 		isChosen := chosen != nil && c.Key == chosen.Key
@@ -498,6 +508,7 @@ func renderMTMediaDetail(
 		case config.MediaTypeSeries:
 			found := 0
 			eps := c.Episodes
+
 			for epIndex := range eps {
 				ep := eps[epIndex]
 				if ep.DBEpisodeID != 0 {
@@ -624,6 +635,7 @@ func mtNonEmpty(values ...string) []string {
 func renderMTMediaFields(c *importfeed.MediaCandidate, strong, medium float64) gomponents.Node {
 	rows := make([]gomponents.Node, 0, len(c.Fields))
 	items := c.Fields
+
 	for itemIndex := range items {
 		f := items[itemIndex]
 		score := html.Span(html.Class("text-muted small"), gomponents.Text("not scored"))
@@ -660,8 +672,10 @@ func renderMTMediaFields(c *importfeed.MediaCandidate, strong, medium float64) g
 func renderMTMediaEpisodes(c *importfeed.MediaCandidate) gomponents.Node {
 	rows := make([]gomponents.Node, 0, len(c.Episodes))
 	eps := c.Episodes
+
 	for epIndex := range eps {
 		ep := eps[epIndex]
+
 		var status gomponents.Node
 
 		switch {
@@ -721,7 +735,16 @@ func renderMTMediaPlan(
 
 	if c.MediaID == 0 {
 		notes = append(notes, html.Div(html.Class("small text-muted mb-1"), gomponents.Text(
-			logger.JoinStrings("Processing first adds this ", kind.FileNoun, " to the list “", listName, "”", mtIf(c.DBID == 0, " and creates its database entry"), " (the import path's add_found_list, else the config's first list)."))))
+			logger.JoinStrings(
+				"Processing first adds this ",
+				kind.FileNoun,
+				" to the list “",
+				listName,
+				"”",
+				mtIf(c.DBID == 0, " and creates its database entry"),
+				" (the import path's add_found_list, else the config's first list).",
+			),
+		)))
 	}
 
 	if planErr != "" {
@@ -758,7 +781,10 @@ func renderMTMediaPlan(
 	}
 
 	if len(plan.Languages) > 0 {
-		rows = append(rows, row("Languages", gomponents.Text(logger.JoinStringsSep(plan.Languages, ", "))))
+		rows = append(
+			rows,
+			row("Languages", gomponents.Text(logger.JoinStringsSep(plan.Languages, ", "))),
+		)
 	}
 
 	if plan.RuntimeWanted != 0 || plan.RuntimeFound != 0 {
@@ -786,6 +812,7 @@ func renderMTMediaPlan(
 		items := plan.OldFiles
 		for itemIndex := range items {
 			f := items[itemIndex]
+
 			files = append(
 				files,
 				html.Div(html.Class("small text-muted"), html.Code(gomponents.Text(f))),
@@ -813,13 +840,19 @@ func renderMTMediaPlan(
 
 			issues = append(
 				issues,
-				mtAlert("danger", logger.JoinStrings("Not organized, the import file is deleted: ", is.Text)),
+				mtAlert(
+					"danger",
+					logger.JoinStrings("Not organized, the import file is deleted: ", is.Text),
+				),
 			)
 
 		case is.Blocks:
 			blocked = true
 
-			issues = append(issues, mtAlert("warning", logger.JoinStrings("Not organized: ", is.Text)))
+			issues = append(
+				issues,
+				mtAlert("warning", logger.JoinStrings("Not organized: ", is.Text)),
+			)
 
 		default:
 			issues = append(issues, mtAlert("info", is.Text))

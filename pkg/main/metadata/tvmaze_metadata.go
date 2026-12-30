@@ -148,7 +148,7 @@ func lookupByTVDBID(
 		Msg("TVmaze lookup by TVDB ID")
 
 	show, err := provider.FindSeriesByTVDbID(context.Background(), serie.ThetvdbID)
-	if err == nil {
+	if err == nil && show != nil {
 		return show, "TVDB ID", nil
 	}
 

@@ -111,7 +111,17 @@ func templateUseFormField(u *config.TemplateUse) string {
 	case typev == "":
 		return ""
 	case u.List != "":
-		return logger.JoinStrings("media_", typev, "_", index, "_lists_", strconv.Itoa(u.Row), "_", field)
+		return logger.JoinStrings(
+			"media_",
+			typev,
+			"_",
+			index,
+			"_lists_",
+			strconv.Itoa(u.Row),
+			"_",
+			field,
+		)
+
 	case templateUseRows[u.Field] != "":
 		return logger.JoinStrings("media_", typev, "_", index, "_", templateUseRows[u.Field], "_",
 			strconv.Itoa(u.Row), "_", field)
@@ -170,7 +180,11 @@ func renderTemplateUses(kind, name string) gomponents.Node {
 			html.Class("alert alert-light border small py-2 mb-3"),
 			html.I(html.Class("fa-solid fa-link-slash me-2 text-muted")),
 			gomponents.Text(
-				logger.JoinStrings("Not used: no media group, media list, quality, export or general setting refers to this ", kind, " (saved configuration)."),
+				logger.JoinStrings(
+					"Not used: no media group, media list, quality, export or general setting refers to this ",
+					kind,
+					" (saved configuration).",
+				),
 			),
 		)
 	}

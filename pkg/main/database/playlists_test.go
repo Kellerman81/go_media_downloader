@@ -46,7 +46,14 @@ func TestPlaylists(t *testing.T) {
 		t.Fatalf("added %d, %v", n, err)
 	}
 
-	if _, err := AddPlaylistItems(new("cid"), &mine.ID, items); !errors.Is(err, ErrPlaylistMissing) {
+	if _, err := AddPlaylistItems(
+		new("cid"),
+		&mine.ID,
+		items,
+	); !errors.Is(
+		err,
+		ErrPlaylistMissing,
+	) {
 		t.Errorf("cid added to bea's list: %v", err)
 	}
 
@@ -72,7 +79,11 @@ func TestPlaylists(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if p, err := GetPlaylist(new("cid"), &mine.ID); err != nil || p.Items != 3 || p.Username != "bea" {
+	if p, err := GetPlaylist(
+		new("cid"),
+		&mine.ID,
+	); err != nil || p.Items != 3 ||
+		p.Username != "bea" {
 		t.Errorf("shared list for cid: %+v, %v", p, err)
 	}
 
@@ -99,5 +110,40 @@ func TestPlaylists(t *testing.T) {
 	); err != nil || len(GetPlaylistItems(&mine.ID)) != 0 ||
 		len(GetPlaylists(new("bea"))) != 0 {
 		t.Errorf("delete: %v", err)
+	}
+}
+
+// TestPlaylistDeletedSong: a playlist's song whose file is deleted waits
+// for a new file of its track; without a known track, or when the track
+// goes too, the item is removed.
+func TestPlaylistDeletedSong(t *testing.T) {
+	useUsersTestDB(t)
+
+	stmts := []string{
+		"insert into dbalbums (id, title) values (1, 'Album')",
+		"insert into albums (id, dbalbum_id, listname) values (2, 1, 'Music')",
+		"insert into dbtracks (id, dbalbum_id, title) values (3, 1, 'One'), (4, 1, 'Two')",
+		"insert into album_files (id, location, album_id, dbalbum_id, dbtrack_id) values (5, '/1.mp3', 2, 1, 3), (6, '/2.mp3', 2, 1, 4), (7, '/3.mp3', 2, 1, null)",
+		"insert into playlists (id, username, name) values (1, 'bea', 'Mix')",
+		"insert into playlist_items (playlist_id, kind, entry_id, item_id, ref_id, title) values (1, 'track', 2, 5, 3, 'One'), (1, 'track', 2, 6, 4, 'Two'), (1, 'track', 2, 7, 0, 'Three')",
+		"delete from album_files",
+	}
+	for i := range stmts {
+		if err := ExecNErr(stmts[i]); err != nil {
+			t.Fatalf("%s: %v", stmts[i], err)
+		}
+	}
+
+	items := GetPlaylistItems(new(uint(1)))
+	if len(items) != 2 || items[0].ItemID != 0 || items[0].RefID != 3 || items[1].RefID != 4 {
+		t.Fatalf("after the files are deleted: %+v", items)
+	}
+
+	if err := ExecNErr("delete from dbtracks where id = 3"); err != nil {
+		t.Fatal(err)
+	}
+
+	if items = GetPlaylistItems(new(uint(1))); len(items) != 1 || items[0].Title != "Two" {
+		t.Errorf("after a track is deleted: %+v", items)
 	}
 }

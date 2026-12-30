@@ -156,7 +156,12 @@ func TestCircuitBreakerHook(t *testing.T) {
 // half-open needs several; a closed or unknown client has nothing to retry.
 func TestRetryBreaker(t *testing.T) {
 	cb := newCircuitBreaker(
-		CircuitBreakerConfig{Threshold: 1, Timeout: time.Hour, HalfOpenMax: 3, MaxOpenTime: 4 * time.Hour},
+		CircuitBreakerConfig{
+			Threshold:   1,
+			Timeout:     time.Hour,
+			HalfOpenMax: 3,
+			MaxOpenTime: 4 * time.Hour,
+		},
 		"retry-test",
 	)
 

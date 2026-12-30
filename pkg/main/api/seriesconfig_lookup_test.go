@@ -52,7 +52,15 @@ func TestSeriesConfigDetect(t *testing.T) {
 	}
 
 	out := post(srv.URL + "/list")
-	wants := []string{"3 entries", "best guess", "Use these", "First Episode", "/v/2", "2024-01-02", `data-date=".//time/@datetime"`}
+	wants := []string{
+		"3 entries",
+		"best guess",
+		"Use these",
+		"First Episode",
+		"/v/2",
+		"2024-01-02",
+		`data-date=".//time/@datetime"`,
+	}
 	for wantIndex := range wants {
 		want := wants[wantIndex]
 		if !strings.Contains(out, want) {
@@ -155,7 +163,11 @@ func TestSeriesConfigThePornDB(t *testing.T) {
 	form := renderComponentToString(
 		renderSeriesConfigSections(&config.ManualConfig{}, "series", "serie", comments, names),
 	)
-	wants := []string{`value="theporndb"`, `name="serie_ThePornDBSite"`, `scLookup(this, &#34;theporndb&#34;`}
+	wants := []string{
+		`value="theporndb"`,
+		`name="serie_ThePornDBSite"`,
+		`scLookup(this, &#34;theporndb&#34;`,
+	}
 	for wantIndex := range wants {
 		want := wants[wantIndex]
 		if !strings.Contains(form, want) {

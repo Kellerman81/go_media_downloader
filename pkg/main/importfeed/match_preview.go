@@ -245,7 +245,11 @@ func previewMusicFolder(
 
 	pairs := buildMusicSearchPairs(meta)
 	for pairIndex := range pairs {
-		matches, err := database.FindAlbumsByArtistTitle(&pairs[pairIndex].artist, &pairs[pairIndex].album, 10)
+		matches, err := database.FindAlbumsByArtistTitle(
+			&pairs[pairIndex].artist,
+			&pairs[pairIndex].album,
+			10,
+		)
 		if err != nil {
 			continue
 		}
@@ -328,6 +332,7 @@ func previewMusicFolder(
 		sources := config.GetMusicMetaSourcePriority()
 		for sourceIndex := range sources {
 			source := sources[sourceIndex]
+
 			if ctx.Err() != nil {
 				break
 			}
@@ -341,6 +346,7 @@ func previewMusicFolder(
 	mcs := cands
 	for mcIndex := range mcs {
 		mc := mcs[mcIndex]
+
 		if ctx.Err() != nil {
 			break
 		}
@@ -538,7 +544,11 @@ func previewMusicProvider(
 			return
 		}
 
-		id := coalesceStr(release.MusicBrainzID, release.ID, logger.JoinStrings(artist, " - ", albumTitle))
+		id := coalesceStr(
+			release.MusicBrainzID,
+			release.ID,
+			logger.JoinStrings(artist, " - ", albumTitle),
+		)
 		addRelease(source, id, release, byColumn("musicbrainz_release_id", release.MusicBrainzID),
 			&syntheticAlbum{
 				title:       releaseTitleName(release.Title, &albumTitle),
@@ -858,7 +868,11 @@ func (a *audiobookCandidates) collect(
 	var dbMatches []*database.AudiobookSearchResult
 
 	for pairIndex := range pairs {
-		matches, err := database.FindAudiobooksByTitleAuthor(&pairs[pairIndex].title, &pairs[pairIndex].author, 10)
+		matches, err := database.FindAudiobooksByTitleAuthor(
+			&pairs[pairIndex].title,
+			&pairs[pairIndex].author,
+			10,
+		)
 		if err == nil {
 			dbMatches = append(dbMatches, matches...)
 		}
@@ -888,7 +902,8 @@ func (a *audiobookCandidates) collect(
 	searched := make(map[string]bool)
 	for pairIndex2 := range pairs {
 		key := strings.ToLower(pairs[pairIndex2].title)
-		if pairs[pairIndex2].title == "" || searched[key] || len(searched) >= 3 || ctx.Err() != nil {
+		if pairs[pairIndex2].title == "" || searched[key] || len(searched) >= 3 ||
+			ctx.Err() != nil {
 			continue
 		}
 
@@ -941,6 +956,7 @@ func (a *audiobookCandidates) score(
 	acs := a.cands
 	for acIndex := range acs {
 		ac := acs[acIndex]
+
 		if ctx.Err() != nil {
 			break
 		}
@@ -1132,13 +1148,18 @@ func singleFilePreviewRow(
 	}
 
 	return PreviewTrack{
-		LocalFile:       local.Filename,
-		LocalTitle:      local.Title,
-		LocalArtist:     local.Artist,
-		LocalTrack:      local.TrackNumber,
-		LocalDisc:       local.DiscNumber,
-		LocalRuntimeMS:  local.RuntimeMS,
-		WantedTitle:     logger.JoinStrings(c.Title, " (", strconv.Itoa(len(dbTracks)), " chapters)"),
+		LocalFile:      local.Filename,
+		LocalTitle:     local.Title,
+		LocalArtist:    local.Artist,
+		LocalTrack:     local.TrackNumber,
+		LocalDisc:      local.DiscNumber,
+		LocalRuntimeMS: local.RuntimeMS,
+		WantedTitle: logger.JoinStrings(
+			c.Title,
+			" (",
+			strconv.Itoa(len(dbTracks)),
+			" chapters)",
+		),
 		WantedArtist:    c.Author,
 		WantedTrack:     1,
 		WantedDisc:      1,
@@ -1230,7 +1251,13 @@ func previewTrackRows(
 		wanted(&row, dbTrackIndex)
 		local(&row, &result[dbTrackIndex])
 
-		row.Dist = trackDistance(&result[dbTrackIndex], &scored[dbTrackIndex], isVA, isAudiobook, data)
+		row.Dist = trackDistance(
+			&result[dbTrackIndex],
+			&scored[dbTrackIndex],
+			isVA,
+			isAudiobook,
+			data,
+		)
 		rows = append(rows, row)
 	}
 

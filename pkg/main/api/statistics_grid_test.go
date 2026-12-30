@@ -2,10 +2,10 @@ package api
 
 import (
 	"fmt"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"testing"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // TestStatsGridRows: every media type's lists with their numbers, and the

@@ -56,7 +56,10 @@ func TestWebPortalGate(t *testing.T) {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/login", nil))
 
-		if restart := strings.Contains(w.Body.String(), "restart"); restart == watchingList[watchingIndex] {
+		if restart := strings.Contains(
+			w.Body.String(),
+			"restart",
+		); restart == watchingList[watchingIndex] {
 			t.Errorf("watcher=%v: %q", watchingList[watchingIndex], w.Body.String())
 		}
 	}
@@ -99,14 +102,29 @@ func TestOldWebPathRedirect(t *testing.T) {
 		method, in, want string
 		code             int
 	}{
-		{"GET", "/api/admin/library?group=movie_EN", "/library?group=movie_EN", http.StatusMovedPermanently},
+		{
+			"GET",
+			"/api/admin/library?group=movie_EN",
+			"/library?group=movie_EN",
+			http.StatusMovedPermanently,
+		},
 		{"GET", "/api/admin/config/general", "/admin/config/general", http.StatusMovedPermanently},
 		{"GET", "/api/share/abc123", "/share/abc123", http.StatusMovedPermanently},
 		{"GET", "/api/gallery/tok", "/gallery/tok", http.StatusMovedPermanently},
-		{"GET", "/api/public/photos/album/3", "/public/photos/album/3", http.StatusMovedPermanently},
+		{
+			"GET",
+			"/api/public/photos/album/3",
+			"/public/photos/album/3",
+			http.StatusMovedPermanently,
+		},
 		{"GET", "/api/login", "/login", http.StatusMovedPermanently},
 		{"GET", "/api/", "/", http.StatusMovedPermanently},
-		{"POST", "/api/share/abc123/progress", "/share/abc123/progress", http.StatusPermanentRedirect},
+		{
+			"POST",
+			"/api/share/abc123/progress",
+			"/share/abc123/progress",
+			http.StatusPermanentRedirect,
+		},
 		{"GET", "/api/movies/all", "", http.StatusOK},
 		{"GET", "/api/movies/nothing", "", http.StatusNotFound},
 		{"GET", "/api/sharex", "", http.StatusNotFound},

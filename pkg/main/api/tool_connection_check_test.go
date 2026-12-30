@@ -115,7 +115,12 @@ func TestConnectionCheck(t *testing.T) {
 	html := renderComponentToString(renderConnectionCheck(results))
 	top := html[:strings.Index(html, "<h6 class=\"mt-4")]
 
-	wants := []string{"connections fail", "Lists · down (rss)", "Folders · nowhere", "Lists · busy (rss)"}
+	wants := []string{
+		"connections fail",
+		"Lists · down (rss)",
+		"Folders · nowhere",
+		"Lists · busy (rss)",
+	}
 	for wantIndex := range wants {
 		want := wants[wantIndex]
 		if !strings.Contains(top, want) {

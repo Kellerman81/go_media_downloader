@@ -30,7 +30,9 @@ const (
 const progressMark = "GMDPROG "
 
 var progressArgs = []string{
-	"--progress", "--newline", "--progress-template",
+	"--progress",
+	"--newline",
+	"--progress-template",
 	"download:" + progressMark + "%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(progress.downloaded_bytes)s|%(progress.total_bytes,total_bytes_estimate)s",
 }
 
@@ -59,6 +61,7 @@ func parseProgress(line string) (Progress, bool) {
 	}
 
 	p := Progress{Phase: PhaseDownload}
+
 	p.Percent, _ = strconv.ParseFloat(strings.TrimSuffix(strings.TrimSpace(f[0]), "%"), 64)
 
 	if s := strings.TrimSpace(f[1]); s != "" && !strings.HasPrefix(s, "Unknown") && s != "NA" {
@@ -72,6 +75,7 @@ func parseProgress(line string) (Progress, bool) {
 	p.Done, _ = strconv.ParseInt(strings.TrimSpace(f[3]), 10, 64)
 
 	total, _ := strconv.ParseFloat(strings.TrimSpace(f[4]), 64)
+
 	p.Total = int64(total)
 
 	if p.Percent >= 100 {
@@ -101,6 +105,7 @@ func (w *progressWriter) Write(b []byte) (int, error) {
 
 		w.line = append(w.line, b[:i]...)
 		w.flush()
+
 		b = b[i+1:]
 	}
 

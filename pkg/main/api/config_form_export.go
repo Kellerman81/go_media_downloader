@@ -1,7 +1,6 @@
 package api
 
 import (
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -45,7 +44,7 @@ func exportGroupOptions() []SelectOption {
 func exportMediaListOptions() []SelectOption {
 	var out []SelectOption
 
-	seen := map[string]bool{}
+	seen := make(map[string]bool)
 
 	config.RangeSettingsMedia(func(_ string, cfgp *config.MediaTypeConfig) error {
 		if !exportsMediaType(cfgp.IsType) {
@@ -55,7 +54,13 @@ func exportMediaListOptions() []SelectOption {
 		for listIndex := range cfgp.Lists {
 			if n := cfgp.Lists[listIndex].Name; !seen[strings.ToLower(n)] {
 				seen[strings.ToLower(n)] = true
-				out = append(out, SelectOption{Value: n, Label: logger.JoinStrings(n, " (", cfgp.NamePrefix, ")")})
+				out = append(
+					out,
+					SelectOption{
+						Value: n,
+						Label: logger.JoinStrings(n, " (", cfgp.NamePrefix, ")"),
+					},
+				)
 			}
 		}
 
@@ -94,7 +99,10 @@ func renderExportForm(idx int, configv *config.ExportConfig) gomponents.Node {
 	return renderOptimizedArrayItemForm("export", configv.Name, "Export", configv, html.Div(
 		html.Class("accordion"),
 		html.ID(accordionID),
-		renderConfigGroupWithParent("Basic Settings", logger.JoinStrings("basic-export-", strconv.Itoa(idx)), true,
+		renderConfigGroupWithParent(
+			"Basic Settings",
+			logger.JoinStrings("basic-export-", strconv.Itoa(idx)),
+			true,
 			[]FormFieldDefinition{
 				{Name: "", Type: "removebutton"},
 				{Name: "Name", Type: "text", Value: configv.Name},
@@ -107,8 +115,16 @@ func renderExportForm(idx int, configv *config.ExportConfig) gomponents.Node {
 				},
 				{Name: "Mode", Type: "select", Value: configv.Mode, Options: sel("add", "sync")},
 				{Name: "Interval", Type: "text", Value: configv.Interval},
-			}, group, comments, displayNames, accordionID),
-		renderConfigGroupWithParent("Source", logger.JoinStrings("source-export-", strconv.Itoa(idx)), false,
+			},
+			group,
+			comments,
+			displayNames,
+			accordionID,
+		),
+		renderConfigGroupWithParent(
+			"Source",
+			logger.JoinStrings("source-export-", strconv.Itoa(idx)),
+			false,
 			[]FormFieldDefinition{
 				{
 					Name:    "Source",
@@ -135,8 +151,16 @@ func renderExportForm(idx int, configv *config.ExportConfig) gomponents.Node {
 					Options: convertMapToSelectOptions(config.GetSettingTemplatesFor("list")),
 				},
 				{Name: "SourcePlaylist", Type: "text", Value: configv.SourcePlaylist},
-			}, group, comments, displayNames, accordionID),
-		renderConfigGroupWithParent("Filters", logger.JoinStrings("filters-export-", strconv.Itoa(idx)), false,
+			},
+			group,
+			comments,
+			displayNames,
+			accordionID,
+		),
+		renderConfigGroupWithParent(
+			"Filters",
+			logger.JoinStrings("filters-export-", strconv.Itoa(idx)),
+			false,
 			[]FormFieldDefinition{
 				{
 					Name:    "SourceFilter",
@@ -162,8 +186,16 @@ func renderExportForm(idx int, configv *config.ExportConfig) gomponents.Node {
 					Options: sel("", "watched", "unwatched"),
 				},
 				{Name: "FilterAccount", Type: "text", Value: configv.FilterAccount},
-			}, group, comments, displayNames, accordionID),
-		renderConfigGroupWithParent("Target", logger.JoinStrings("target-export-", strconv.Itoa(idx)), false,
+			},
+			group,
+			comments,
+			displayNames,
+			accordionID,
+		),
+		renderConfigGroupWithParent(
+			"Target",
+			logger.JoinStrings("target-export-", strconv.Itoa(idx)),
+			false,
 			[]FormFieldDefinition{
 				{
 					Name:    "Target",
@@ -189,7 +221,12 @@ func renderExportForm(idx int, configv *config.ExportConfig) gomponents.Node {
 				{Name: "ForAccounts", Type: "checkbox", Value: configv.ForAccounts},
 				{Name: "PlaylistName", Type: "text", Value: configv.PlaylistName},
 				{Name: "JellyfinUser", Type: "text", Value: configv.JellyfinUser},
-			}, group, comments, displayNames, accordionID),
+			},
+			group,
+			comments,
+			displayNames,
+			accordionID,
+		),
 	))
 }
 
@@ -221,7 +258,7 @@ func renderExportConfig(configv []config.ExportConfig, csrfToken string) gompone
 func createExportConfig(index string, c *gin.Context) (config.ExportConfig, error) {
 	var cfg config.ExportConfig
 
-	builder := NewConfigBuilder(c, fmt.Sprintf("export_%s", index), "")
+	builder := NewConfigBuilder(c, "export_"+index, "")
 
 	builder.
 		SetStringRequired(&cfg.Name, "Name").
@@ -260,13 +297,25 @@ func createExportConfig(index string, c *gin.Context) (config.ExportConfig, erro
 func HandleExportConfigUpdate(c *gin.Context) {
 	configs, err := parseConfigFromForm(c, "export", createExportConfig)
 	if err != nil {
-		c.String(200, renderAlert(logger.JoinStrings("Failed to parse export configuration: ", err.Error()), "danger"))
+		c.String(
+			200,
+			renderAlert(
+				logger.JoinStrings("Failed to parse export configuration: ", err.Error()),
+				"danger",
+			),
+		)
 
 		return
 	}
 
 	if err := saveConfig(configs); err != nil {
-		c.String(200, renderAlert(logger.JoinStrings("Failed to save export configuration: ", err.Error()), "danger"))
+		c.String(
+			200,
+			renderAlert(
+				logger.JoinStrings("Failed to save export configuration: ", err.Error()),
+				"danger",
+			),
+		)
 
 		return
 	}

@@ -2,7 +2,7 @@ package api
 
 // photosCSS and photosJS are the grid and viewer of the Photos page, also
 // used by the share page of pictures. The page sets phBase (URL prefix of
-// thumb/view/grid/info/original), phAdmin, phDownload, phCsrf and phGroup.
+// thumb/view/grid/info/original), phAdmin, phEdit, phDownload, phCsrf and phGroup.
 const photosCSS = `
 .ph-grid{--ph:150px;display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--ph),1fr));gap:4px}
 .ph-count{grid-column:1/-1}
@@ -46,9 +46,15 @@ body.ph-open .modal-backdrop{z-index:2055}body.ph-open #globalConfirmModal{z-ind
 .ph-stage.ph-zoomed .ph-photo-scroll{overflow:auto}
 .ph-stage.ph-zoomed .ph-img{cursor:zoom-out}
 .ph-video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+.ph-video.ph-vwait{opacity:0;pointer-events:none}
 .ph-kind{position:absolute;left:6px;bottom:6px;color:#fff;font-size:.7rem;font-weight:600;letter-spacing:.04em;background:rgba(0,0,0,.55);
  border-radius:.25rem;padding:.05rem .35rem;text-shadow:0 0 2px #000}
 .ph-viewer .ph-top .ph-livebtn{font-size:.7rem;font-weight:700;letter-spacing:.05em}
+.ph-frames{position:absolute;left:50%;bottom:1rem;transform:translateX(-50%);width:min(48rem,calc(100% - 1.5rem));display:flex;align-items:center;
+ gap:.5rem;padding:.6rem .75rem;border-radius:.5rem;background:rgba(20,22,26,.85);color:#fff;font-size:.85rem;z-index:2}
+.ph-frames .ph-tbtn{color:#fff;border:1px solid rgba(255,255,255,.35)}
+.ph-frames .form-range{flex:1 1 8rem;min-width:5rem}
+.ph-framelabel{white-space:nowrap;font-variant-numeric:tabular-nums}
 .ph-loading{position:absolute;top:50%;left:50%;margin:-1rem 0 0 -1rem}
 .ph-nav{position:absolute;top:50%;transform:translateY(-50%);background:rgba(0,0,0,.35);color:#fff;border:0;width:3rem;height:5rem;font-size:1.5rem;opacity:.55}
 .ph-nav:hover,.ph-nav:focus-visible{opacity:1}
@@ -66,7 +72,9 @@ body.ph-open .modal-backdrop{z-index:2055}body.ph-open #globalConfirmModal{z-ind
 .ph-fxpane{flex:0 0 22rem;max-width:90vw;background:#1c1f23;color:#dee2e6;overflow-y:auto;padding:1rem 1rem 2rem}
 .ph-info dt{color:#adb5bd;font-weight:400;font-size:.75rem;text-transform:uppercase;letter-spacing:.03em;margin-top:.6rem}
 .ph-info dd{margin:0}
-.ph-info .ph-minimap{width:100%;height:200px;border-radius:.375rem;margin-top:.4rem;isolation:isolate}
+.ph-info .ph-minimap{width:100%;height:200px;border-radius:.375rem;margin-top:.4rem;isolation:isolate;overflow:hidden;background:#2b3035}
+.ph-minimap-in{width:100%;height:100%}
+.ph-info.ph-wait{opacity:.55;pointer-events:none}
 .ph-info a{color:#8bb9fe}
 .ph-chip{display:inline-flex;align-items:center;gap:.25rem;border-radius:1rem;padding:.1rem .55rem;margin:.15rem .2rem .15rem 0;background:#343a40;color:#f8f9fa;
  font-size:.8rem;border:0}
@@ -78,12 +86,12 @@ body.ph-open .modal-backdrop{z-index:2055}body.ph-open #globalConfirmModal{z-ind
 .ph-face.unknown img{border-color:#ffc107}
 .ph-face input{font-size:.75rem;padding:.15rem .35rem}
 body.ph-open{overflow:hidden}
-@media (max-width:767px){.ph-viewer{flex-direction:column}.ph-info,.ph-fxpane{flex:0 0 45%;max-width:none}.ph-nav{width:2.25rem;height:4rem}}
+@media (max-width:767px){.ph-frames{flex-wrap:wrap;justify-content:center}.ph-frames .form-range{flex-basis:60%}.ph-viewer{flex-direction:column}.ph-info,.ph-fxpane{flex:0 0 45%;max-width:none}.ph-nav{width:2.25rem;height:4rem}}
 ` + photoMarkdownCSS + mediaFxCSS + photoEditorCSS
 
 const photosJS = `
 var phBase = window.phBase || '/photos';
-var ph = { i: -1, tiles: [], timer: null, selecting: false, rotations: new Map() };
+var ph = { i: -1, tiles: [], timer: null, selecting: false, rotations: new Map(), pics: new Map(), ready: Promise.resolve() };
 
 function phStore(k, v) {
 	try { if (v === undefined) { return localStorage.getItem(k); } localStorage.setItem(k, v); } catch (e) { return null; }
@@ -168,8 +176,11 @@ function phFitPicture(v) {
 	var sideways = turn % 2 !== 0;
 	var w = sideways ? img.naturalHeight : img.naturalWidth;
 	var h = sideways ? img.naturalWidth : img.naturalHeight;
-	var scale = stage.classList.contains('ph-zoomed') ? 1 :
-		Math.min(1, stage.clientWidth / w, stage.clientHeight / h);
+	// The thumbnail and the screen-size picture stand for a bigger one: they
+	// get its size on the screen.
+	var real = (tile && +tile.dataset.px) || (img.dataset.thumb ? 1e5 : 0), up = real ? real / Math.max(w, h) : 1;
+	var scale = stage.classList.contains('ph-zoomed') && !(img.dataset.thumb && real === 1e5) ? up :
+		Math.min(up, stage.clientWidth / w, stage.clientHeight / h);
 	frame.style.width = w * scale + 'px';
 	frame.style.height = h * scale + 'px';
 	img.style.width = img.naturalWidth * scale + 'px';
@@ -216,7 +227,7 @@ function phFxPanel() {
 	pane.innerHTML = '';
 	pane.appendChild(mfxPanel(ph.fx, function (v) { ph.fx = v; phFitPicture(document.getElementById('phViewer')); save(v); },
 		function (r) { return mfxFit(img.clientWidth, img.clientHeight, r); },
-		window.phAdmin && t.dataset.video !== '1' ? '<button type="button" class="btn btn-sm btn-primary ph-fxsave"><i class="fa-solid fa-floppy-disk me-1"></i>' + _t('Save as a new picture') + '</button>' : ''));
+		window.phEdit && t.dataset.video !== '1' ? '<button type="button" class="btn btn-sm btn-primary ph-fxsave"><i class="fa-solid fa-floppy-disk me-1"></i>' + _t('Save as a new picture') + '</button>' : ''));
 	var b = pane.querySelector('.ph-fxsave');
 	if (b) { b.addEventListener('click', function () { phFxSaveNew(b); }); }
 }
@@ -256,8 +267,8 @@ function phFxSaveNew(btn) {
 	btn.disabled = true;
 	src.onload = draw;
 	// A format the browser can't show (HEIC, RAW): the viewer's picture.
-	src.onerror = function () { src.onerror = null; src.src = shown.src; };
-	src.src = phBase + '/original/' + id;
+	src.onerror = function () { src.onerror = null; src.src = t.getAttribute('href'); };
+	src.src = phBase + '/original/' + id + '?edit=1';
 }
 
 function phRotate(v, direction) {
@@ -267,6 +278,35 @@ function phRotate(v, direction) {
 	if (next) { ph.rotations.set(tile.dataset.id, next); }
 	else { ph.rotations.delete(tile.dataset.id); }
 	phFitPicture(v);
+}
+
+// phAlwaysFull: the account wants the original right away (photo_full).
+function phAlwaysFull() { return (window.gmdSettings || {}).photo_full === '1'; }
+
+// phFullURL is the original of a tile's picture.
+function phFullURL(t) {
+	var href = t.getAttribute('href');
+	return href + (href.indexOf('?') < 0 ? '?' : '&') + 'full=1';
+}
+
+// phPic loads a tile's picture for the viewer, once while it is near.
+function phPic(t) {
+	var p = ph.pics.get(t.dataset.id);
+	if (!p || (p.complete && !p.naturalWidth)) {
+		p = new Image();
+		p.src = t.dataset.full === '1' && phAlwaysFull() ? phFullURL(t) : t.getAttribute('href');
+		ph.pics.set(t.dataset.id, p);
+	}
+	return p;
+}
+
+// phFull loads the original of the picture zoomed in to.
+function phFull(v) {
+	var t = ph.tiles[ph.i], img = v.querySelector('.ph-img');
+	if (!t || t.dataset.full !== '1' || phAlwaysFull() || ph.full === t.dataset.id) { return; }
+	var full = new Image();
+	full.onload = function () { if (ph.i >= 0 && ph.tiles[ph.i] === t) { ph.full = t.dataset.id; delete img.dataset.thumb; img.src = full.src; } };
+	full.src = phFullURL(t);
 }
 
 function phShow(i) {
@@ -279,21 +319,48 @@ function phShow(i) {
 	scroller.scrollTop = scroller.scrollLeft = 0;
 	v.querySelector('.ph-photo-frame').style.width = '0px';
 	spin.classList.remove('d-none');
-	img.onload = function () { spin.classList.add('d-none'); phFitPicture(v); };
-	img.onerror = function () {
-		spin.classList.add('d-none');
-		if (window.gmdMediaError && img.getAttribute('src')) { gmdMediaError('photos', 'picture', t.dataset.id, 'viewer picture did not load'); }
-	};
-	img.src = t.getAttribute('href');
-	phFitPicture(v);
 	phVideoStop();
-	var video = t.dataset.video === '1';
+	var video = t.dataset.video === '1', shown = function () { return ph.i >= 0 && ph.tiles[ph.i] === t; };
+	// Pictures left behind stop loading.
+	var near = [t, ph.tiles[i - 1], ph.tiles[i + 1]].filter(Boolean).map(function (n) { return n.dataset.id; });
+	ph.pics.forEach(function (p, id) { if (near.indexOf(id) < 0) { p.onload = p.onerror = null; if (!p.complete) { p.src = ''; } ph.pics.delete(id); } });
+	ph.full = '';
+	img.onload = function () { phFitPicture(v); };
+	img.onerror = null;
+	// ph.ready: the picture is there (or failed). What takes bandwidth from it
+	// waits: the neighbours, a live photo's clip and the map.
+	ph.ready = new Promise(function (done) {
+		var thumb = t.querySelector('img'), pic = video ? null : phPic(t);
+		var show = function () {
+			if (shown()) {
+				spin.classList.add('d-none');
+				if (ph.full !== t.dataset.id) { delete img.dataset.thumb; img.src = pic.src; phFitPicture(v); }
+			}
+			done();
+		};
+		if (pic && pic.complete && pic.naturalWidth) { show(); return; }
+		// The grid's small picture until then.
+		img.dataset.thumb = '1';
+		img.src = thumb ? thumb.src : '';
+		phFitPicture(v);
+		if (!pic) { done(); return; }
+		pic.onload = show;
+		pic.onerror = function () {
+			ph.pics.delete(t.dataset.id);
+			if (shown()) {
+				spin.classList.add('d-none');
+				if (window.gmdMediaError) { gmdMediaError('photos', 'picture', t.dataset.id, 'viewer picture did not load'); }
+			}
+			done();
+		};
+	});
 	if (video) {
-		phVideoShow(phVideoURL(t.dataset.id), true, phAutoplay());
+		phVideoOpen(t.dataset.id, phAutoplay());
 	} else if (t.dataset.live === '1' && phAutoplay()) {
-		phVideoShow(phBase + '/live/' + t.dataset.id, false, true);
+		ph.ready.then(function () { if (shown() && !phVideoEl().getAttribute('src')) { phVideoShow(phBase + '/live/' + t.dataset.id, false, true); } });
 	}
 	v.querySelector('.ph-livebtn').classList.toggle('d-none', t.dataset.live !== '1');
+	v.querySelector('.ph-framebtn').classList.toggle('d-none', t.dataset.live !== '1' || !window.phEdit);
 	v.querySelectorAll('.ph-rotate-left,.ph-rotate-right').forEach(function (b) { b.classList.toggle('d-none', video); });
 	v.querySelector('.ph-title').textContent = phFmtDate(t.dataset.taken) + '  ·  ' + (i + 1) + ' / ' + ph.tiles.length;
 	v.querySelector('.ph-prev').classList.toggle('invisible', i === 0);
@@ -310,16 +377,18 @@ function phShow(i) {
 	// The neighbours load ahead; near the end the grid loads more.
 	// A live photo's clip is converted when first played (1-3 s): the
 	// neighbours' clips convert now, in the background.
-	[i - 1, i + 1].forEach(function (j) {
-		var n = ph.tiles[j];
-		if (!n) { return; }
-		(new Image()).src = n.getAttribute('href');
-		if (n.dataset.live === '1' && !n.dataset.warm) { n.dataset.warm = '1'; fetch(phBase + '/live/' + n.dataset.id + '?warm=1').catch(function () {}); }
+	ph.ready.then(function () {
+		if (!shown()) { return; }
+		[ph.tiles[i + 1], ph.tiles[i - 1]].forEach(function (n) {
+			if (!n) { return; }
+			if (n.dataset.video !== '1') { phPic(n); }
+			if (n.dataset.live === '1' && !n.dataset.warm) { n.dataset.warm = '1'; fetch(phBase + '/live/' + n.dataset.id + '?warm=1').catch(function () {}); }
+		});
 	});
 	if (i >= ph.tiles.length - 4) { var more = document.querySelector('.ph-more'); if (more && window.htmx) { htmx.trigger(more, 'phMore'); } }
 	if (!v.querySelector('.ph-info').classList.contains('d-none') && !window.phNoInfo) { phInfo(); } else { phTopLoad(); }
 	v.querySelector('.ph-fxbtn').classList.toggle('d-none', !window.phCsrf);
-	v.querySelector('.ph-editbtn').classList.toggle('d-none', !window.phAdmin || t.dataset.video === '1');
+	v.querySelector('.ph-editbtn').classList.toggle('d-none', !window.phEdit || t.dataset.video === '1');
 	phFxLoad(t.dataset.id);
 	phCastShow();
 }
@@ -341,7 +410,7 @@ function phPlay(on) {
 	if (on === undefined) { on = !ph.timer; }
 	clearInterval(ph.timer);
 	// A video plays to its end first (it goes on when it ends).
-	ph.timer = on ? setInterval(function () { if (!phVideoPlaying()) { phStep(1); } }, 5000) : null;
+	ph.timer = on ? setInterval(function () { if (!phVideoPlaying()) { phStep(1); } }, Math.max(2, +((window.gmdSettings || {}).photo_slide_seconds || 5)) * 1000) : null;
 	if (b) { b.className = 'fa-solid ' + (on ? 'fa-pause' : 'fa-play'); }
 }
 
@@ -429,20 +498,73 @@ function phAutoplay() {
 	return (window.gmdSettings || {}).photo_stopped !== '1' || !!ph.timer;
 }
 
+// phNeedsHLS: a browser without Media Source Extensions (the iPhone) plays
+// only video it can fetch in byte ranges, not a converted stream; that goes
+// there as HLS, like in the player (lpUseHLS).
+function phNeedsHLS() {
+	return !(window.MediaSource && MediaSource.isTypeSupported('video/mp4; codecs="avc1.640028,mp4a.40.2"')) && phPlaysHLS();
+}
+
+function phPlaysHLS() { return !!phVideoEl().canPlayType('application/vnd.apple.mpegurl'); }
+
+// phVideoOpen shows a video of the grid.
+function phVideoOpen(id, play) {
+	if (window.phCsrf && phNeedsHLS()) { phVideoHLS(id, play); } else { phVideoShow(phVideoURL(id), true, play); }
+}
+
+// phVideoHLS plays a video as HLS, or the file when browsers play it as it is.
+function phVideoHLS(id, play) {
+	var el = phVideoEl(), spin = document.querySelector('#phViewer .ph-loading'), run = ph.vrun = (ph.vrun || 0) + 1;
+	el.dataset.kind = 'video';
+	el.dataset.hls = id;
+	el.removeAttribute('src');
+	// Within the tap that opened it, so Safari lets it start with sound later.
+	el.load();
+	phVideoReveal();
+	spin.classList.remove('d-none');
+	fetch('/library/play/picture/' + id + '/hls?direct=1', { credentials: 'same-origin' })
+		.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
+		.then(function (d) {
+			if (ph.vrun !== run) { if (d.session) { phHLSStop(d.session); } return; }
+			spin.classList.add('d-none');
+			ph.hls = d.session || '';
+			phVideoShow(d.url || phVideoURL(id), true, play);
+		})
+		.catch(function (e) {
+			if (ph.vrun !== run) { return; }
+			spin.classList.add('d-none');
+			phNotify('error', _t('The video could not be played.') + ' ' + e.message);
+		});
+}
+
+function phHLSStop(sid) { fetch('/library/play/hls/' + sid + '/stop', { credentials: 'same-origin', keepalive: true }).catch(function () {}); }
+
 function phVideoShow(src, isVideo, play) {
 	var el = phVideoEl(), v = document.getElementById('phViewer');
 	el.dataset.kind = isVideo ? 'video' : 'live';
 	el.controls = isVideo;
 	el.src = src;
-	el.classList.remove('d-none');
+	// A live photo's picture stays until its clip plays (the playing event).
+	// It isn't display:none meanwhile: Safari may not load it then.
+	if (isVideo) { phVideoReveal(); } else { el.classList.add('ph-vwait'); el.classList.remove('d-none'); }
+	if (play) { el.play().catch(function () {}); }
+}
+
+function phVideoReveal() {
+	var v = document.getElementById('phViewer');
+	phVideoEl().classList.remove('d-none', 'ph-vwait');
 	v.querySelector('.ph-photo-scroll').classList.add('invisible');
 	v.querySelector('.ph-loading').classList.add('d-none');
-	if (play) { el.play().catch(function () {}); }
 }
 
 function phVideoStop() {
 	var el = phVideoEl();
-	if (!el || el.classList.contains('d-none')) { return; }
+	ph.vrun = (ph.vrun || 0) + 1;
+	ph.frames = null;
+	document.querySelector('#phViewer .ph-frames').classList.add('d-none');
+	if (ph.hls) { phHLSStop(ph.hls); ph.hls = ''; }
+	if (!el || (!el.getAttribute('src') && el.classList.contains('d-none'))) { return; }
+	delete el.dataset.hls;
 	el.pause();
 	el.removeAttribute('src');
 	el.load();
@@ -452,40 +574,112 @@ function phVideoStop() {
 
 function phVideoPlaying() {
 	var el = phVideoEl();
-	return !!el && !el.classList.contains('d-none') && !el.paused && !el.ended;
+	return !!el && !el.classList.contains('d-none') && !el.classList.contains('ph-vwait') && !el.paused && !el.ended;
 }
 
 function phLive() {
 	var t = ph.tiles[ph.i];
 	if (!t || t.dataset.live !== '1') { return; }
 	if (phVideoPlaying()) { phVideoStop(); return; }
+	if (ph.frames) { phVideoStop(); }
 	phVideoShow(phBase + '/live/' + t.dataset.id, false, true);
+}
+
+// ---- A frame of a live photo as a picture of its own (admins) ----
+// The clip stands still at the chosen frame; the server saves that frame
+// from the original clip, which is bigger than the one shown here.
+function phFramesOpen() {
+	var t = ph.tiles[ph.i];
+	if (!t || t.dataset.live !== '1') { return; }
+	if (ph.frames) { phVideoStop(); return; }
+	if (ph.timer) { phPlay(false); }
+	phVideoStop();
+	var run = ph.vrun, spin = document.querySelector('#phViewer .ph-loading');
+	spin.classList.remove('d-none');
+	fetch(phBase + '/live/' + t.dataset.id + '/frames', { credentials: 'same-origin' })
+		.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
+		.then(function (d) {
+			if (ph.vrun !== run) { return; }
+			ph.frames = { id: t.dataset.id, times: d.times, i: Math.floor(d.times.length / 2) };
+			var bar = document.querySelector('#phViewer .ph-frames');
+			bar.querySelector('input').max = d.times.length - 1;
+			bar.classList.remove('d-none');
+			// The first 'loadeddata' seeks (phFrameSeek), 'seeked' shows it.
+			phVideoShow(phBase + '/live/' + t.dataset.id, false, false);
+			phVideoEl().load();
+			phFrameTo(ph.frames.i);
+		})
+		.catch(function (e) { if (ph.vrun === run) { spin.classList.add('d-none'); phNotify('error', e.message); } });
+}
+
+function phFrameTo(i) {
+	var f = ph.frames, bar = document.querySelector('#phViewer .ph-frames');
+	f.i = Math.max(0, Math.min(f.times.length - 1, i));
+	bar.querySelector('input').value = f.i;
+	bar.querySelector('.ph-framelabel').textContent = _tf('Frame %s of %s', f.i + 1, f.times.length);
+	phFrameSeek();
+}
+
+// phFrameSeek goes to the middle of the chosen frame's time, so rounding
+// can't end at its neighbour. One seek at a time: the next one follows.
+function phFrameSeek() {
+	var f = ph.frames, el = phVideoEl();
+	if (!f || el.seeking || el.readyState < 2) { return; }
+	var end = f.i + 1 < f.times.length ? f.times[f.i + 1] : Math.max(el.duration || 0, f.times[f.i] + 0.002);
+	f.shown = f.i;
+	el.currentTime = (f.times[f.i] + end) / 2;
+}
+
+function phFrameSave() {
+	var f = ph.frames, btn = document.querySelector('#phViewer .ph-framesave');
+	if (!f || btn.disabled) { return; }
+	btn.disabled = true;
+	phPost(phBase + '/live/' + f.id + '/frame', { frame: f.i })
+		.then(function (d) { phNotify('success', _tf('Saved as %s', d.name)); })
+		.catch(function (e) { phNotify('error', e.message); })
+		.then(function () { btn.disabled = false; });
 }
 
 function phEsc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
 
 // phMap is OpenStreetMap's embedded map around a position, with a marker.
 // phMiniMap shows the picture's position on a small map in the details
-// (the tiles come through the server: see HandlePhotoTile).
+// (the tiles come through the server: see HandlePhotoTile). It is made once
+// and moves to the next picture's position, so tiles it has are not loaded
+// again.
+var phMini = null;
 function phMiniMap(el, lat, lon) {
-	phLeaflet().then(function (L) {
+	Promise.all([phLeaflet(), ph.ready]).then(function (r) {
+		var L = r[0];
 		if (!el.isConnected) { return; }
-		var m = L.map(el, { zoomControl: true, attributionControl: true, scrollWheelZoom: false }).setView([lat, lon], 14);
-		L.tileLayer('/photos/tile/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(m);
-		L.marker([lat, lon], { keyboard: false }).addTo(m);
+		if (!phMini) {
+			var box = document.createElement('div');
+			box.className = 'ph-minimap-in';
+			el.appendChild(box);
+			phMini = { box: box, map: L.map(box, { zoomControl: true, attributionControl: true, scrollWheelZoom: false }).setView([lat, lon], 14) };
+			L.tileLayer('/photos/tile/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(phMini.map);
+			phMini.marker = L.marker([lat, lon], { keyboard: false }).addTo(phMini.map);
+			return;
+		}
+		el.appendChild(phMini.box);
+		phMini.map.invalidateSize({ animate: false });
+		phMini.marker.setLatLng([lat, lon]);
+		phMini.map.setView([lat, lon], 14, { animate: false });
 	}).catch(function () { el.remove(); });
 }
 
 function phInfo() {
 	var t = ph.tiles[ph.i], box = document.querySelector('#phViewer .ph-info');
 	if (!t || window.phNoInfo) { return; }
-	box.innerHTML = '<div class="spinner-border spinner-border-sm"></div>';
+	// The last picture's details stay, dimmed, until the new ones are there.
+	if (box.firstElementChild) { box.classList.add('ph-wait'); } else { box.innerHTML = '<div class="spinner-border spinner-border-sm"></div>'; }
 	phTopVotes(0, null);
 	var id = t.dataset.id;
 	fetch(phBase + '/info/' + id, { credentials: 'same-origin' })
 		.then(function (r) { if (!r.ok) { throw new Error('HTTP ' + r.status); } return r.json(); })
 		.then(function (d) {
 			if (!ph.tiles[ph.i] || ph.tiles[ph.i].dataset.id !== String(d.id)) { return; }
+			box.classList.remove('ph-wait');
 			var rows = [];
 			var add = function (label, html) { if (html) { rows.push('<dt>' + label + '</dt><dd>' + html + '</dd>'); } };
 			add(_t('Taken'), phEsc(phFmtDate(d.taken)) + (d.takenSource === 'file' ? ' <span class="text-warning small">(' + _t('file date') + ')</span>' :
@@ -583,7 +777,11 @@ function phInfo() {
 				});
 			}
 		})
-		.catch(function (e) { box.textContent = e.message; });
+		.catch(function (e) {
+			if (!ph.tiles[ph.i] || ph.tiles[ph.i].dataset.id !== id) { return; }
+			box.classList.remove('ph-wait');
+			box.textContent = e.message;
+		});
 }
 
 // ---- Public albums: likes and comments ----
@@ -697,8 +895,8 @@ function phNotesHTML(kind, ref, notes, title) {
 		try { when = new Date(n.when).toLocaleDateString(lang, { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { /* none */ }
 		return '<div class="ph-note" data-id="' + n.id + '" data-private="' + (n.private ? '1' : '') + '" data-text="' + phAttr(n.text) + '"><div class="ph-note-text ph-md">' + phMd(n.text) + '</div>' +
 			'<div class="small text-muted">' + (n.private ? '<i class="fa-solid fa-lock me-1" title="' + phAttr(_t('Only you see this note')) + '" aria-label="' + phAttr(_t('Only you see this note')) + '"></i>' : '') + phEsc(n.user) + ' · ' + phEsc(when) +
-			(n.edit ? '<button type="button" class="btn btn-link btn-sm p-0 ms-2 align-baseline ph-note-edit">' + _t('Edit') + '</button>' +
-				'<button type="button" class="btn btn-link btn-sm p-0 ms-2 align-baseline text-danger ph-note-del">' + _t('Delete') + '</button>' : '') +
+			(n.edit ? '<button type="button" class="btn btn-link btn-sm p-0 ms-2 align-baseline ph-note-edit">' + _t('Edit') + '</button>' : '') +
+			(n.del ? '<button type="button" class="btn btn-link btn-sm p-0 ms-2 align-baseline text-danger ph-note-del">' + _t('Delete') + '</button>' : '') +
 			'</div></div>';
 	}).join('');
 	return '<div class="ph-notebox" data-kind="' + kind + '" data-ref="' + phAttr(ref) + '">' +
@@ -807,13 +1005,29 @@ function phNotify(kind, msg) { if (typeof showToaster === 'function') { showToas
 	v.querySelector('.ph-cast').addEventListener('click', phCastToggle);
 	v.querySelector('.ph-livebtn').addEventListener('click', phLive);
 	var vid = v.querySelector('.ph-video');
+	vid.addEventListener('playing', function () { if (vid.dataset.kind === 'live' && vid.getAttribute('src')) { phVideoReveal(); } });
+	vid.addEventListener('loadeddata', phFrameSeek);
+	vid.addEventListener('seeked', function () {
+		if (!ph.frames) { return; }
+		phVideoReveal();
+		if (ph.frames.shown !== ph.frames.i) { phFrameSeek(); }
+	});
+	v.querySelector('.ph-framebtn').addEventListener('click', phFramesOpen);
+	v.querySelector('.ph-frameclose').addEventListener('click', phVideoStop);
+	v.querySelector('.ph-framesave').addEventListener('click', phFrameSave);
+	v.querySelector('.ph-frameprev').addEventListener('click', function () { phFrameTo(ph.frames.i - 1); });
+	v.querySelector('.ph-framenext').addEventListener('click', function () { phFrameTo(ph.frames.i + 1); });
+	v.querySelector('.ph-frames input').addEventListener('input', function () { phFrameTo(+this.value); });
 	vid.addEventListener('ended', function () {
+		if (ph.frames) { return; }
 		if (vid.dataset.kind === 'live') { phVideoStop(); } else if (ph.timer) { phStep(1); }
 	});
 	vid.addEventListener('error', function () {
 		var t = ph.tiles[ph.i];
 		if (!vid.getAttribute('src') || !t) { return; }
 		if (vid.dataset.kind === 'live') { phVideoStop(); }
+		// Safari on a Mac or iPad doesn't play a converted stream either.
+		else if (window.phCsrf && !vid.dataset.hls && phPlaysHLS()) { phVideoHLS(t.dataset.id, phAutoplay()); return; }
 		if (window.gmdMediaError) { gmdMediaError('photos', 'picture', t.dataset.id, vid.dataset.kind + ' did not play'); }
 		phNotify('error', _t('The video could not be played.'));
 	});
@@ -859,14 +1073,14 @@ function phNotify(kind, msg) { if (typeof showToaster === 'function') { showToas
 	});
 	var stage = v.querySelector('.ph-stage');
 	v.querySelector('.ph-img').addEventListener('click', function () {
-		stage.classList.toggle('ph-zoomed');
+		if (stage.classList.toggle('ph-zoomed')) { phFull(v); }
 		phFitPicture(v);
 	});
 	v.querySelector('.ph-rotate-left').addEventListener('click', function () { phRotate(v, -1); });
 	v.querySelector('.ph-rotate-right').addEventListener('click', function () { phRotate(v, 1); });
 	new ResizeObserver(function () { phFitPicture(v); }).observe(stage);
 	var x0 = null;
-	stage.addEventListener('touchstart', function (e) { x0 = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
+	stage.addEventListener('touchstart', function (e) { x0 = e.touches.length === 1 && !ph.frames ? e.touches[0].clientX : null; }, { passive: true });
 	stage.addEventListener('touchend', function (e) {
 		if (x0 === null || stage.classList.contains('ph-zoomed')) { return; }
 		var dx = e.changedTouches[0].clientX - x0;
@@ -876,6 +1090,14 @@ function phNotify(kind, msg) { if (typeof showToaster === 'function') { showToas
 	document.addEventListener('keydown', function (e) {
 		if (v.classList.contains('d-none') || e.ctrlKey || e.metaKey || e.altKey) { return; }
 		var tag = e.target && e.target.tagName;
+		// Choosing a frame: the arrows step through the frames.
+		if (ph.frames && !window.pe && tag !== 'TEXTAREA' && (tag !== 'INPUT' || e.target.type === 'range')) {
+			switch (e.key) {
+				case 'ArrowLeft': e.preventDefault(); phFrameTo(ph.frames.i - 1); return;
+				case 'ArrowRight': e.preventDefault(); phFrameTo(ph.frames.i + 1); return;
+				case 'Escape': e.preventDefault(); phVideoStop(); return;
+			}
+		}
 		if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'VIDEO') { return; }
 		switch (e.key) {
 			case 'ArrowLeft': e.preventDefault(); phStep(-1); break;
@@ -949,6 +1171,26 @@ function phDelSelected() {
 	};
 	var msg = _tf('Delete %d pictures? Their files are removed from the disk.', tiles.length);
 	if (typeof confirmAction === 'function') { confirmAction(_t('Delete pictures'), msg, del, { confirmLabel: _t('Delete') }); } else if (confirm(msg)) { del(); }
+}
+
+// phZipSelected downloads the selected pictures as one ZIP: a posted form,
+// so the browser saves it while it comes.
+function phZipSelected() {
+	var ids = phSelected();
+	if (!ids.length) { phNotify('warning', _t('Select pictures first')); return; }
+	var form = document.createElement('form');
+	form.method = 'post'; form.action = '/photos/zip'; form.className = 'd-none';
+	var add = function (name, value) {
+		var i = document.createElement('input');
+		i.type = 'hidden'; i.name = name; i.value = value;
+		form.appendChild(i);
+	};
+	add('csrf_token', window.phCsrf || '');
+	add('group', phGroup);
+	ids.forEach(function (id) { add('id', id); });
+	document.body.appendChild(form);
+	form.submit();
+	form.remove();
 }
 
 function phPlaceSelected() {
@@ -1193,7 +1435,7 @@ function phShareDialog(ids) {
 		'<option value="90d">' + _t('90 days') + '</option><option value="1y">' + _t('1 year') + '</option></select>' +
 		'<label class="form-label small" for="phShPw">' + _t('Password (optional)') + '</label><input class="form-control form-control-sm" id="phShPw" autocomplete="off" minlength="4" maxlength="200" aria-describedby="phShPwNote">' +
 		'<div class="form-text mb-2" id="phShPwNote">' + _t('At least 4 characters. Whoever opens the link has to enter it; empty: no password.') + '</div>' +
-		'<div class="form-check mb-1"><input class="form-check-input" type="checkbox" id="phShDl" checked><label class="form-check-label small" for="phShDl">' +
+		'<div class="form-check mb-1' + (window.phDownload ? '' : ' d-none') + '"><input class="form-check-input" type="checkbox" id="phShDl"' + (window.phDownload ? ' checked' : '') + '><label class="form-check-label small" for="phShDl">' +
 		_t('Allow downloading the originals') + '</label></div>' +
 		'<div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="phShFb"><label class="form-check-label small" for="phShFb">' +
 		_t('Allow likes and comments') + '</label></div>' +
@@ -1327,7 +1569,8 @@ var phGeo = { map: null, layer: null, seq: 0, fitted: false };
 
 function phGeoToggle(on) {
 	var box = document.getElementById('phGeo'), btn = document.getElementById('phGeoBtn');
-	if (!box) { return; }
+	// No button: the account may not see places.
+	if (!box || !btn) { return; }
 	if (on === undefined) { on = box.classList.contains('d-none'); }
 	box.classList.toggle('d-none', !on);
 	btn.classList.toggle('active', on);

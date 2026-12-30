@@ -189,6 +189,48 @@ func bytesPerOp(tb testing.TB, iters int, fn func()) uint64 {
 	return (m1.TotalAlloc - m0.TotalAlloc) / uint64(iters)
 }
 
+// TestFLACCoverFromID3v2: a FLAC file whose cover is only in the ID3v2
+// tag in front of the stream gets that cover.
+func TestFLACCoverFromID3v2(t *testing.T) {
+	src, err := os.ReadFile(testFLACSample)
+	if err != nil {
+		t.Skipf("sample %s not available (%v)", testFLACSample, err)
+	}
+
+	h := NewFLACHandler()
+	if own, err := h.ReadTagsWithCover(testFLACSample); err != nil || len(own.CoverData) != 0 {
+		t.Skipf("sample has a picture block or can't be read (%v)", err)
+	}
+
+	png := tinyPNG(t, 20)
+	body := append(append([]byte{0}, "image/png\x00\x03\x00"...), png...)
+	frame := append(
+		[]byte{
+			'A',
+			'P',
+			'I',
+			'C',
+			byte(len(body) >> 24),
+			byte(len(body) >> 16),
+			byte(len(body) >> 8),
+			byte(len(body)),
+			0,
+			0,
+		},
+		body...)
+	size := len(frame)
+	id3 := append([]byte{
+		'I', 'D', '3', 3, 0, 0,
+		byte(size >> 21 & 0x7f), byte(size >> 14 & 0x7f), byte(size >> 7 & 0x7f), byte(size & 0x7f),
+	}, frame...)
+	path := writeFile(t, t.TempDir(), "id3cover.flac", append(id3, src...))
+
+	got, err := h.ReadTagsWithCover(path)
+	if err != nil || !bytes.Equal(got.CoverData, png) || got.CoverMIME != "image/png" {
+		t.Fatalf("cover %d bytes %q, err %v", len(got.CoverData), got.CoverMIME, err)
+	}
+}
+
 // TestFLACWithID3v2 reads and tags a FLAC file with an ID3v2 tag in front
 // of the stream, as some rippers write it.
 func TestFLACWithID3v2(t *testing.T) {
@@ -229,8 +271,16 @@ func TestFLACWithID3v2(t *testing.T) {
 		t.Fatalf("WriteTags: %v", err)
 	}
 
-	if got, err = h.ReadTagsWithCover(path); err != nil || got.Title != "Neu" || len(got.CoverData) == 0 {
-		t.Errorf("after WriteTags: %v, title %q, cover %d bytes", err, got.Title, len(got.CoverData))
+	if got, err = h.ReadTagsWithCover(
+		path,
+	); err != nil || got.Title != "Neu" ||
+		len(got.CoverData) == 0 {
+		t.Errorf(
+			"after WriteTags: %v, title %q, cover %d bytes",
+			err,
+			got.Title,
+			len(got.CoverData),
+		)
 	}
 }
 
@@ -323,5 +373,63 @@ func TestFLACBuildTagArgsPreservesUnset(t *testing.T) {
 
 	if lastRemove > firstSet {
 		t.Error("remove after set")
+	}
+}
+
+// TestFLACTagsWithNUL: some rippers end the values with a NUL character, which
+// metaflac can't get as an argument. It is dropped when reading and writing.
+func TestFLACTagsWithNUL(t *testing.T) {
+	if _, err := exec.LookPath("metaflac"); err != nil {
+		t.Skip("metaflac not installed")
+	}
+
+	data, err := os.ReadFile("testdata/sample.flac")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	path := filepath.Join(t.TempDir(), "nul.flac")
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if out, err := exec.Command("metaflac", "--remove-all-tags",
+		"--set-tag=ARTIST=The Band~", "--set-tag=ALBUM=One~Two~", path).CombinedOutput(); err != nil {
+		t.Fatalf("metaflac: %v %s", err, out)
+	}
+
+	data, err = os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	data = bytes.Replace(data, []byte("The Band~"), []byte("The Band\x00"), 1)
+	data = bytes.Replace(data, []byte("One~Two~"), []byte("One\x00Two\x00"), 1)
+
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := ReadTags(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got.Artist != "The Band" || got.Album != "One/Two" {
+		t.Errorf("read %q, %q", got.Artist, got.Album)
+	}
+
+	err = WriteTags(t.Context(), path, &AudioTags{Artist: "The Band\x00", Album: "New\x00", Title: "Song"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err = ReadTags(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got.Artist != "The Band" || got.Album != "New" || got.Title != "Song" {
+		t.Errorf("after writing %q, %q, %q", got.Artist, got.Album, got.Title)
 	}
 }

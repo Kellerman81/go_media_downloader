@@ -217,6 +217,7 @@ func (p *Provider) SearchTracks(
 	out := make([]apiexternal_v2.TrackSearchResult, 0, len(resp.Data))
 	for i := range resp.Data {
 		t := &resp.Data[i]
+
 		out = append(out, apiexternal_v2.TrackSearchResult{
 			ID:           strconv.Itoa(t.ID),
 			Title:        t.Title,

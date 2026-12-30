@@ -790,3 +790,30 @@ func TestRegression_SeriesPositionKept(t *testing.T) {
 		t.Errorf("audiobook SeriesPosition = %q, want 3", r.SeriesPosition)
 	}
 }
+
+// TestAudiobookParserTitleWords: a short last word after a dash is only a
+// release group in a scene name, "by" only counts as a whole word, and a
+// narrator ends at the next " - ".
+func TestAudiobookParserTitleWords(t *testing.T) {
+	ap := NewAudiobookParser()
+	tests := []struct{ in, author, title, narrator string }{
+		{"Frank Herbert - Dune - Messiah.m4b", "Frank Herbert", "Dune - Messiah", ""},
+		{"Stephen King - Catch-22.m4b", "Stephen King", "Catch-22", ""},
+		{"Baby Driver.m4b", "", "Baby Driver", ""},
+		{"Some Title by Stephen King.m4b", "Stephen King", "Some Title", ""},
+		{"Author Name - Title read by John Smith - Part 1.m4b", "Author Name", "Title - Part 1", "John Smith"},
+		{"Author Name - Title (narrated by Jane Doe).m4b", "Author Name", "Title", "Jane Doe"},
+		{"Paul.K.Lunow-Riaru-Willkommen.im.modernsten-DE-AUDIOBOOK-2019-oNePiEcE", "Paul K Lunow", "Riaru Willkommen im modernsten", ""},
+		{"Brandon Sanderson - Mistborn - Book 1 - The Final Empire.m4b", "Brandon Sanderson", "The Final Empire", ""},
+	}
+
+	for i := range tests {
+		tt := &tests[i]
+
+		r := ap.Parse(tt.in)
+		if r.Author != tt.author || r.Title != tt.title || r.Narrator != tt.narrator {
+			t.Errorf("%q: author=%q title=%q narrator=%q, want %q %q %q",
+				tt.in, r.Author, r.Title, r.Narrator, tt.author, tt.title, tt.narrator)
+		}
+	}
+}

@@ -2,7 +2,6 @@ package api
 
 import (
 	"fmt"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"slices"
 	"strconv"
 
@@ -10,6 +9,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/games"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
 )
@@ -75,11 +75,14 @@ func renderTestParsePage(csrfToken string) gomponents.Node {
 			html.Class("config-form"),
 			html.ID("parseTestForm"),
 
-			renderFormGroup("testparse", map[string]string{
-				"Filename": "Enter a filename to parse (e.g., 'The.Matrix.1999.1080p.BluRay.x264-RARBG')",
+			// A picked file is a full path: it is parsed as the import does.
+			renderFormGroupAddon("testparse", map[string]string{
+				"Filename": "Enter a filename to parse (e.g., 'The.Matrix.1999.1080p.BluRay.x264-RARBG'), or browse for a file in the configured paths (this ticks Use Path and Use Folder)",
 			}, map[string]string{
 				"Filename": "Filename",
-			}, "Filename", "text", "", nil),
+			}, "Filename", "text", "", nil, fileBrowseAddon(
+				"testparse_Filename", "testparse_UsePath", "testparse_UseFolder",
+			)),
 
 			renderFormGroup("testparse", map[string]string{
 				"ConfigKey": "Select the media configuration to use for parsing",
@@ -166,7 +169,7 @@ func renderParseResults(
 		html.Tr(html.Td(html.Strong(gomponents.Text("File:"))), html.Td(gomponents.Text(m.File))),
 		html.Tr(
 			html.Td(html.Strong(gomponents.Text("Year:"))),
-			html.Td(gomponents.Text(fmt.Sprintf("%d", m.Year))),
+			html.Td(gomponents.Text(strconv.FormatUint(uint64(m.Year), 10))),
 		),
 		html.Tr(html.Td(html.Strong(gomponents.Text("Date:"))), html.Td(gomponents.Text(m.Date))),
 		html.Tr(
@@ -177,7 +180,7 @@ func renderParseResults(
 		// Episode/Season information
 		html.Tr(
 			html.Td(html.Strong(gomponents.Text("Season:"))),
-			html.Td(gomponents.Text(fmt.Sprintf("%d", m.Season))),
+			html.Td(gomponents.Text(strconv.Itoa(m.Season))),
 		),
 		html.Tr(
 			html.Td(html.Strong(gomponents.Text("Season String:"))),
@@ -185,7 +188,7 @@ func renderParseResults(
 		),
 		html.Tr(
 			html.Td(html.Strong(gomponents.Text("Episode:"))),
-			html.Td(gomponents.Text(fmt.Sprintf("%d", m.Episode))),
+			html.Td(gomponents.Text(strconv.Itoa(m.Episode))),
 		),
 		html.Tr(
 			html.Td(html.Strong(gomponents.Text("Episode String:"))),
@@ -219,19 +222,19 @@ func renderParseResults(
 		// Flags and properties
 		html.Tr(
 			html.Td(html.Strong(gomponents.Text("Extended:"))),
-			html.Td(gomponents.Text(fmt.Sprintf("%t", m.Extended))),
+			html.Td(gomponents.Text(strconv.FormatBool(m.Extended))),
 		),
 		html.Tr(
 			html.Td(html.Strong(gomponents.Text("Proper:"))),
-			html.Td(gomponents.Text(fmt.Sprintf("%t", m.Proper))),
+			html.Td(gomponents.Text(strconv.FormatBool(m.Proper))),
 		),
 		html.Tr(
 			html.Td(html.Strong(gomponents.Text("Repack:"))),
-			html.Td(gomponents.Text(fmt.Sprintf("%t", m.Repack))),
+			html.Td(gomponents.Text(strconv.FormatBool(m.Repack))),
 		),
 		html.Tr(
 			html.Td(html.Strong(gomponents.Text("Priority:"))),
-			html.Td(gomponents.Text(fmt.Sprintf("%d", m.Priority))),
+			html.Td(gomponents.Text(strconv.Itoa(m.Priority))),
 		),
 
 		// External IDs
@@ -248,66 +251,66 @@ func renderParseResults(
 		html.Tr(html.Td(gomponents.Attr("colspan", "2"), html.Hr())),
 		html.Tr(
 			html.Td(html.Strong(gomponents.Text("List ID:"))),
-			html.Td(gomponents.Text(fmt.Sprintf("%d", m.ListID))),
+			html.Td(gomponents.Text(strconv.Itoa(m.ListID))),
 		),
 		html.Tr(
 			html.Td(html.Strong(gomponents.Text("First IDX:"))),
-			html.Td(gomponents.Text(fmt.Sprintf("%d", m.FirstIDX))),
+			html.Td(gomponents.Text(strconv.Itoa(m.FirstIDX))),
 		),
 		html.Tr(
 			html.Td(html.Strong(gomponents.Text("First Year IDX:"))),
-			html.Td(gomponents.Text(fmt.Sprintf("%d", m.FirstYearIDX))),
+			html.Td(gomponents.Text(strconv.Itoa(m.FirstYearIDX))),
 		),
 		html.Tr(
 			html.Td(html.Strong(gomponents.Text("Temp ID:"))),
-			html.Td(gomponents.Text(fmt.Sprintf("%d", m.TempID))),
+			html.Td(gomponents.Text(strconv.FormatUint(uint64(m.TempID), 10))),
 		),
 
 		// Database IDs
 		html.Tr(html.Td(gomponents.Attr("colspan", "2"), html.Hr())),
 		html.Tr(
 			html.Td(html.Strong(gomponents.Text("Quality ID:"))),
-			html.Td(gomponents.Text(fmt.Sprintf("%d", m.QualityID))),
+			html.Td(gomponents.Text(strconv.FormatUint(uint64(m.QualityID), 10))),
 		),
 		html.Tr(
 			html.Td(html.Strong(gomponents.Text("Resolution ID:"))),
-			html.Td(gomponents.Text(fmt.Sprintf("%d", m.ResolutionID))),
+			html.Td(gomponents.Text(strconv.FormatUint(uint64(m.ResolutionID), 10))),
 		),
 		html.Tr(
 			html.Td(html.Strong(gomponents.Text("Codec ID:"))),
-			html.Td(gomponents.Text(fmt.Sprintf("%d", m.CodecID))),
+			html.Td(gomponents.Text(strconv.FormatUint(uint64(m.CodecID), 10))),
 		),
 		html.Tr(
 			html.Td(html.Strong(gomponents.Text("Audio ID:"))),
-			html.Td(gomponents.Text(fmt.Sprintf("%d", m.AudioID))),
+			html.Td(gomponents.Text(strconv.FormatUint(uint64(m.AudioID), 10))),
 		),
 
 		// Movie IDs
 		html.Tr(
 			html.Td(html.Strong(gomponents.Text("DB Movie ID:"))),
-			html.Td(gomponents.Text(fmt.Sprintf("%d", m.DbmovieID))),
+			html.Td(gomponents.Text(strconv.FormatUint(uint64(m.DbmovieID), 10))),
 		),
 		html.Tr(
 			html.Td(html.Strong(gomponents.Text("Movie ID:"))),
-			html.Td(gomponents.Text(fmt.Sprintf("%d", m.MovieID))),
+			html.Td(gomponents.Text(strconv.FormatUint(uint64(m.MovieID), 10))),
 		),
 
 		// Series IDs
 		html.Tr(
 			html.Td(html.Strong(gomponents.Text("DB Serie ID:"))),
-			html.Td(gomponents.Text(fmt.Sprintf("%d", m.DbserieID))),
+			html.Td(gomponents.Text(strconv.FormatUint(uint64(m.DbserieID), 10))),
 		),
 		html.Tr(
 			html.Td(html.Strong(gomponents.Text("DB Serie Episode ID:"))),
-			html.Td(gomponents.Text(fmt.Sprintf("%d", m.DbserieEpisodeID))),
+			html.Td(gomponents.Text(strconv.FormatUint(uint64(m.DbserieEpisodeID), 10))),
 		),
 		html.Tr(
 			html.Td(html.Strong(gomponents.Text("Serie ID:"))),
-			html.Td(gomponents.Text(fmt.Sprintf("%d", m.SerieID))),
+			html.Td(gomponents.Text(strconv.FormatUint(uint64(m.SerieID), 10))),
 		),
 		html.Tr(
 			html.Td(html.Strong(gomponents.Text("Serie Episode ID:"))),
-			html.Td(gomponents.Text(fmt.Sprintf("%d", m.SerieEpisodeID))),
+			html.Td(gomponents.Text(strconv.FormatUint(uint64(m.SerieEpisodeID), 10))),
 		),
 		parseIDRow("DB Book ID:", m.DbbookID, m.BookID, "Book ID:"),
 		parseIDRow("DB Comic ID:", m.DbcomicID, m.ComicID, "Comic ID:"),
@@ -372,7 +375,7 @@ func renderParseResults(
 				),
 				html.Span(
 					html.Class("badge bg-success"),
-					gomponents.Text(fmt.Sprintf("%d", len(resultRows))),
+					gomponents.Text(strconv.Itoa(len(resultRows))),
 				),
 			),
 		),
@@ -470,8 +473,16 @@ func renderGameParseResults(
 	}
 
 	for haveIndex := range have {
-		rows = append(rows, parseTextRow("In the collection:",
-			logger.JoinStrings(have[haveIndex].Title, " (", games.SystemByID(have[haveIndex].System).Title, ") - ", have[haveIndex].Location)))
+		rows = append(rows, parseTextRow(
+			"In the collection:",
+			logger.JoinStrings(
+				have[haveIndex].Title,
+				" (",
+				games.SystemByID(have[haveIndex].System).Title,
+				") - ",
+				have[haveIndex].Location,
+			),
+		))
 	}
 
 	type fit struct {
@@ -483,7 +494,10 @@ func renderGameParseResults(
 
 	wanted := database.GameWantedList(&cfgp.Name)
 	for wantedIndex := range wanted {
-		if s := games.ReleaseScore(&wanted[wantedIndex], &apiexternal_v2.Nzb{Title: filename}); s >= 0 {
+		if s := games.ReleaseScore(
+			&wanted[wantedIndex],
+			&apiexternal_v2.Nzb{Title: filename},
+		); s >= 0 {
 			fits = append(fits, fit{wanted[wantedIndex], s})
 		}
 	}
@@ -502,6 +516,7 @@ func renderGameParseResults(
 
 	for fitIndex := range fits {
 		f := fits[fitIndex]
+
 		rows = append(rows, parseTextRow(
 			"Fits wanted game:",
 			fmt.Sprintf(

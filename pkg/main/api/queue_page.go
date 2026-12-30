@@ -170,7 +170,10 @@ func renderQueueCard() gomponents.Node {
 					html.Style("border-radius: 20px; padding: 0.4rem 1rem;"),
 					html.Type("button"),
 					html.Data("queue-id", fmt.Sprintf("%v", queueData[itemIndex]["id"])),
-					gomponents.Attr("aria-label", fmt.Sprintf("Cancel job #%v", queueData[itemIndex]["id"])),
+					gomponents.Attr(
+						"aria-label",
+						fmt.Sprintf("Cancel job #%v", queueData[itemIndex]["id"]),
+					),
 					html.I(
 						html.Class("fas fa-times me-1"),
 						gomponents.Attr("aria-hidden", "true"),

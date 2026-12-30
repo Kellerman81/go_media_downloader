@@ -39,7 +39,8 @@ func JobImportDBAlbum(
 		importName string
 	)
 
-	if album.Name == "" && (album.ArtistName != "" || album.ArtistID != "") {
+	switch {
+	case album.Name == "" && (album.ArtistName != "" || album.ArtistID != ""):
 		// Artist-catalog mode: no specific title — import all releases by this artist.
 		importMode = "artist"
 
@@ -47,14 +48,16 @@ func JobImportDBAlbum(
 		if importName == "" {
 			importName = album.ArtistID
 		}
-	} else if album.AlbumSeriesName != "" || album.AlbumSeriesID != "" {
+
+	case album.AlbumSeriesName != "" || album.AlbumSeriesID != "":
 		importMode = "album_series"
 
 		importName = album.AlbumSeriesName
 		if importName == "" {
 			importName = album.AlbumSeriesID
 		}
-	} else {
+
+	default:
 		importMode = "single"
 		importName = album.Name
 	}
@@ -399,7 +402,10 @@ func importAlbumsBySeries(
 		if len(mediaFormats) > 0 {
 			fmtParts := make([]string, 0, len(mediaFormats))
 			for mediaFormatIndex := range mediaFormats {
-				fmtParts = append(fmtParts, luceneFieldPhrase("format", mediaFormats[mediaFormatIndex]))
+				fmtParts = append(
+					fmtParts,
+					luceneFieldPhrase("format", mediaFormats[mediaFormatIndex]),
+				)
 			}
 
 			query = logger.JoinStrings(
@@ -450,7 +456,13 @@ func importAlbumsBySeries(
 					continue
 				}
 
-				if err := addAlbumToDatabase(ctx, &releases[releaseIndex], cfgp, listid, &str); err != nil {
+				if err := addAlbumToDatabase(
+					ctx,
+					&releases[releaseIndex],
+					cfgp,
+					listid,
+					&str,
+				); err != nil {
 					logger.Logtype("error", 1).
 						Err(err).
 						Str("album", releases[releaseIndex].Title).
@@ -681,7 +693,7 @@ func addAlbumToDatabase(
 	var dbalbumID uint
 
 	slug := logger.StringToSlugCached(release.Title)
-	year := uint16(release.ReleaseYear) //nolint:gosec // safe: value within target type range
+	year := uint16(release.ReleaseYear) // safe: value within target type range
 
 	// Convert genres slice to comma-separated string
 	genres := ""
@@ -922,7 +934,10 @@ func addAlbumToDatabase(
 			continue
 		}
 
-		artistID = addOrGetArtist(&release.Artists[artistIndex2].Name, &release.Artists[artistIndex2].ID)
+		artistID = addOrGetArtist(
+			&release.Artists[artistIndex2].Name,
+			&release.Artists[artistIndex2].ID,
+		)
 		if artistID <= 0 {
 			continue
 		}
@@ -1382,7 +1397,8 @@ func getSeriesIDFromReleaseGroup(
 
 	// Look for "part of" series relationship
 	for relationIndex := range response.Relations {
-		if response.Relations[relationIndex].TargetType == "series" && response.Relations[relationIndex].Type == "part of" {
+		if response.Relations[relationIndex].TargetType == "series" &&
+			response.Relations[relationIndex].Type == "part of" {
 			logger.Logtype("debug", 2).
 				Str("release_group_id", releaseGroupID).
 				Str("series_id", response.Relations[relationIndex].Series.ID).
@@ -1414,7 +1430,10 @@ func getReleaseGroupsInSeries(ctx context.Context, seriesID string) ([]string, e
 	for relationIndex := range response.Relations {
 		if response.Relations[relationIndex].TargetType == "release_group" &&
 			response.Relations[relationIndex].Type == "part of" {
-			releaseGroupIDs = append(releaseGroupIDs, response.Relations[relationIndex].ReleaseGroup.ID)
+			releaseGroupIDs = append(
+				releaseGroupIDs,
+				response.Relations[relationIndex].ReleaseGroup.ID,
+			)
 		}
 	}
 
@@ -1545,7 +1564,10 @@ func addSeriesReleaseGroups(
 		}
 
 		// Get the release group details
-		releaseGroupDetails, err := mbProvider.GetReleaseGroupByID(ctx, releaseGroupIDs[releaseGroupIDIndex])
+		releaseGroupDetails, err := mbProvider.GetReleaseGroupByID(
+			ctx,
+			releaseGroupIDs[releaseGroupIDIndex],
+		)
 		if err != nil {
 			logger.Logtype("debug", 2).
 				Str("release_group_id", releaseGroupIDs[releaseGroupIDIndex]).
@@ -1574,7 +1596,7 @@ func addSeriesReleaseGroups(
 			// Search for individual releases in this group and pick the first one matching the format filter.
 			rgReleases, _, rgErr := mbProvider.SearchReleases(
 				ctx,
-				fmt.Sprintf("rgid:%s", releaseGroupIDs[releaseGroupIDIndex]),
+				"rgid:"+releaseGroupIDs[releaseGroupIDIndex],
 				50,
 				0,
 			)

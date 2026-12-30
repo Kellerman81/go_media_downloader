@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-
 	"sync"
 	"time"
 
@@ -126,7 +125,11 @@ func runStorageCheck(now time.Time) {
 	lines := make([]string, 0, len(problems))
 	for problemIndex := range problems {
 		p := problems[problemIndex]
-		lines = append(lines, logger.JoinStrings(p.Path, ": ", adminNotificationText(storageProblem(p))))
+
+		lines = append(
+			lines,
+			logger.JoinStrings(p.Path, ": ", adminNotificationText(storageProblem(p))),
+		)
 	}
 
 	logger.Logtype("info", 0).
@@ -171,11 +174,13 @@ func storageAlertText(problems []StoragePathInfo, recovered []string) (string, s
 
 	for problemIndex := range problems {
 		p := problems[problemIndex]
+
 		lines = append(lines, logger.JoinStrings(p.Path, ": ", storageProblem(p)))
 	}
 
 	for recoveredIndex := range recovered {
 		p := recovered[recoveredIndex]
+
 		lines = append(lines, tf("%s: fine again", p))
 	}
 

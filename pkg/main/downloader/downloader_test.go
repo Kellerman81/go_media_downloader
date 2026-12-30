@@ -249,7 +249,11 @@ func TestResolveTorrentLink(t *testing.T) {
 	}
 
 	for _, path := range []string{"/magnet", "/hop"} {
-		if url, data := resolve("deluge", path); url != "magnet:?xt=urn:btih:ABC&dn=Heat" || data != nil {
+		if url, data := resolve(
+			"deluge",
+			path,
+		); url != "magnet:?xt=urn:btih:ABC&dn=Heat" ||
+			data != nil {
 			t.Errorf("%s: %q %q", path, url, data)
 		}
 	}

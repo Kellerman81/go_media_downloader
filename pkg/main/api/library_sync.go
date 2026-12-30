@@ -179,8 +179,14 @@ func syncDirOf(s string) syncDir {
 // what was watched), gets the account's watched items the other side
 // doesn't list (out). It returns how many items were marked here and
 // there.
-func syncWatched(ctx context.Context, user *string, groups []libGroup, items []syncItem, dir syncDir,
-	mark func(context.Context, string) error, missing func([]*syncLocal) (int, error),
+func syncWatched(
+	ctx context.Context,
+	user *string,
+	groups []libGroup,
+	items []syncItem,
+	dir syncDir,
+	mark func(context.Context, string) error,
+	missing func([]*syncLocal) (int, error),
 ) (int, int) {
 	// A title can be in several groups (EN and DE): every entry of it is
 	// kept per key, so none of them is left out.
@@ -197,7 +203,14 @@ func syncWatched(ctx context.Context, user *string, groups []libGroup, items []s
 			r.Episode = episodeList[episodeIndex]
 			all = append(all, r)
 
-			values := syncKeys(episodeList[episodeIndex], r.Imdb, r.Tmdb, r.Tvdb, r.Season, r.Number)
+			values := syncKeys(
+				episodeList[episodeIndex],
+				r.Imdb,
+				r.Tmdb,
+				r.Tvdb,
+				r.Season,
+				r.Number,
+			)
 			for valueIndex := range values {
 				k := values[valueIndex]
 				if !slices.Contains(locals[k], r) {
@@ -213,6 +226,7 @@ func syncWatched(ctx context.Context, user *string, groups []libGroup, items []s
 
 	for itemIndex := range items {
 		it := items[itemIndex]
+
 		if ctx.Err() != nil {
 			break
 		}
@@ -257,7 +271,14 @@ func syncWatched(ctx context.Context, user *string, groups []libGroup, items []s
 
 			for i := range ls {
 				if !ls[i].Watched &&
-					database.SetEntryWatched(user, &kind, table, column, &ls[i].Entry, true) == nil {
+					database.SetEntryWatched(
+						user,
+						&kind,
+						table,
+						column,
+						&ls[i].Entry,
+						true,
+					) == nil {
 					ls[i].Watched = true
 					done = true
 				}
@@ -369,8 +390,16 @@ func syncWatchedState(ctx context.Context) {
 	}
 
 	// Emby's API is Jellyfin's: the same sync with the Emby server.
-	syncWatchedJellyfin(ctx, new(accName(acc)), groups, "Jellyfin", g.JellyfinServerURL, g.JellyfinToken,
-		g.WatchedSyncJellyfinUser, g.WatchedSyncJellyfinDirection)
+	syncWatchedJellyfin(
+		ctx,
+		new(accName(acc)),
+		groups,
+		"Jellyfin",
+		g.JellyfinServerURL,
+		g.JellyfinToken,
+		g.WatchedSyncJellyfinUser,
+		g.WatchedSyncJellyfinDirection,
+	)
 	syncWatchedJellyfin(ctx, new(accName(acc)), groups, "Emby", g.EmbyServerURL, g.EmbyToken,
 		g.WatchedSyncEmbyUser, g.WatchedSyncEmbyDirection)
 
@@ -433,6 +462,7 @@ func syncWatchedTrakt(ctx context.Context, user *string, groups []libGroup, d sy
 	items := make([]syncItem, 0, len(watched))
 	for watchedIndex := range watched {
 		w := watched[watchedIndex]
+
 		items = append(
 			items,
 			syncItem{

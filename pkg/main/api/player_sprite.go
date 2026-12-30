@@ -55,7 +55,13 @@ var (
 // modification time (a replaced file gets a new one).
 func spriteName(path string, mod time.Time) string {
 	sum := sha1.Sum([]byte(path))
-	return logger.JoinStrings(hex.EncodeToString(sum[:8]), "-", strconv.FormatInt(mod.Unix(), 10), ".jpg")
+
+	return logger.JoinStrings(
+		hex.EncodeToString(sum[:8]),
+		"-",
+		strconv.FormatInt(mod.Unix(), 10),
+		".jpg",
+	)
 }
 
 // HandlePlayerSprite answers the timeline preview of a video
@@ -118,7 +124,7 @@ func claimSprite(out string) (claimed, failed bool) {
 		return true, false
 	}
 
-	retry := value.(time.Time)
+	retry, _ := value.(time.Time)
 	if retry.IsZero() {
 		return false, false
 	}
@@ -148,16 +154,16 @@ func buildSprite(ctx context.Context, path, out string) error {
 }
 
 // makeSprite grabs the frames of path and tiles them into out.
-func makeSprite(ctx context.Context, path, out string) error {
+func makeSprite(parent context.Context, path, out string) error {
 	select {
 	case spriteSlot <- struct{}{}:
-	case <-ctx.Done():
-		return ctx.Err()
+	case <-parent.Done():
+		return parent.Err()
 	}
 
 	defer func() { <-spriteSlot }()
 
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	ctx, cancel := context.WithTimeout(parent, 10*time.Minute)
 	defer cancel()
 
 	p, err := probeMedia(ctx, path)
@@ -238,7 +244,12 @@ func makeSprite(ctx context.Context, path, out string) error {
 		}
 
 		if b, err := os.ReadFile(src); err == nil {
-			_ = os.WriteFile(frame(spriteFrameIndex), b, 0o644)
+			//nolint:gosec // a frame file in the sprite cache folder
+			_ = os.WriteFile(
+				frame(spriteFrameIndex),
+				b,
+				0o644,
+			)
 		}
 	}
 
@@ -258,7 +269,12 @@ func makeSprite(ctx context.Context, path, out string) error {
 
 	for firstIndex := range first {
 		if b, err := os.ReadFile(frame(first)); err == nil {
-			_ = os.WriteFile(frame(firstIndex), b, 0o644)
+			//nolint:gosec // a frame file in the sprite cache folder
+			_ = os.WriteFile(
+				frame(firstIndex),
+				b,
+				0o644,
+			)
 		}
 	}
 
@@ -299,6 +315,7 @@ func cleanupSprites(ctx context.Context, res *cacheCleanupResult) {
 
 	for entryIndex := range entries {
 		e := entries[entryIndex]
+
 		if ctx.Err() != nil {
 			return
 		}

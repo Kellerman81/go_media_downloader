@@ -232,6 +232,7 @@ func structurefolders(ctx context.Context, cfgp *config.MediaTypeConfig) error {
 					defaulttemplate,
 					checkRuntime,
 					deleteWrongLanguage,
+					false,
 					0,
 				)
 				if err != nil {
@@ -280,6 +281,7 @@ func structureFolderRecursive(
 				defaulttemplate,
 				checkRuntime,
 				deleteWrongLanguage,
+				false,
 				0,
 			)
 		})

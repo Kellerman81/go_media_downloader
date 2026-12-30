@@ -135,7 +135,11 @@ func HandleAdminAPIProxy(c *gin.Context) {
 
 	u.RawQuery = q.Encode()
 
-	target = logger.JoinStrings("http://127.0.0.1:", config.GetSettingsGeneral().WebPort, u.String())
+	target = logger.JoinStrings(
+		"http://127.0.0.1:",
+		config.GetSettingsGeneral().WebPort,
+		u.String(),
+	)
 
 	ctx, cancel := context.WithTimeout(c.Request.Context(), adminProxyTimeout(u.Path))
 	defer cancel()
@@ -153,9 +157,7 @@ func HandleAdminAPIProxy(c *gin.Context) {
 		// appended, so log only the inner error and the bare path.
 		logErr := err
 
-		var uerr *url.Error
-
-		if errors.As(err, &uerr) {
+		if uerr, ok := errors.AsType[*url.Error](err); ok {
 			logErr = uerr.Err
 		}
 

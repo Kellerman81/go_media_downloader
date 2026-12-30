@@ -66,6 +66,7 @@ const (
 	reMusicDiscTrack   = `^(\d{1,2})[-.](\d{2,3})\s`
 	reMusicCatalogNum  = `(?i)[\[\(]([A-Z]{2,}[\s-]?\d+(?:[A-Z])?|[A-Z]+\d{2,}[A-Z]*)[\]\)]`
 	reMusicFormat      = `(?i)(?:[\[\(\s-])(flac|mp3|m4a|ogg|opus|wav|alac|aac|ape|wma|aiff|wv|320|256|192|128|v0|v2|24bit|16bit|24-bit|16-bit)(?:[\]\)\s-]|$)`
+	reAudioFormatTag   = `(?i)(?:^|[\[\(\s._-])(m4b|flac|mp3|m4a|aac|ogg|alac|wma)(?:[\]\)\s._-]|$)`
 	reMusicBitrate     = `(?i)(\d{2,4})\s*(?:kbps|kb\/s|kbit)`
 	reMusicSampleRate  = `(?i)(\d{2,3}(?:\.\d)?)\s*(?:khz)`
 	reMusicBitDepth    = `(?i)(\d{2})[\s-]?bit`
@@ -223,8 +224,18 @@ func (mp *MusicParser) parseAlbumName(name string, result *MusicParseResult) {
 	// Clean underscores and dots
 	cleanedName = strings.ReplaceAll(cleanedName, "_", " ")
 
-	// Extract year
-	if loc := mp.patterns.year.FindStringSubmatchIndex(cleanedName); len(loc) > 2 {
+	// Extract year. A year in brackets wins over a bare one, which may be
+	// part of the title ("Prince - 1999 (1982)", "2000 Miles (1983)").
+	if locs := mp.patterns.year.FindAllStringSubmatchIndex(cleanedName, -1); len(locs) > 0 {
+		loc := locs[0]
+		for locIndex := range locs {
+			if c := cleanedName[locs[locIndex][0]]; c == '(' || c == '[' {
+				loc = locs[locIndex]
+
+				break
+			}
+		}
+
 		result.Year = parseInt(cleanedName[loc[2]:loc[3]])
 
 		fullMatch := cleanedName[loc[0]:loc[1]]
@@ -246,7 +257,9 @@ func (mp *MusicParser) parseAlbumName(name string, result *MusicParseResult) {
 			continue
 		}
 
-		result.ReleaseType = normalizeReleaseType(cleanedName[locList[locIndex][2]:locList[locIndex][3]])
+		result.ReleaseType = normalizeReleaseType(
+			cleanedName[locList[locIndex][2]:locList[locIndex][3]],
+		)
 		// Only strip release type if it's NOT in parentheses/brackets
 		if !bracketed {
 			cleanedName = strings.Replace(cleanedName, matchStr, " ", 1)
@@ -261,13 +274,21 @@ func (mp *MusicParser) parseAlbumName(name string, result *MusicParseResult) {
 		cleanedName = mp.patterns.catalogNum.ReplaceAllLiteralString(cleanedName, " ")
 	}
 
-	// Extract format indicators
-	if loc := mp.findFormatTag(cleanedName); len(loc) > 2 {
+	// Extract format indicators; every tag is read ("320 MP3", "FLAC 24bit"),
+	// not only the first.
+	for loc := mp.findFormatTag(cleanedName); len(loc) > 2; loc = mp.findFormatTag(cleanedName) {
 		formatIndicator := strings.ToLower(cleanedName[loc[2]:loc[3]])
 		switch formatIndicator {
-		case "flac", "wav", "alac", "aiff":
+		case "flac", "wav", "alac", "aiff", "ape", "wv":
 			result.IsLossless = true
-			result.Format = formatIndicator
+			if result.Format == "" {
+				result.Format = formatIndicator
+			}
+
+		case "mp3", "m4a", "aac", "ogg", "opus", "wma":
+			if result.Format == "" {
+				result.Format = formatIndicator
+			}
 
 		case "24bit", "24-bit":
 			result.BitDepth = 24
@@ -279,10 +300,7 @@ func (mp *MusicParser) parseAlbumName(name string, result *MusicParseResult) {
 			result.Bitrate = 245 // Approximate VBR V0
 		}
 
-		for loc != nil {
-			cleanedName = logger.JoinStrings(cleanedName[:loc[0]], " ", cleanedName[loc[1]:])
-			loc = mp.findFormatTag(cleanedName)
-		}
+		cleanedName = logger.JoinStrings(cleanedName[:loc[0]], " ", cleanedName[loc[1]:])
 	}
 
 	// Extract bitrate
@@ -319,7 +337,8 @@ func (mp *MusicParser) parseAlbumName(name string, result *MusicParseResult) {
 	}
 
 	// Extract release group
-	if loc := mp.patterns.group.FindStringSubmatchIndex(cleanedName); len(loc) > 2 {
+	if loc := mp.patterns.group.FindStringSubmatchIndex(cleanedName); len(loc) > 2 &&
+		!hyphenatedTitleWord(cleanedName, loc[0]) {
 		result.ReleaseGroup = cleanedName[loc[2]:loc[3]]
 		cleanedName = mp.patterns.group.ReplaceAllLiteralString(cleanedName, "")
 	}
@@ -337,7 +356,8 @@ func (mp *MusicParser) parseAlbumName(name string, result *MusicParseResult) {
 	}
 
 	// Strip release group at end
-	if mp.patterns.sceneGroup.MatchString(cleanedName) {
+	if loc := mp.patterns.sceneGroup.FindStringIndex(cleanedName); loc != nil &&
+		!hyphenatedTitleWord(cleanedName, loc[0]) {
 		cleanedName = mp.patterns.sceneGroup.ReplaceAllLiteralString(cleanedName, "")
 	}
 
@@ -618,6 +638,21 @@ func cleanAlbumTitle(album string) string {
 	}
 
 	return strings.TrimSpace(album)
+}
+
+// hyphenatedTitleWord reports whether the dash at name[dash] joins two parts
+// of one title word ("Enter the Wu-Tang", "Jay-Z") instead of starting a
+// release group: in a name with spaces the word before a group's dash is a
+// tag in capitals ("FLAC-GROUP", "WEB-ABC") or a closing bracket.
+func hyphenatedTitleWord(name string, dash int) bool {
+	if !strings.Contains(name, " ") {
+		return false
+	}
+
+	start := strings.LastIndexAny(name[:dash], " ._") + 1
+	word := name[start:dash]
+
+	return word != "" && strings.ToUpper(word) != word
 }
 
 // looksLikeAlbumWord returns true if the word could be part of an album title.

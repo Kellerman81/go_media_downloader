@@ -142,18 +142,16 @@ func renderGenericConfigSection[T any](
 	options RenderConfigOptions,
 	renderItemFunc func(int, T, string) gomponents.Node,
 ) gomponents.Node {
-	items := getNodeSlice()
-	defer putNodeSlice(items)
+	itemsBuf := getNodeSlice()
+	defer putNodeSlice(itemsBuf)
 
 	for configIndex, cfg := range configs {
-		items = append(items, renderItemFunc(configIndex, cfg, csrfToken))
+		*itemsBuf = append(*itemsBuf, renderItemFunc(configIndex, cfg, csrfToken))
 	}
 
-	containerContent := getNodeSlice()
-	defer putNodeSlice(containerContent)
-
-	// Add existing items
-	containerContent = append(containerContent, items...)
+	// The append below copies the nodes, so the pooled slice is free again
+	// once this returns.
+	containerContent := *itemsBuf
 
 	// Create the complete container
 	return html.Div(
@@ -164,6 +162,7 @@ func renderGenericConfigSection[T any](
 		options.Extra,
 		// Without the filter the script still hides the fields of other entry kinds.
 		gomponents.If(!options.TypeFilter, typeFilterScript()),
+		keyPageScript(),
 
 		html.Form(
 			html.Class("config-form"),
@@ -207,6 +206,7 @@ func renderConfigSection[T any](
 		gomponents.If(options.TypeFilter, renderTypeFilter()),
 		// Without the filter the script still hides the fields of other entry kinds.
 		gomponents.If(!options.TypeFilter, typeFilterScript()),
+		keyPageScript(),
 
 		html.Form(
 			html.Class("config-form"),
@@ -253,6 +253,7 @@ func configEntryState(cfg any) string {
 		if l := config.GetSettingsList(c.TemplateList); l != nil && !l.Enabled {
 			return "list disabled"
 		}
+
 	case *config.QualityIndexerConfig:
 		if i := config.GetSettingsIndexer(c.TemplateIndexer); i != nil && !i.Enabled {
 			return "indexer disabled"
@@ -261,6 +262,7 @@ func configEntryState(cfg any) string {
 		if d := config.GetSettingsDownloader(c.TemplateDownloader); d != nil && !d.Enabled {
 			return "downloader disabled"
 		}
+
 	case *config.BackupTargetConfig:
 		return map[bool]string{true: "", false: "disabled"}[c.Enabled]
 	case *config.ExportConfig:
@@ -329,7 +331,10 @@ func renderConfigEntryHeader(
 		html.Data("bs-target", logger.JoinStrings("#", collapseID)),
 		gomponents.Attr("aria-expanded", "false"),
 		gomponents.Attr("aria-controls", collapseID),
-		html.I(html.Class(logger.JoinStrings(icon, " me-2 text-primary")), gomponents.Attr("aria-hidden", "true")),
+		html.I(
+			html.Class(logger.JoinStrings(icon, " me-2 text-primary")),
+			gomponents.Attr("aria-hidden", "true"),
+		),
 		gomponents.Text(title),
 		badge,
 		html.I(html.Class("fa-solid fa-chevron-right config-entry-chevron ms-auto text-muted"),
@@ -354,6 +359,7 @@ func renderArrayItemFormWithIndex(
 	formGroups := make([]gomponents.Node, 0, len(fields))
 	for fieldIndex := range fields {
 		field := fields[fieldIndex]
+
 		formGroups = append(
 			formGroups,
 			html.Div(fieldTypesAttr(group, field.Name), renderFormGroup(
@@ -377,7 +383,11 @@ func renderArrayItemFormWithIndex(
 			gomponents.Attr("data-bs-target", logger.JoinStrings("#", collapseId)),
 			gomponents.Attr("aria-expanded", "true"),
 			gomponents.Attr("aria-controls", collapseId),
-			html.Span(html.Class("me-auto"), configEntryTitle(headerText, entryName), configStateBadge(cfg)),
+			html.Span(
+				html.Class("me-auto"),
+				configEntryTitle(headerText, entryName),
+				configStateBadge(cfg),
+			),
 			html.I(
 				html.Class("fa-solid fa-chevron-down text-muted"),
 				gomponents.Attr("aria-hidden", "true"),
@@ -413,6 +423,7 @@ func renderArrayItemFormWithNameAndIndex(
 	formGroups := make([]gomponents.Node, 0, len(fields))
 	for fieldIndex := range fields {
 		field := fields[fieldIndex]
+
 		formGroups = append(
 			formGroups,
 			renderFormGroup(
@@ -436,7 +447,11 @@ func renderArrayItemFormWithNameAndIndex(
 			gomponents.Attr("data-bs-target", logger.JoinStrings("#", collapseId)),
 			gomponents.Attr("aria-expanded", "true"),
 			gomponents.Attr("aria-controls", collapseId),
-			html.Span(html.Class("me-auto"), configEntryTitle(headerText, entryName), configStateBadge(cfg)),
+			html.Span(
+				html.Class("me-auto"),
+				configEntryTitle(headerText, entryName),
+				configStateBadge(cfg),
+			),
 			html.I(
 				html.Class("fa-solid fa-chevron-down text-muted"),
 				gomponents.Attr("aria-hidden", "true"),
@@ -496,17 +511,22 @@ func renderConfigGroupWithParent(
 			html.Class("accordion-header"),
 			html.ID(logger.JoinStrings("heading", id)),
 			html.Button(
-				html.Class(logger.JoinStrings("accordion-button", map[bool]string{false: " collapsed"}[expanded])),
+				html.Class(
+					logger.JoinStrings(
+						"accordion-button",
+						map[bool]string{false: " collapsed"}[expanded],
+					),
+				),
 				html.Type("button"),
 				gomponents.Attr("data-bs-toggle", "collapse"),
 				gomponents.Attr("data-bs-target", logger.JoinStrings("#collapse", id)),
-				gomponents.Attr("aria-expanded", fmt.Sprintf("%t", expanded)),
+				gomponents.Attr("aria-expanded", strconv.FormatBool(expanded)),
 				gomponents.Attr("aria-controls", logger.JoinStrings("collapse", id)),
 				gomponents.Text(title),
 				// The type filter rewrites it to "shown of all".
 				html.Span(
 					html.Class("badge text-bg-secondary ms-2 cfg-count"),
-					gomponents.Text(fmt.Sprintf("%d", len(fields))),
+					gomponents.Text(strconv.Itoa(len(fields))),
 				),
 			),
 		),
@@ -536,6 +556,7 @@ func renderCompactFormFields(
 	cols := make([]gomponents.Node, 0, len(fields))
 	for fieldIndex := range fields {
 		field := fields[fieldIndex]
+
 		cols = append(cols, html.Div(
 			html.Class("col-md-6 mb-3"),
 			fieldTypesAttr(group, field.Name),
@@ -624,6 +645,7 @@ func renderLanguageSelect(fieldName string, value any) gomponents.Node {
 
 	for codeIndex := range codes {
 		code := codes[codeIndex]
+
 		opts = append(
 			opts,
 			html.Option(html.Value(code), gomponents.If(code == current, html.Selected()),
@@ -668,7 +690,10 @@ func arrayAddRowButton(rowInputs string) gomponents.Node {
 		html.Type("button"),
 		html.Data(
 			"row-html",
-			logger.JoinStrings(rowInputs, `<button class="btn btn-danger" type="button" onclick="if(this.parentElement) this.parentElement.remove()"><i class="fa fa-trash"></i></button>`),
+			logger.JoinStrings(
+				rowInputs,
+				`<button class="btn btn-danger" type="button" onclick="if(this.parentElement) this.parentElement.remove()"><i class="fa fa-trash"></i></button>`,
+			),
 		),
 		gomponents.Attr(
 			"onclick",
@@ -711,6 +736,8 @@ func renderFormGroupAddon(
 		addon = generalFieldAddon(name)
 	}
 
+	addon = withKeyPage(addon, group, name)
+
 	if inputType == "folderpath" {
 		inputType = "text"
 		addon = pathBrowseAddon(logger.JoinStrings(group, "_", name))
@@ -733,7 +760,11 @@ func renderFormGroupAddon(
 		values, _ := value.([]string)
 
 		input = html.Div(
-			renderChoiceChips(logger.JoinStrings(group, "_", name), choiceOptionsFrom(options, true), values),
+			renderChoiceChips(
+				logger.JoinStrings(group, "_", name),
+				choiceOptionsFrom(options, true),
+				values,
+			),
 			arrayPresentMarker(logger.JoinStrings(group, "_", name)),
 		)
 
@@ -760,6 +791,7 @@ func renderFormGroupAddon(
 			for optionIndex := range opts2 {
 				opt := opts2[optionIndex]
 				selected := opt == value.(string)
+
 				if selected {
 					optionElements = append(optionElements, html.Option(
 						html.Value(opt),
@@ -803,6 +835,7 @@ func renderFormGroupAddon(
 			for opts2Index := range opts2 {
 				opt := opts2[opts2Index]
 				selected := opt == value.(string)
+
 				if selected {
 					optionElements = append(optionElements, html.Option(
 						html.Value(opt),
@@ -869,11 +902,8 @@ func renderFormGroupAddon(
 	case "checkbox":
 		var addnode gomponents.Node
 
-		switch val := value.(type) {
-		case bool:
-			if val {
-				addnode = html.Checked()
-			}
+		if val, ok := value.(bool); ok && val {
+			addnode = html.Checked()
 		}
 
 		// Use createFormField for checkbox with custom checkbox-specific styling
@@ -918,6 +948,7 @@ func renderFormGroupAddon(
 
 			for suggestionIndex := range suggestions {
 				v := suggestions[suggestionIndex]
+
 				opts = append(opts, html.Option(html.Value(v)))
 			}
 
@@ -932,35 +963,48 @@ func renderFormGroupAddon(
 				html.DataList(html.ID(listID), gomponents.Group(opts)),
 			)
 		} else {
-			input = createFormField("text", logger.JoinStrings(group, "_", name), value.(string), "", nil)
+			input = createFormField(
+				"text",
+				logger.JoinStrings(group, "_", name),
+				value.(string),
+				"",
+				nil,
+			)
 		}
 
 	case "password":
-		input = createFormField("password", logger.JoinStrings(group, "_", name), value.(string), "", nil)
+		input = createFormField(
+			"password",
+			logger.JoinStrings(group, "_", name),
+			value.(string),
+			"",
+			nil,
+		)
+
 	case "number":
 		var setvalue string
 
 		switch val := value.(type) {
 		case int:
-			setvalue = fmt.Sprintf("%d", val)
+			setvalue = strconv.Itoa(val)
 		case int64:
-			setvalue = fmt.Sprintf("%d", val)
+			setvalue = strconv.FormatInt(val, 10)
 		case int32:
-			setvalue = fmt.Sprintf("%d", val)
+			setvalue = strconv.Itoa(int(val))
 		case int16:
-			setvalue = fmt.Sprintf("%d", val)
+			setvalue = strconv.Itoa(int(val))
 		case int8:
-			setvalue = fmt.Sprintf("%d", val)
+			setvalue = strconv.Itoa(int(val))
 		case uint:
-			setvalue = fmt.Sprintf("%d", val)
+			setvalue = strconv.FormatUint(uint64(val), 10)
 		case uint64:
-			setvalue = fmt.Sprintf("%d", val)
+			setvalue = strconv.FormatUint(val, 10)
 		case uint32:
-			setvalue = fmt.Sprintf("%d", val)
+			setvalue = strconv.FormatUint(uint64(val), 10)
 		case uint16:
-			setvalue = fmt.Sprintf("%d", val)
+			setvalue = strconv.FormatUint(uint64(val), 10)
 		case uint8:
-			setvalue = fmt.Sprintf("%d", val)
+			setvalue = strconv.FormatUint(uint64(val), 10)
 		case float64:
 			setvalue = strconv.FormatFloat(val, 'f', -1, 64)
 		case float32:
@@ -994,9 +1038,10 @@ func renderFormGroupAddon(
 			toolButton = helperToolRowButton(tool)
 		}
 
-		items := value.([]string)
+		items, _ := value.([]string)
 		for itemIndex := range items {
 			v := items[itemIndex]
+
 			nodes = append(nodes, html.Div(
 				html.Class(ClassDFlex),
 				html.Input(
@@ -1011,9 +1056,14 @@ func renderFormGroupAddon(
 		}
 
 		nodes = append(nodes, arrayAddRowButton(
-			logger.JoinStrings(`<input class="form-control me-2" type="text" name="`, html2.EscapeString(
-				fieldName,
-			), `">`, toolButton),
+			logger.JoinStrings(
+				`<input class="form-control me-2" type="text" name="`,
+				html2.EscapeString(
+					fieldName,
+				),
+				`">`,
+				toolButton,
+			),
 		))
 		if inputType == "extensionarray" {
 			nodes = append(nodes, html.Button(
@@ -1059,6 +1109,7 @@ func renderFormGroupAddon(
 
 		for optIndex := range opts {
 			opt := opts[optIndex]
+
 			optionString.WriteString("<option value=\"")
 			optionString.WriteString(html2.EscapeString(opt.Value))
 			optionString.WriteString("\">")
@@ -1071,7 +1122,7 @@ func renderFormGroupAddon(
 			arrayPresentMarker(fieldName),
 		}
 
-		entries := value.([]string)
+		entries, _ := value.([]string)
 		for entryIndex := range entries {
 			v := entries[entryIndex]
 			// A saved label (an older form saved those) selects its value,
@@ -1087,6 +1138,7 @@ func renderFormGroupAddon(
 			optionElements := make([]gomponents.Node, 0, len(opts)+1)
 			for optIndex2 := range opts {
 				opt := opts[optIndex2]
+
 				optionElements = append(optionElements, html.Option(
 					html.Value(opt.Value),
 					gomponents.Text(opt.Label),
@@ -1129,8 +1181,7 @@ func renderFormGroupAddon(
 		if opts, ok := options["options"]; ok {
 			var values []string
 
-			switch val := value.(type) {
-			case []string:
+			if val, ok := value.([]string); ok {
 				values = val
 			}
 
@@ -1139,6 +1190,7 @@ func renderFormGroupAddon(
 
 			for opts2Index2 := range opts2 {
 				opt := opts2[opts2Index2]
+
 				var selected bool
 
 				switch val := value.(type) {
@@ -1155,14 +1207,28 @@ func renderFormGroupAddon(
 						html.Selected(),
 					))
 
-					optionString = logger.JoinStrings(optionString, "<option value=\"", opt, "\" selected=\"\">", opt, "</option>")
+					optionString = logger.JoinStrings(
+						optionString,
+						"<option value=\"",
+						opt,
+						"\" selected=\"\">",
+						opt,
+						"</option>",
+					)
 				} else {
 					optionElements = append(optionElements, html.Option(
 						html.Value(opt),
 						gomponents.Text(opt),
 					))
 
-					optionString = logger.JoinStrings(optionString, "<option value=\"", opt, "\">", opt, "</option>")
+					optionString = logger.JoinStrings(
+						optionString,
+						"<option value=\"",
+						opt,
+						"\">",
+						opt,
+						"</option>",
+					)
 				}
 			}
 		}
@@ -1186,7 +1252,7 @@ func renderFormGroupAddon(
 			arrayPresentMarker(fieldName),
 		}
 
-		vList := value.([]int)
+		vList, _ := value.([]int)
 		for vIndex := range vList {
 			nodes = append(nodes, html.Div(
 				html.Class(ClassDFlex),
@@ -1201,9 +1267,13 @@ func renderFormGroupAddon(
 		}
 
 		input = html.Div(append(nodes, arrayAddRowButton(
-			logger.JoinStrings(`<input class="form-control me-2" type="number" name="`, html2.EscapeString(
-				fieldName,
-			), `">`),
+			logger.JoinStrings(
+				`<input class="form-control me-2" type="number" name="`,
+				html2.EscapeString(
+					fieldName,
+				),
+				`">`,
+			),
 		), playerWizardButton(name))...)
 
 	case "keepdays":
@@ -1230,6 +1300,7 @@ func renderFormGroupAddon(
 
 		for keyIndex := range keys {
 			k := keys[keyIndex]
+
 			nodes = append(nodes, html.Div(
 				html.Class(ClassDFlex+" mb-2"),
 				html.Input(
@@ -1252,7 +1323,13 @@ func renderFormGroupAddon(
 		}
 
 		input = html.Div(append(nodes, arrayAddRowButton(
-			logger.JoinStrings(`<input class="form-control me-2" type="text" placeholder="source" name="`, html2.EscapeString(logger.JoinStrings(fieldName, "_key")), `"><input class="form-control me-2" type="number" step="any" placeholder="penalty" name="`, html2.EscapeString(logger.JoinStrings(fieldName, "_value")), `">`),
+			logger.JoinStrings(
+				`<input class="form-control me-2" type="text" placeholder="source" name="`,
+				html2.EscapeString(logger.JoinStrings(fieldName, "_key")),
+				`"><input class="form-control me-2" type="number" step="any" placeholder="penalty" name="`,
+				html2.EscapeString(logger.JoinStrings(fieldName, "_value")),
+				`">`,
+			),
 		))...)
 
 	default:
@@ -1312,6 +1389,7 @@ func renderFormFields(
 	formGroups := make([]gomponents.Node, 0, len(fields))
 	for fieldIndex := range fields {
 		field := fields[fieldIndex]
+
 		formGroups = append(
 			formGroups,
 			html.Div(fieldTypesAttr(group, field.Name), renderFormGroup(
@@ -1348,7 +1426,10 @@ func renderChoiceSelect(fieldName string, value any, options map[string][]string
 	nodes := make([]gomponents.Node, 0, len(values)+1)
 
 	if !slices.Contains(values, current) {
-		nodes = append(nodes, html.Option(html.Value(current), html.Selected(), gomponents.Text(current)))
+		nodes = append(
+			nodes,
+			html.Option(html.Value(current), html.Selected(), gomponents.Text(current)),
+		)
 	}
 
 	for valueIndex := range values {
@@ -1364,5 +1445,10 @@ func renderChoiceSelect(fieldName string, value any, options map[string][]string
 		))
 	}
 
-	return html.Select(html.Class("form-select"), html.ID(fieldName), html.Name(fieldName), gomponents.Group(nodes))
+	return html.Select(
+		html.Class("form-select"),
+		html.ID(fieldName),
+		html.Name(fieldName),
+		gomponents.Group(nodes),
+	)
 }

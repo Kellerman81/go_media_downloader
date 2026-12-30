@@ -97,6 +97,7 @@ func (s *incidentStore) loadLocked() {
 	items := s.list
 	for itemIndex := range items {
 		i := items[itemIndex]
+
 		s.nextID = max(s.nextID, i.ID)
 	}
 }
@@ -204,16 +205,19 @@ func (s *incidentStore) setMuted(id int, mute bool, now time.Time) bool {
 	s.loadLocked()
 
 	for listIndex := range s.list {
-		if i := &s.list[listIndex]; i.ID == id && i.open() {
-			i.Muted = ""
-			if mute {
-				i.Muted = i.Severity
-			}
-
-			s.saveLocked(now)
-
-			return true
+		i := &s.list[listIndex]
+		if i.ID != id || !i.open() {
+			continue
 		}
+
+		i.Muted = ""
+		if mute {
+			i.Muted = i.Severity
+		}
+
+		s.saveLocked(now)
+
+		return true
 	}
 
 	return false
@@ -252,7 +256,8 @@ func (s *incidentStore) resolveOthers(kind string, subjects []string, now time.T
 	changed := false
 
 	for listIndex := range s.list {
-		if i := &s.list[listIndex]; i.Kind == kind && i.open() && !slices.Contains(subjects, i.Subject) {
+		if i := &s.list[listIndex]; i.Kind == kind && i.open() &&
+			!slices.Contains(subjects, i.Subject) {
 			i.Ended, changed = now, true
 		}
 	}
@@ -346,11 +351,18 @@ func incidentStorageCheck(paths []StoragePathInfo, now time.Time) {
 
 	for pathIndex := range paths {
 		p := paths[pathIndex]
+
 		subjects = append(subjects, p.Path)
 
 		switch p.Status {
 		case "warning", "critical", "error":
-			incidents.report(incidentStorage, p.Path, storageSeverity(p.Status), storageProblem(p), now)
+			incidents.report(
+				incidentStorage,
+				p.Path,
+				storageSeverity(p.Status),
+				storageProblem(p),
+				now,
+			)
 
 		default:
 			incidents.resolve(incidentStorage, p.Path, now)
@@ -422,11 +434,18 @@ func IncidentsPage(c *gin.Context) {
 		}
 
 		var mute, retry gomponents.Node
+
 		if i.open() {
 			label, title, value, icon := t("Mute"),
-				t("No more notifications for this incident unless it gets worse"), "1", "fa-solid fa-bell-slash me-1"
+				t(
+					"No more notifications for this incident unless it gets worse",
+				), "1", "fa-solid fa-bell-slash me-1"
 			if i.Muted != "" {
-				label, title, value, icon = t("Unmute"), t("Notify again for this incident"), "0", "fa-solid fa-bell me-1"
+				label, title, value, icon = t(
+					"Unmute",
+				), t(
+					"Notify again for this incident",
+				), "0", "fa-solid fa-bell me-1"
 			}
 
 			if i.Kind == incidentConnection {
@@ -434,12 +453,22 @@ func IncidentsPage(c *gin.Context) {
 					html.Method("post"),
 					html.Action(incidentsAdmURL+"/retry"),
 					html.Class("d-inline me-1"),
-					html.Input(html.Type("hidden"), html.Name("csrf_token"), html.Value(c.GetString("csrf_token"))),
-					html.Input(html.Type("hidden"), html.Name("id"), html.Value(strconv.Itoa(i.ID))),
+					html.Input(
+						html.Type("hidden"),
+						html.Name("csrf_token"),
+						html.Value(c.GetString("csrf_token")),
+					),
+					html.Input(
+						html.Type("hidden"),
+						html.Name("id"),
+						html.Value(strconv.Itoa(i.ID)),
+					),
 					html.Button(
 						html.Type("submit"),
 						html.Class("btn btn-sm btn-outline-primary text-nowrap"),
-						html.Title(t("Try the service now; when it answers, its requests run again")),
+						html.Title(
+							t("Try the service now; when it answers, its requests run again"),
+						),
 						html.I(html.Class("fa-solid fa-rotate-right me-1")),
 						gomponents.Text(t("Retry now")),
 					),
@@ -450,7 +479,11 @@ func IncidentsPage(c *gin.Context) {
 				html.Method("post"),
 				html.Action(incidentsAdmURL+"/mute"),
 				html.Class("d-inline"),
-				html.Input(html.Type("hidden"), html.Name("csrf_token"), html.Value(c.GetString("csrf_token"))),
+				html.Input(
+					html.Type("hidden"),
+					html.Name("csrf_token"),
+					html.Value(c.GetString("csrf_token")),
+				),
 				html.Input(html.Type("hidden"), html.Name("id"), html.Value(strconv.Itoa(i.ID))),
 				html.Input(html.Type("hidden"), html.Name("mute"), html.Value(value)),
 				html.Button(
@@ -668,7 +701,10 @@ func HandleIncidentsRetry(c *gin.Context) {
 	case tested:
 		result = "failed"
 
-		logger.Logtype("info", 0).Err(err).Str("client", client).Msg("Retry of a paused service failed")
+		logger.Logtype("info", 0).
+			Err(err).
+			Str("client", client).
+			Msg("Retry of a paused service failed")
 	}
 
 	c.Redirect(
@@ -683,11 +719,27 @@ func incidentRetryAlert(c *gin.Context) gomponents.Node {
 
 	switch c.Query("retry") {
 	case "ok":
-		return html.Div(html.Class("alert alert-success"), gomponents.Text(tf("%s answers again: its requests run again.", client)))
+		return html.Div(
+			html.Class("alert alert-success"),
+			gomponents.Text(tf("%s answers again: its requests run again.", client)),
+		)
+
 	case "failed":
-		return html.Div(html.Class("alert alert-danger"), gomponents.Text(tf("%s still doesn't answer: its requests stay paused.", client)))
+		return html.Div(
+			html.Class("alert alert-danger"),
+			gomponents.Text(tf("%s still doesn't answer: its requests stay paused.", client)),
+		)
+
 	case "next":
-		return html.Div(html.Class("alert alert-info"), gomponents.Text(tf("%s: the next request is sent at once; when it works, the requests run again.", client)))
+		return html.Div(
+			html.Class("alert alert-info"),
+			gomponents.Text(
+				tf(
+					"%s: the next request is sent at once; when it works, the requests run again.",
+					client,
+				),
+			),
+		)
 	}
 
 	return nil

@@ -143,7 +143,9 @@ func trailerOf(ctx context.Context, typ string, id uint64, lang string) (*libTra
 		return v.(trailerCacheEntry).trailer, nil
 	}
 
-	t, err := findTrailer(ctx, typ, &id, lang)
+	entryID := id
+
+	t, err := findTrailer(ctx, typ, &entryID, lang)
 	if err != nil {
 		return nil, err
 	}

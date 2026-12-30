@@ -199,7 +199,7 @@ func (p *Provider) TestConnection(ctx context.Context) error {
 	endpoint := "/version"
 	requestURL := logger.JoinStrings(p.baseURL, endpoint)
 
-	req, err := http.NewRequestWithContext(ctx, "GET", requestURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL, nil)
 	if err != nil {
 		return errors.New(logger.JoinStrings("failed to create request: ", err.Error()))
 	}

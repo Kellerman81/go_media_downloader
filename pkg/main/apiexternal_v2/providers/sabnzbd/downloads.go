@@ -3,12 +3,14 @@ package sabnzbd
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/goccy/go-json"
 )
 
@@ -37,7 +39,22 @@ func (p *Provider) getJSON(ctx context.Context, params url.Values, target any) e
 		return p.handleHTTPError(resp)
 	}
 
-	return json.NewDecoder(resp.Body).Decode(target)
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return err
+	}
+
+	// SABnzbd rejects a wrong API key with HTTP 200 and {"status": false,
+	// "error": "API Key Incorrect"}: decoded as is, that is an empty queue,
+	// and every tracked download would drift to removed.
+	var fail struct {
+		Error string `json:"error"`
+	}
+	if json.Unmarshal(body, &fail) == nil && fail.Error != "" {
+		return errors.New(logger.JoinStrings("sabnzbd: ", fail.Error))
+	}
+
+	return json.Unmarshal(body, target)
 }
 
 // historyState maps a SABnzbd history status. Anything not finished is
@@ -87,9 +104,9 @@ func (p *Provider) DownloadStates(
 			state = apiexternal_v2.DownloadDownloading
 		}
 
-		out[apiexternal_v2.NormalizeDownloadID(slot.NzoID)] = apiexternal_v2.DownloadState{
+		apiexternal_v2.PutState(out, slot.NzoID, apiexternal_v2.DownloadState{
 			Name: slot.Filename, State: state, Progress: t.Progress,
-		}
+		})
 	}
 
 	items := history.History.Slots
@@ -104,32 +121,38 @@ func (p *Provider) DownloadStates(
 			s.Progress = 100
 		}
 
-		out[apiexternal_v2.NormalizeDownloadID(slot.NzoID)] = s
+		apiexternal_v2.PutState(out, slot.NzoID, s)
 	}
 
 	return out, nil
 }
 
 // RemoveDownload implements apiexternal_v2.DownloadRemover: the job is
-// deleted from the queue and the history, so failed jobs go too.
+// deleted from the queue and the history, so failed jobs go too. Both are
+// asked: SABnzbd answers a queue delete of an unknown id with status true
+// as well, so stopping there never reached a failed job in the history.
 func (p *Provider) RemoveDownload(ctx context.Context, id string, deleteData bool) error {
-	var errs []error
+	var (
+		errs []error
+		ok   bool
+	)
 
 	modes := []string{"queue", "history"}
 	for modeIndex := range modes {
-		mode := modes[modeIndex]
 		var res sabBasicResult
 		if err := p.getJSON(ctx, url.Values{
-			"mode": {mode}, "name": {"delete"}, "value": {id},
+			"mode": {modes[modeIndex]}, "name": {"delete"}, "value": {id},
 			"del_files": {strconv.Itoa(boolInt(deleteData))},
 		}, &res); err != nil {
 			errs = append(errs, err)
 			continue
 		}
 
-		if res.Status {
-			return nil
-		}
+		ok = ok || res.Status
+	}
+
+	if ok {
+		return nil
 	}
 
 	if len(errs) > 0 {

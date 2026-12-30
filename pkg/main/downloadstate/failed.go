@@ -79,7 +79,12 @@ func FailedDownloads(days int, only []string, states []string, limit int) []Fail
 	for itemIndex := range items {
 		k := items[itemIndex]
 		e := failedEntry[k.isType]
-		if len(only) > 0 && !strings.Contains(logger.JoinStrings(",", logger.JoinStringsSep(only, ","), ","), logger.JoinStrings(",", e[0], ",")) {
+
+		if len(only) > 0 &&
+			!strings.Contains(
+				logger.JoinStrings(",", logger.JoinStringsSep(only, ","), ","),
+				logger.JoinStrings(",", e[0], ","),
+			) {
 			continue
 		}
 
@@ -118,6 +123,7 @@ func FailedDownloads(days int, only []string, states []string, limit int) []Fail
 
 		for stateIndex := range states {
 			s := states[stateIndex]
+
 			args = append(args, s)
 		}
 
@@ -130,6 +136,13 @@ func FailedDownloads(days int, only []string, states []string, limit int) []Fail
 
 	args = append(args, max(limit, 1))
 
-	return database.StructscanT[FailedRow](false, 64,
-		logger.JoinStrings("SELECT * FROM (", logger.JoinStringsSep(parts, " UNION ALL "), ") ORDER BY at DESC LIMIT ?"), args...)
+	return database.StructscanT[FailedRow](
+		false,
+		64,
+		logger.JoinStrings(
+			"SELECT * FROM (",
+			logger.JoinStringsSep(parts, " UNION ALL "),
+			") ORDER BY at DESC LIMIT ?",
+		),
+		args...)
 }

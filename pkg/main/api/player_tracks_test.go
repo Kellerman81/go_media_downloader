@@ -55,7 +55,14 @@ func TestExternalSubs(t *testing.T) {
 
 	// A movie folder: everything counts.
 	dir := t.TempDir()
-	items := []string{"Movie.mkv", "Movie.en.srt", "Movie.ger.forced.srt", "other.ass", "Movie.nfo", "Subs/Movie/2_English.srt"}
+	items := []string{
+		"Movie.mkv",
+		"Movie.en.srt",
+		"Movie.ger.forced.srt",
+		"other.ass",
+		"Movie.nfo",
+		"Subs/Movie/2_English.srt",
+	}
 	for itemIndex := range items {
 		f := items[itemIndex]
 		write(filepath.Join(dir, f))

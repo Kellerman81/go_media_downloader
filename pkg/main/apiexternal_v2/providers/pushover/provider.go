@@ -9,7 +9,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
@@ -93,8 +92,8 @@ func (p *Provider) SendNotification(
 	params := url.Values{
 		"token":   {useAPIToken},
 		"user":    {useUserKey},
-		"title":   {truncateRunes(request.Title, maxTitleLen)},
-		"message": {truncateRunes(request.Message, maxMessageLen)},
+		"title":   {apiexternal_v2.TruncateRunes(request.Title, maxTitleLen)},
+		"message": {apiexternal_v2.TruncateRunes(request.Message, maxMessageLen)},
 	}
 
 	// Set priority
@@ -213,7 +212,7 @@ func (p *Provider) TestConnection(ctx context.Context) error {
 
 	req, err := http.NewRequestWithContext(
 		ctx,
-		"POST",
+		http.MethodPost,
 		logger.JoinStrings(p.GetBaseURL(), "/users/validate.json"),
 		strings.NewReader(params.Encode()),
 	)
@@ -285,16 +284,6 @@ const (
 	maxTitleLen   = 250
 	maxMessageLen = 1024
 )
-
-// truncateRunes cuts s to at most n characters without splitting a UTF-8
-// sequence.
-func truncateRunes(s string, n int) string {
-	if utf8.RuneCountInString(s) <= n {
-		return s
-	}
-
-	return string([]rune(s)[:n])
-}
 
 //
 // Internal types

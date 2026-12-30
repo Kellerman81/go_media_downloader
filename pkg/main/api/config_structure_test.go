@@ -36,7 +36,10 @@ func TestStructureAndFeedPagesListEveryGroup(t *testing.T) {
 		t.Error("request kind filter lacks comics")
 	}
 
-	if f := playKindFilter(); !strings.Contains(logger.JoinStringsSep(f.Options, ","), "book,comic,game") {
+	if f := playKindFilter(); !strings.Contains(
+		logger.JoinStringsSep(f.Options, ","),
+		"book,comic,game",
+	) {
 		t.Errorf("play kind filter: %v", f.Options)
 	}
 }

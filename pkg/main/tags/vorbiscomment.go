@@ -3,9 +3,10 @@ package tags
 import (
 	"encoding/binary"
 	"fmt"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"strconv"
 	"strings"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // applyVorbisComment maps one Vorbis comment (KEY=value) onto tags. FLAC and
@@ -214,6 +215,7 @@ func vorbisCommentUpdate(tags *AudioTags) (set []string, remove map[string]struc
 		items := vorbisFields[vorbisFieldIndex].keys
 		for itemIndex := range items {
 			k := items[itemIndex]
+
 			remove[k] = struct{}{}
 		}
 

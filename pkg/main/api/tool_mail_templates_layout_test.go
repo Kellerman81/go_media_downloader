@@ -68,7 +68,9 @@ func TestMailLayoutVisual(t *testing.T) {
 		t.Errorf("read back %+v %v", again, err)
 	}
 
-	if _, err := mailLayoutImport(strings.Replace(changed, "max-width:700px", "max-width:701px", 1)); err == nil {
+	if _, err := mailLayoutImport(
+		strings.Replace(changed, "max-width:700px", "max-width:701px", 1),
+	); err == nil {
 		t.Error("a layout changed as code was read as visual")
 	}
 

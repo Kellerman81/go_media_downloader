@@ -140,6 +140,8 @@ func apiMovieListGet(ctx *gin.Context) {
 // @Param        provider  query     string  false  "Use only this provider: imdb, tmdb, omdb or trakt; without it all configured providers are combined"
 // @Param        apikey query     string    true  "API key: the webapikey setting from [general] in config.toml"
 // @Success      200  {object}  Jsondata{data=database.Dbmovie}  "Movie metadata from the configured providers (not saved)"
+// @Failure      400  {object}  Jsonbadrequest  "Unknown provider"
+// @Failure      404  {object}  Jsonnotfound  "update=1 and no metadata found"
 // @Failure      401  {object}  Jsonunauthorized  "Missing or wrong apikey"
 // @Router       /api/movies/metadata/{imdb} [get].
 func apiMovieMetadataGet(ctx *gin.Context) {
@@ -158,6 +160,10 @@ func apiMovieMetadataGet(ctx *gin.Context) {
 			tmdb = true
 		case "trakt":
 			trakt = true
+		default:
+			sendBadRequest(ctx, "provider must be imdb, tmdb, omdb or trakt")
+
+			return
 		}
 
 		metadata.MovieGetMetadata(&dbmovie, imdb, tmdb, omdb, trakt)
@@ -166,6 +172,13 @@ func apiMovieMetadataGet(ctx *gin.Context) {
 	}
 
 	if queryParam, ok := ctx.GetQuery("update"); ok && queryParam == "1" {
+		// Nothing found: saving would blank the stored movie.
+		if dbmovie.Title == "" {
+			sendNotFound(ctx, "no metadata found")
+
+			return
+		}
+
 		dbmovie.MovieFindDBIDByImdbParser()
 
 		if dbmovie.ID == 0 {
@@ -174,7 +187,7 @@ func apiMovieMetadataGet(ctx *gin.Context) {
 				&dbmovie.ImdbID,
 			)
 			if err == nil {
-				dbmovie.ID = uint(dbresult) //nolint:gosec // safe: value within target type range
+				dbmovie.ID = uint(dbresult) // safe: value within target type range
 			}
 		}
 

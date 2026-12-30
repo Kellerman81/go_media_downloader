@@ -206,15 +206,33 @@ func TestEpisodeTitleFits(t *testing.T) {
 		byTitle         string
 	}{
 		// The number names another film: the title decides, the season breaks the tie.
-		{"Rosamunde.Pilcher.S01E139.Geerbtes.Glueck.GERMAN.WS.HDTV.x264-aWake", "01", 1, false, "S01E149"},
+		{
+			"Rosamunde.Pilcher.S01E139.Geerbtes.Glueck.GERMAN.WS.HDTV.x264-aWake",
+			"01",
+			1,
+			false,
+			"S01E149",
+		},
 		// Number and title agree.
-		{"Tatort.S2003E01.Odenthal.27.Romeo.und.Julia.GERMAN.720p.WEB.H264-M00NBull", "2003", 4, true, ""},
+		{
+			"Tatort.S2003E01.Odenthal.27.Romeo.und.Julia.GERMAN.720p.WEB.H264-M00NBull",
+			"2003",
+			4,
+			true,
+			"",
+		},
 		// One word that isn't in the numbered episode's title.
 		{"Rosamunde.Pilcher.S01E139.Herzensfragen.GERMAN.WS.HDTV.XviD-aWake", "01", 1, false, ""},
 		// Only a number: trusted.
 		{"Rosamunde.Pilcher.S01E139.GERMAN.WS.HDTV.x264-aWake", "01", 1, true, ""},
 		// An absolute number the parser can't use, with the title.
-		{"Tatort.E1322.Murot.und.der.Elefant.im.Raum.2025.GERMAN.720p.WEB.h264-TMSF", "", 0, true, "S2025E36"},
+		{
+			"Tatort.E1322.Murot.und.der.Elefant.im.Raum.2025.GERMAN.720p.WEB.h264-TMSF",
+			"",
+			0,
+			true,
+			"S2025E36",
+		},
 		// Other series are not checked.
 		{"Show.S01E01.Something.Else.Entirely.720p.WEB.x264-X", "01", 7, true, ""},
 	}

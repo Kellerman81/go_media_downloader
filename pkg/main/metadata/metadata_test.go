@@ -199,7 +199,11 @@ func TestTmdbMovieDetails(t *testing.T) {
 		case r.URL.Path == "/3/movie/1":
 			w.Write([]byte(`{"id":1,"title":"Terra X - Wilde Winterwelten","overview":""}`))
 		default:
-			w.Write([]byte(`{"id":2,"title":"Inception","overview":"A thief","poster_path":"/p.jpg","backdrop_path":"/b.jpg"}`))
+			w.Write(
+				[]byte(
+					`{"id":2,"title":"Inception","overview":"A thief","poster_path":"/p.jpg","backdrop_path":"/b.jpg"}`,
+				),
+			)
 		}
 	}))
 	t.Cleanup(srv.Close)
@@ -332,5 +336,19 @@ func TestListedLanguage(t *testing.T) {
 		if got := ListedLanguage(tc.typ, &tc.id, &tc.tvdb); got != tc.want {
 			t.Errorf("%s %d/%d: %q, want %q", tc.typ, tc.id, tc.tvdb, got, tc.want)
 		}
+	}
+}
+
+func TestShouldUpdateSerieRuntimeRejectsZero(t *testing.T) {
+	if shouldUpdateSerieRuntime("45", 0, true) {
+		t.Error("runtime 0 overwrote 45")
+	}
+
+	if shouldUpdateSerieRuntime("", 0, false) {
+		t.Error("runtime 0 filled an empty field")
+	}
+
+	if !shouldUpdateSerieRuntime("45", 50, true) {
+		t.Error("valid runtime not taken on overwrite")
 	}
 }

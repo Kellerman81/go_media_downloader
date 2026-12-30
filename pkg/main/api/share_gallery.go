@@ -63,7 +63,7 @@ var galleryDavMethods = photoSyncMethods
 // galleryOf is the gallery of the request's :token while it is open, else
 // nil (after the not-found page).
 func galleryOf(c *gin.Context) *database.PictureGallery {
-	g, err := database.GetPictureGalleryByToken(new(c.Param("token")))
+	g, err := galleryByToken(new(c.Param("token")))
 	if err != nil || g == nil || g.ID == 0 || g.Expired(time.Now()) || galleryDir(g) == "" {
 		sharePage(
 			c,
@@ -138,7 +138,9 @@ func galleryMemberSecret(name string) string {
 		return webPassword()
 	}
 
-	u, err := database.GetUserByName(&name)
+	account := name
+
+	u, err := database.GetUserByName(&account)
 	if err != nil || u.ID == 0 {
 		return ""
 	}
@@ -188,7 +190,15 @@ func gallerySetVisitor(c *gin.Context, g *database.PictureGallery, name string, 
 	cname, value := galleryCookie(g, name, member)
 
 	c.SetSameSite(http.SameSiteLaxMode)
-	c.SetCookie(cname, value, 365*24*3600, logger.JoinStrings(galleryPrefix, g.Token), "", c.Request.TLS != nil, true)
+	c.SetCookie(
+		cname,
+		value,
+		365*24*3600,
+		logger.JoinStrings(galleryPrefix, g.Token),
+		"",
+		c.Request.TLS != nil,
+		true,
+	)
 }
 
 // galleryGuestName is a guest's name cleaned, "" when unusable.
@@ -239,7 +249,11 @@ func HandleGalleryJoin(c *gin.Context) {
 	}
 
 	if g.PasswordHash != "" &&
-		!checkSharedPassword(logger.JoinStrings("gallery:", g.Token), g.PasswordHash, c.PostForm("password")) {
+		!checkSharedPassword(
+			logger.JoinStrings("gallery:", g.Token),
+			g.PasswordHash,
+			c.PostForm("password"),
+		) {
 		loginLimiter.fail(ip, now)
 		galleryJoinPage(c, g, http.StatusUnauthorized, t("Wrong password"))
 
@@ -327,7 +341,15 @@ func HandleGalleryLeave(c *gin.Context) {
 
 	cname, _ := galleryCookie(g, "", false)
 
-	c.SetCookie(cname, "", -1, logger.JoinStrings(galleryPrefix, g.Token), "", c.Request.TLS != nil, true)
+	c.SetCookie(
+		cname,
+		"",
+		-1,
+		logger.JoinStrings(galleryPrefix, g.Token),
+		"",
+		c.Request.TLS != nil,
+		true,
+	)
 	c.Redirect(http.StatusSeeOther, logger.JoinStrings(galleryPrefix, g.Token))
 }
 
@@ -447,7 +469,14 @@ func galleryDavHelp(dav, davLogin string) gomponents.Node {
 				"Owlfiles, FE File Explorer, Cyberduck, WinSCP, the macOS Finder (Go → Connect to Server) or the Windows Explorer (Map network drive): connect with this address and the login above, then copy your pictures into the folder with your name.",
 			), webdavFileAppDownloads()),
 		),
-		html.P(html.Class("mb-2"), gomponents.Text(t("In PhotoSync turn on Preserve File Dates (settings of the WebDAV target): pictures without a date of their own, such as those saved from a messenger, then keep the date they were taken instead of the upload time."))),
+		html.P(
+			html.Class("mb-2"),
+			gomponents.Text(
+				t(
+					"In PhotoSync turn on Preserve File Dates (settings of the WebDAV target): pictures without a date of their own, such as those saved from a messenger, then keep the date they were taken instead of the upload time.",
+				),
+			),
+		),
 		gomponents.Text(t(
 			"Only pictures and videos are taken, into the folder with your name. Nothing is overwritten: a picture that is in the gallery already (the same file, whoever sent it) is skipped, another one with the same name is kept under a new name. New pictures show up after a short scan.",
 		)),
@@ -589,7 +618,7 @@ const galleryJS = `
 // galleryVisitorOf is the visitor of an open gallery for the data routes:
 // false (after a 404) without one.
 func galleryVisitorOf(c *gin.Context) (*database.PictureGallery, string, bool) {
-	g, err := database.GetPictureGalleryByToken(new(c.Param("token")))
+	g, err := galleryByToken(new(c.Param("token")))
 	if err != nil || g == nil || g.ID == 0 || g.Expired(time.Now()) || galleryDir(g) == "" {
 		c.AbortWithStatus(http.StatusNotFound)
 
@@ -604,6 +633,18 @@ func galleryVisitorOf(c *gin.Context) (*database.PictureGallery, string, bool) {
 	}
 
 	return g, name, true
+}
+
+// galleryByToken is the gallery of a link as its visitors get it: without
+// downloads where its media group has them switched off.
+func galleryByToken(token *string) (*database.PictureGallery, error) {
+	g, err := database.GetPictureGalleryByToken(token)
+	if err == nil && g != nil &&
+		groupNameDisables(pictureAccessName(g.MediaGroup), groupDownload) {
+		g.AllowDownload = false
+	}
+
+	return g, err
 }
 
 // galleryPhotoOf is the request's :id picture when it is in the gallery.
@@ -627,7 +668,11 @@ func galleryVisitorPhoto(
 
 	if err != nil || !database.Getdatarow[bool](
 		false,
-		logger.JoinStrings("select exists(select 1 from pictures p where ", where, " and p.id = ?)"),
+		logger.JoinStrings(
+			"select exists(select 1 from pictures p where ",
+			where,
+			" and p.id = ?)",
+		),
 		append(args, id)...) {
 		c.AbortWithStatus(http.StatusNotFound)
 
@@ -648,7 +693,7 @@ func galleryVisitorPhoto(
 // and comments are the picture's, shared with the public albums and every
 // gallery that shows it, one vote per visitor of each.
 func galleryVoter(g *database.PictureGallery, name string) string {
-	return logger.JoinStrings("gallery:", strconv.FormatUint(uint64(g.ID), 10), ":", name)
+	return database.GalleryVoter(g.ID, name)
 }
 
 // galleryVoterGallery is the gallery id of a galleryVoter key, 0 for a
@@ -791,7 +836,11 @@ func HandleGalleryGrid(c *gin.Context) {
 
 	c.Header("Content-Type", "text/html; charset=utf-8")
 
-	_ = renderPhotoGrid(q, logger.JoinStrings(galleryPrefix, g.Token), c.Query("prev")).Render(c.Writer)
+	_ = renderPhotoGrid(
+		q,
+		logger.JoinStrings(galleryPrefix, g.Token),
+		c.Query("prev"),
+	).Render(c.Writer)
 }
 
 // HandleGalleryThumb, HandleGalleryView and HandleGalleryOriginal send a
@@ -804,7 +853,7 @@ func HandleGalleryThumb(c *gin.Context) {
 
 func HandleGalleryView(c *gin.Context) {
 	if p, _, ok := galleryPhotoOf(c); ok {
-		servePhotoView(c, p)
+		servePhotoMade(c, p)
 	}
 }
 
@@ -824,6 +873,13 @@ func HandleGalleryOriginal(c *gin.Context) {
 	play := c.Query("play") == "1" && photos.IsVideo(p.Location)
 	if !g.AllowDownload && !play || !photoFileExists(p) {
 		c.AbortWithStatus(http.StatusNotFound)
+
+		return
+	}
+
+	// Who may download gets the file anyway: no copy.
+	if !g.AllowDownload {
+		servePhotoVideo(c, p)
 
 		return
 	}
@@ -1007,7 +1063,7 @@ func galleryDuplicate(root, file string) string {
 
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || found != "" {
-			return nil
+			return nil //nolint:nilerr // unreadable entries are skipped; found ends the walk
 		}
 
 		if d.IsDir() || p == file || strings.HasSuffix(p, ".part") {
@@ -1039,7 +1095,7 @@ func galleryDavUser(g *database.PictureGallery, user, pass string) string {
 	)
 
 	if v, ok := galleryDavLogins.Load(key); ok {
-		if l := v.(galleryDavLogin); time.Now().Before(l.until) {
+		if l, ok := v.(galleryDavLogin); ok && time.Now().Before(l.until) {
 			return l.name
 		}
 
@@ -1082,7 +1138,8 @@ func galleryDavCheck(g *database.PictureGallery, user, pass string) string {
 		return ""
 	}
 
-	if g.PasswordHash != "" && !checkSharedPassword(logger.JoinStrings("gallery:", g.Token), g.PasswordHash, pass) {
+	if g.PasswordHash != "" &&
+		!checkSharedPassword(logger.JoinStrings("gallery:", g.Token), g.PasswordHash, pass) {
 		return ""
 	}
 
@@ -1108,7 +1165,10 @@ func galleryFS(g *database.PictureGallery, name string) *davFS {
 		}
 	}
 
-	if st, err := os.Stat(logger.JoinStrings(root, "/", own)); g.AllowUpload || (err == nil && st.IsDir()) {
+	if st, err := os.Stat(
+		logger.JoinStrings(root, "/", own),
+	); g.AllowUpload ||
+		(err == nil && st.IsDir()) {
 		add(own, g.AllowUpload)
 	}
 
@@ -1138,7 +1198,7 @@ func HandleGalleryDav(c *gin.Context) {
 
 	token := c.Param("token")
 
-	g, err := database.GetPictureGalleryByToken(&token)
+	g, err := galleryByToken(&token)
 	if err != nil || g == nil || g.ID == 0 || g.Expired(now) || galleryDir(g) == "" {
 		loginLimiter.fail(ip, now)
 		c.AbortWithStatus(http.StatusNotFound)
@@ -1175,7 +1235,11 @@ func HandleGalleryDav(c *gin.Context) {
 
 		c.Header(
 			"WWW-Authenticate",
-			logger.JoinStrings(`Basic realm="`, strings.ReplaceAll(g.Name, `"`, ""), `", charset="UTF-8"`),
+			logger.JoinStrings(
+				`Basic realm="`,
+				strings.ReplaceAll(g.Name, `"`, ""),
+				`", charset="UTF-8"`,
+			),
 		)
 		c.AbortWithStatus(http.StatusUnauthorized)
 

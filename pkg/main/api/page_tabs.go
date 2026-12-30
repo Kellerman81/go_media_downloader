@@ -115,7 +115,11 @@ func renderPaneTabs(class, label string, tabs []pageTab, hash bool) gomponents.N
 		active := tabIndex2 == open
 		link := []gomponents.Node{
 			html.Class(
-				logger.JoinStrings("nav-link", map[bool]string{true: " active"}[active], map[bool]string{true: logger.JoinStrings(" ", tb.class)}[tb.class != ""]),
+				logger.JoinStrings(
+					"nav-link",
+					map[bool]string{true: " active"}[active],
+					map[bool]string{true: logger.JoinStrings(" ", tb.class)}[tb.class != ""],
+				),
 			),
 			html.Href(logger.JoinStrings("#", tb.id)),
 			html.ID(logger.JoinStrings(tb.id, "-tab")),
@@ -133,7 +137,9 @@ func renderPaneTabs(class, label string, tabs []pageTab, hash bool) gomponents.N
 		))
 
 		panes = append(panes, html.Div(
-			html.Class(logger.JoinStrings("tab-pane fade", map[bool]string{true: " show active"}[active])),
+			html.Class(
+				logger.JoinStrings("tab-pane fade", map[bool]string{true: " show active"}[active]),
+			),
 			html.ID(tb.id),
 			gomponents.Attr("role", "tabpanel"),
 			gomponents.Attr("aria-labelledby", logger.JoinStrings(tb.id, "-tab")),

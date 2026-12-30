@@ -161,7 +161,11 @@ func parseMediaDataConfigs(
 		errs    []error
 	)
 
-	subIndexes := formRowIndexes(c.Request.PostForm, logger.JoinStrings(prefix, "_"), "_TemplatePath")
+	subIndexes := formRowIndexes(
+		c.Request.PostForm,
+		logger.JoinStrings(prefix, "_"),
+		"_TemplatePath",
+	)
 	for subIndexeIndex := range subIndexes {
 		subIndex := subIndexes[subIndexeIndex]
 		builder := NewConfigBuilder(c, logger.JoinStrings(prefix, "_", subIndex), "")
@@ -223,7 +227,11 @@ func parseMediaDataImportConfigs(
 		errs    []error
 	)
 
-	subIndexes := formRowIndexes(c.Request.PostForm, logger.JoinStrings(prefix, "_"), "_TemplatePath")
+	subIndexes := formRowIndexes(
+		c.Request.PostForm,
+		logger.JoinStrings(prefix, "_"),
+		"_TemplatePath",
+	)
 	for subIndexeIndex := range subIndexes {
 		subIndex := subIndexes[subIndexeIndex]
 		builder := NewConfigBuilder(c, logger.JoinStrings(prefix, "_", subIndex), "")
@@ -323,7 +331,11 @@ func parseMediaNotificationConfigs(
 
 	var configs []config.MediaNotificationConfig
 
-	subIndexes := formRowIndexes(c.Request.PostForm, logger.JoinStrings(prefix, "_"), "_MapNotification")
+	subIndexes := formRowIndexes(
+		c.Request.PostForm,
+		logger.JoinStrings(prefix, "_"),
+		"_MapNotification",
+	)
 	for subIndexeIndex := range subIndexes {
 		subIndex := subIndexes[subIndexeIndex]
 		builder := NewConfigBuilder(c, logger.JoinStrings(prefix, "_", subIndex), "")
@@ -353,9 +365,14 @@ func parseMediaConfigs(c *gin.Context, mediaType string) ([]config.MediaTypeConf
 		errs    []error
 	)
 
-	indexes := formRowIndexes(c.Request.PostForm, logger.JoinStrings("media_main_", mediaType, "_"), "_Name")
+	indexes := formRowIndexes(
+		c.Request.PostForm,
+		logger.JoinStrings("media_main_", mediaType, "_"),
+		"_Name",
+	)
 	for indexeIndex := range indexes {
 		index := indexes[indexeIndex]
+
 		cfg, err := parseMediaTypeConfig(c, mediaType, index)
 		if err != nil {
 			errs = append(errs, err)
@@ -400,6 +417,8 @@ func parseGeneralConfig(c *gin.Context) (config.GeneralConfig, error) {
 		SetBool(&updatedConfig.RegistrationEnabled, "RegistrationEnabled").
 		SetBool(&updatedConfig.PasswordResetDisabled, "PasswordResetDisabled").
 		SetBool(&updatedConfig.SuggestionsEnabled, "SuggestionsEnabled").
+		SetBool(&updatedConfig.MusicAnalysis, "MusicAnalysis").
+		SetInt(&updatedConfig.MusicAnalysisWorkers, "MusicAnalysisWorkers").
 		SetInt(&updatedConfig.PasswordMinLength, "PasswordMinLength").
 		SetInt(&updatedConfig.PasswordCharClasses, "PasswordCharClasses").
 		SetString(&updatedConfig.RequireTwoFactor, "RequireTwoFactor").
@@ -463,6 +482,7 @@ func parseGeneralConfig(c *gin.Context) (config.GeneralConfig, error) {
 		SetStringArrayFromForm(&updatedConfig.MusicMetaSourcePriority, "MusicMetaSourcePriority").
 		SetStringFloatMap(&updatedConfig.MusicMetaSourcePenalties, "MusicMetaSourcePenalties").
 		SetStringArrayFromForm(&updatedConfig.AudiobookMetaSourcePriority, "AudiobookMetaSourcePriority").
+
 		// ProviderKeys
 		SetString(&updatedConfig.OmdbAPIKey, "OmdbAPIKey").
 		SetString(&updatedConfig.ThePornDBAPIKey, "ThePornDBAPIKey").

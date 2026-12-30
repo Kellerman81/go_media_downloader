@@ -7,12 +7,13 @@ package suggest
 
 import (
 	"cmp"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"maps"
 	"math"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // Features are what a title is scored by.
@@ -43,14 +44,14 @@ type Profile struct {
 // NewProfile is an empty profile.
 func NewProfile() *Profile {
 	return &Profile{
-		genres:    map[string]float64{},
-		people:    map[int]float64{},
-		peopleN:   map[int]int{},
-		companies: map[int]float64{},
-		companyN:  map[int]int{},
-		decades:   map[int]float64{},
-		languages: map[string]float64{},
-		names:     map[string]string{},
+		genres:    make(map[string]float64),
+		people:    make(map[int]float64),
+		peopleN:   make(map[int]int),
+		companies: make(map[int]float64),
+		companyN:  make(map[int]int),
+		decades:   make(map[int]float64),
+		languages: make(map[string]float64),
+		names:     make(map[string]string),
 	}
 }
 
@@ -71,6 +72,7 @@ func (p *Profile) Add(f *Features, w float64) {
 	items := f.Genres
 	for itemIndex := range items {
 		g := items[itemIndex]
+
 		p.genres[normGenre(g)] += w
 	}
 
@@ -115,7 +117,7 @@ func (p *Profile) SetBase(all []Features) {
 		return
 	}
 
-	p.base = map[string]float64{}
+	p.base = make(map[string]float64)
 	for allIndex := range all {
 		items := all[allIndex].Genres
 		for itemIndex := range items {
@@ -226,6 +228,7 @@ func (p *Profile) Score(f *Features) Result {
 		values := liked[:min(2, len(liked))]
 		for valueIndex := range values {
 			l := values[valueIndex]
+
 			r.Reasons = append(r.Reasons, l.name)
 		}
 	}

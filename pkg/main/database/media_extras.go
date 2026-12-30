@@ -194,7 +194,7 @@ func replaceCompanies(
 		return err
 	}
 
-	pos := map[string]int{}
+	pos := make(map[string]int)
 
 	for companyIndex := range companies {
 		c := &companies[companyIndex]

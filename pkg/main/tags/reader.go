@@ -4,8 +4,9 @@ package tags
 
 import (
 	"context"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"time"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // AudioTags represents the metadata tags from an audio file.

@@ -176,6 +176,7 @@ type AlbumFile struct {
 	Extension      string    `comment:"File extension type"            displayname:"File Type"`
 	Format         string    `comment:"Audio format (flac, mp3, etc.)" displayname:"Audio Format"`
 	QualityProfile string    `comment:"File quality settings"          displayname:"Quality Settings" db:"quality_profile"`
+	Artist         string    `comment:"Song artist from the file tag"  displayname:"Artist"`
 	AcoustID       string    `comment:"Audio fingerprint ID"           displayname:"AcoustID"         db:"acoustid"`
 	CreatedAt      time.Time `comment:"Record creation timestamp"      displayname:"Date Created"     db:"created_at"`
 	UpdatedAt      time.Time `comment:"Last modification timestamp"    displayname:"Last Updated"     db:"updated_at"`
@@ -264,7 +265,8 @@ type DbtrackWithArtist struct {
 }
 
 // GetDbtracksByAlbumIDWithArtist returns all tracks for an album enriched with
-// their primary artist name (position=1 in dbtrack_artists), ordered by disc
+// their primary artist name (lowest position in dbtrack_artists: the writers
+// count from 0, older rows from 1), ordered by disc
 // then track number. Artist is empty string when no artist row is found.
 func GetDbtracksByAlbumIDWithArtist(albumID *uint) []DbtrackWithArtist {
 	return StructscanT[DbtrackWithArtist](
@@ -275,7 +277,8 @@ func GetDbtracksByAlbumIDWithArtist(albumID *uint) []DbtrackWithArtist {
 		        t.title, t.disc_number, t.track_number, t.runtime_ms, t.explicit,
 		        COALESCE(a.name, '') AS artist
 		   FROM dbtracks t
-		   LEFT JOIN dbtrack_artists ta ON ta.dbtrack_id = t.id AND ta.position = 1
+		   LEFT JOIN dbtrack_artists ta ON ta.id = (SELECT x.id FROM dbtrack_artists x
+		        WHERE x.dbtrack_id = t.id ORDER BY x.position, x.id LIMIT 1)
 		   LEFT JOIN dbartists a ON a.id = ta.dbartist_id
 		  WHERE t.dbalbum_id = ?
 		  ORDER BY t.disc_number, t.track_number`,
@@ -305,7 +308,11 @@ type AlbumSearchResult struct {
 // synthetic albums a fallback provider left in no list - and the list-less
 // one cannot take the folder's files.
 func preferListedAlbum(idExpr string) string {
-	return logger.JoinStrings("ORDER BY EXISTS (SELECT 1 FROM albums l WHERE l.dbalbum_id = ", idExpr, ") DESC LIMIT 1")
+	return logger.JoinStrings(
+		"ORDER BY EXISTS (SELECT 1 FROM albums l WHERE l.dbalbum_id = ",
+		idExpr,
+		") DESC LIMIT 1",
+	)
 }
 
 // FindAlbumByArtistTitle searches for an album by artist and title.
@@ -796,6 +803,7 @@ type TrackFileInfo struct {
 	Extension      string
 	Format         string
 	QualityProfile string
+	Artist         string // the song's own, from the file's tag
 	FileSize       int64
 	Bitrate        int
 	SampleRate     int
@@ -825,7 +833,7 @@ func InsertAlbumFile(
 	}{acoustid, albumID, dbAlbumID, dbTrackID}
 
 	return ExecNErr(
-		"INSERT INTO [album_files] ([location],[filename],[extension],[format],[quality_profile],[file_size],[bitrate],[sample_rate],[bit_depth],[runtime_ms],[disc_number],[track_number],[acoustid],[album_id],[dbalbum_id],[dbtrack_id]) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		"INSERT INTO [album_files] ([location],[filename],[extension],[format],[quality_profile],[file_size],[bitrate],[sample_rate],[bit_depth],[runtime_ms],[disc_number],[track_number],[acoustid],[album_id],[dbalbum_id],[dbtrack_id],[artist]) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''))",
 		&track.Filepath,
 		&track.Filename,
 		&track.Extension,
@@ -842,7 +850,33 @@ func InsertAlbumFile(
 		&ids.albumID,
 		&ids.dbAlbumID,
 		&ids.dbTrackID,
+		&track.Artist,
 	)
+}
+
+// UnreadSong is a song file whose artist wasn't read yet.
+type UnreadSong struct {
+	ID       uint   `db:"id"`
+	Location string `db:"location"`
+	Artist   string `db:"artist"` // to store
+}
+
+// SetSongArtists stores the artists of song files; an empty one says that
+// the file has none.
+func SetSongArtists(songs []UnreadSong) error {
+	if len(songs) == 0 {
+		return nil
+	}
+
+	return ExecNTx(func(exec func(querystring string, args ...any) error) error {
+		for i := range songs {
+			if err := exec("UPDATE album_files SET artist = ? WHERE id = ?", &songs[i].Artist, &songs[i].ID); err != nil {
+				return err
+			}
+		}
+
+		return nil
+	})
 }
 
 // AlbumExistsByRootpath checks if an album with the given rootpath exists
@@ -852,7 +886,7 @@ func AlbumExistsByRootpath(rootpath *string) bool {
 		return false
 	}
 
-	if SlicesCacheContainsIFast(config.MediaTypeMusic, logger.CacheRootpath, rootpath) {
+	if SlicesCacheContains(config.MediaTypeMusic, logger.CacheRootpath, rootpath) {
 		return true
 	}
 
@@ -905,7 +939,7 @@ func AlbumFileExists(filepath *string) bool {
 		return false
 	}
 
-	if SlicesCacheContainsIFast(config.MediaTypeMusic, logger.CacheFiles, filepath) {
+	if SlicesCacheContains(config.MediaTypeMusic, logger.CacheFiles, filepath) {
 		return true
 	}
 

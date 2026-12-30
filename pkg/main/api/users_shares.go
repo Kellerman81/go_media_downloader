@@ -81,6 +81,7 @@ func shareGroups() []string {
 	items := libraryGroups()
 	for itemIndex := range items {
 		g := items[itemIndex]
+
 		out = append(out, g.Name)
 	}
 
@@ -124,7 +125,11 @@ func pictureRoots(group string) []string {
 // kind doesn't fit the group.
 func shareItemQuery(g *libGroup, kind string) string {
 	k := g.Kind
-	lists := logger.JoinStrings("e.listname COLLATE NOCASE IN (?", strings.Repeat(", ?", len(g.Lists)-1), ")")
+	lists := logger.JoinStrings(
+		"e.listname COLLATE NOCASE IN (?",
+		strings.Repeat(", ?", len(g.Lists)-1),
+		")",
+	)
 
 	switch {
 	case kind == "title":
@@ -196,8 +201,10 @@ func shareItems(group, kind, search string, id uint, limit int) []shareItem {
 
 	args := make([]any, 0, len(g.Lists)+2)
 	items := g.Lists
+
 	for itemIndex := range items {
 		l := items[itemIndex]
+
 		args = append(args, l)
 	}
 
@@ -288,6 +295,7 @@ func shareValueOptions(group, kind, search string) []string {
 
 		picturegroup := strings.TrimPrefix(group, config.PicturePrefix)
 		values := database.PictureFolders(&picturegroup)
+
 		for valueIndex := range values {
 			d := values[valueIndex]
 			// The folder and its parents below a root: each is an album.
@@ -429,6 +437,7 @@ func renderUserShares(csrf string, u *database.User, alert string) gomponents.No
 
 	for shareableIndex := range shareable {
 		g := shareable[shareableIndex]
+
 		groups = append(
 			groups,
 			html.Option(
@@ -441,8 +450,10 @@ func renderUserShares(csrf string, u *database.User, alert string) gomponents.No
 
 	kinds := make([]gomponents.Node, 0, len(database.AccountShareKinds))
 	items := database.AccountShareKinds
+
 	for itemIndex := range items {
 		k := items[itemIndex]
+
 		kinds = append(kinds, html.Option(html.Value(k), gomponents.Text(shareKindLabels[k])))
 	}
 
@@ -581,6 +592,7 @@ func HandleUserShareValues(c *gin.Context) {
 		items := shareValueOptions(group, kind, c.Query("value"))
 		for itemIndex := range items {
 			v := items[itemIndex]
+
 			opts = append(opts, html.Option(html.Value(v)))
 		}
 	}
@@ -620,6 +632,7 @@ func HandleUserShareAdd(c *gin.Context) {
 	default:
 		postgroup := c.PostForm("group")
 		postkind := c.PostForm("kind")
+
 		if err := database.AddAccountShare(
 			&u.Username,
 			&postgroup,
@@ -661,7 +674,11 @@ func shareSummary(shares []database.AccountShare) string {
 	parts := make([]string, 0, len(shares))
 	for shareIndex := range shares {
 		s := shares[shareIndex]
-		parts = append(parts, logger.JoinStrings(s.MediaGroup, " (", s.Kind, ": ", shareValueLabel(&s), ")"))
+
+		parts = append(
+			parts,
+			logger.JoinStrings(s.MediaGroup, " (", s.Kind, ": ", shareValueLabel(&s), ")"),
+		)
 	}
 
 	return logger.JoinStringsSep(parts, ", ")

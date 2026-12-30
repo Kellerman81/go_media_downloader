@@ -108,7 +108,14 @@ func fromLRCLIB(ctx context.Context, c *base.BaseClient, artist, title, album st
 
 	var resp lrclibResponse
 
-	if err := c.MakeRequest(ctx, "GET", logger.JoinStrings("/get?", params.Encode()), nil, &resp, nil); err != nil {
+	if err := c.MakeRequest(
+		ctx,
+		"GET",
+		logger.JoinStrings("/get?", params.Encode()),
+		nil,
+		&resp,
+		nil,
+	); err != nil {
 		return ""
 	}
 
@@ -169,6 +176,7 @@ func stripLRC(s string) string {
 
 	for lineIndex := range lines {
 		line := lines[lineIndex]
+
 		line = strings.TrimSpace(line)
 
 		hadTag := false

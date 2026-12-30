@@ -84,6 +84,8 @@ The web interface with demo data (more in the [Wiki](https://github.com/Kellerma
 - Audio and subtitle tracks by preferred language; subtitle look (colour, size, position, burned in or not) per account
 - Chromecast and AirPlay
 - Music: albums and artists, lyrics (from files, tags, LRCLIB or Whisper), karaoke mode (vocals removed by a filter or by an AI separation service, lyrics in time)
+- Equalizer, crossfade, even volume, DJ playlists (rules by genre, years, tempo and mood, mixed to flow) and similar songs, based on an analysis of the music on the server
+- Party mode: auto-DJ, a party screen for the TV (also by Chromecast), guests who wish songs and vote on their phones without an account, music quiz, karaoke queue
 - Audiobook player that remembers the position
 - E-book reader for EPUB, PDF, MOBI, AZW3, DOCX, FictionBook (FB2 and ZIP-compressed FB2) and plain text
 - Comic reader for CBZ, CBR and CB7 archives, page by page (two pages side by side on wide screens), with the read position kept per account; comic PDFs and EPUBs open in the browser
@@ -93,7 +95,7 @@ The web interface with demo data (more in the [Wiki](https://github.com/Kellerma
 ### Photos
 
 - Picture groups (`[[media.pictures]]`) of your existing folders - files are only read, never changed
-- Grid by date with filters: album (every folder), year, month, place, person, tag, camera; viewer with slideshow, keyboard control, details and download of the original
+- Grid by date with filters: album (every folder), year, month, place, person, tag, camera, resolution, panoramas; viewer with slideshow, keyboard control, details, download of the original and of selected pictures as one ZIP
 - Reads EXIF and XMP (also sidecars of darktable, digiKam, Lightroom, Picasa): date, rating, GPS, keywords, persons
 - Place names for GPS positions via OpenStreetMap Nominatim
 - Optional AI tagging with the Immich machine-learning container: content tags and faces grouped into persons you can name
@@ -364,6 +366,7 @@ From the [releases and tags](https://github.com/Kellerman81/go_media_downloader/
 | 0.6.1 | 2026-12 | Mock server for test runs (every metadata service, indexer, download client and notification in one program), cache and backup volumes in Docker, photo map and diary, photo albums, group galleries (uploader, likes, dislikes and comments) and public albums with likes and comments, storage alerts, incidents page, exports for accounts, conversion on import (video, audio, pictures), cloud backup targets with rclone, Audiobookshelf apps, share links that play or read without an account, messages from the admin to accounts, Duplicate Files tool, Qualities page, rating filter, web pages without /api |
 | 0.6.2 | 2026-12 | Photo editor (crop, resize, red-eye, AI edit with an OpenAI-compatible server), Markdown and private notes, photo diary by trips, mass delete in Photos and Games, External Sites (search and download with yt-dlp: resolution, codecs, audio tracks, subtitles, login), video and picture filters in the player, Stale Media and Conversions pages, MySQL/MariaDB as an alternative to SQLite, two-factor login, admin account from the setup wizard, help from the wiki, visual mail template editor, TMDb Discover Builder, interval or cron for every scheduled job, enforced foreign keys, per-indexer search mode, metadata images as full URLs |
 | 0.6.3 | 2026-12 | Bug fixes: Deluge magnet links from torznab indexers, scheduled jobs dropped when several start together, age ratings job, admin search timeout, FLAC files with ID3v2 tags, music/audiobook folders skipped on every run, WebDAV photos dated by their upload instead of the app's file date, movie releases with an extra article in the title, TV movie runtimes. Also: searches follow the indexer's capabilities (ID search, categories), search by alternate titles, compact Library/Photos/Games bar on phones, language picker on public pages, WebDAV help on gallery pages |
+| 0.6.4 | 2026-12 | DJ playlists and similar songs from a music analysis, equalizer, party mode (auto-DJ, crossfade, party screen also on a Chromecast, guests' song wishes, music quiz, karaoke queue), Play next, Retag, Refused Files page with import by hand, ten more settings per account (start page, calendar, next episode, jump seconds, ...), faster photo viewer, photo filters for resolution and panoramas, ZIP of selected photos, frames of live photos as pictures, place and camera hidden from visitors, renaming of groups, lists, qualities and accounts keeps their data, Get key buttons. Bug fixes from a review of every package: import, search, metadata, matching, download clients, safer shutdown and less memory use |
 
 ## References
 

@@ -47,31 +47,30 @@ var (
 )
 
 type volumeJSON struct {
-	ID        uint   `json:"id"`
-	Name      string `json:"name"`
-	StartYear string `json:"start_year"`
-	Deck      string `json:"deck"`
-	Desc      string `json:"description"`
-	Issues    int    `json:"count_of_issues"`
-	Publisher *struct {
-		Name string `json:"name"`
-	} `json:"publisher"`
-	Image *struct {
-		Original string `json:"original_url"`
-		Medium   string `json:"medium_url"`
-	} `json:"image"`
+	ID        uint                 `json:"id"`
+	Name      string               `json:"name"`
+	StartYear string               `json:"start_year"`
+	Deck      string               `json:"deck"`
+	Desc      string               `json:"description"`
+	Issues    int                  `json:"count_of_issues"`
+	Publisher *volumeJSONPublisher `json:"publisher"`
+	Image     *volumeJSONImage     `json:"image"`
+}
+
+type volumeJSONImage struct {
+	Original string `json:"original_url"`
+	Medium   string `json:"medium_url"`
+}
+
+type volumeJSONPublisher struct {
+	Name string `json:"name"`
 }
 
 // SearchVolumes returns the series matching a name.
 func SearchVolumes(ctx context.Context, key, name string) ([]Volume, error) {
-	pace.Lock()
-
-	if wait := time.Second - time.Since(lastCall); wait > 0 {
-		time.Sleep(wait)
+	if err := waitTurn(ctx); err != nil {
+		return nil, err
 	}
-
-	lastCall = time.Now()
-	pace.Unlock()
 
 	q := url.Values{
 		"api_key":    {key},
@@ -82,7 +81,12 @@ func SearchVolumes(ctx context.Context, key, name string) ([]Volume, error) {
 		"limit":      {"10"},
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, logger.JoinStrings(APIURL, "/search/?", q.Encode()), nil)
+	req, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodGet,
+		logger.JoinStrings(APIURL, "/search/?", q.Encode()),
+		nil,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -93,9 +97,7 @@ func SearchVolumes(ctx context.Context, key, name string) ([]Volume, error) {
 
 	resp, err := client.Do(req)
 	if err != nil {
-		var uerr *url.Error
-
-		if errors.As(err, &uerr) {
+		if uerr, ok := errors.AsType[*url.Error](err); ok {
 			return nil, fmt.Errorf(
 				"comicvine: %s: %w",
 				uerr.Op,
@@ -108,6 +110,11 @@ func SearchVolumes(ctx context.Context, key, name string) ([]Volume, error) {
 	defer resp.Body.Close()
 
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+
+	// The limit answers 420/429 come as HTML, not as the status code 107.
+	if resp.StatusCode == 420 || resp.StatusCode == http.StatusTooManyRequests {
+		return nil, ErrLimit
+	}
 
 	var raw struct {
 		Error   string       `json:"error"`
@@ -137,7 +144,10 @@ func SearchVolumes(ctx context.Context, key, name string) ([]Volume, error) {
 		v.StartYear, _ = strconv.Atoi(strings.TrimSpace(r.StartYear))
 
 		if v.Summary == "" {
-			v.Summary = logger.JoinStringsSep(strings.Fields(htmlRe.ReplaceAllString(r.Desc, " ")), " ")
+			v.Summary = logger.JoinStringsSep(
+				strings.Fields(htmlRe.ReplaceAllString(r.Desc, " ")),
+				" ",
+			)
 		}
 
 		if r.Publisher != nil {
@@ -160,16 +170,16 @@ func SearchVolumes(ctx context.Context, key, name string) ([]Volume, error) {
 // get asks an endpoint (pacing, user agent) and decodes the answer's results
 // into out.
 func get(ctx context.Context, path string, q url.Values, out any) error {
-	pace.Lock()
-
-	if wait := time.Second - time.Since(lastCall); wait > 0 {
-		time.Sleep(wait)
+	if err := waitTurn(ctx); err != nil {
+		return err
 	}
 
-	lastCall = time.Now()
-	pace.Unlock()
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, logger.JoinStrings(APIURL, path, "?", q.Encode()), nil)
+	req, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodGet,
+		logger.JoinStrings(APIURL, path, "?", q.Encode()),
+		nil,
+	)
 	if err != nil {
 		return err
 	}
@@ -179,9 +189,7 @@ func get(ctx context.Context, path string, q url.Values, out any) error {
 
 	resp, err := client.Do(req)
 	if err != nil {
-		var uerr *url.Error
-
-		if errors.As(err, &uerr) {
+		if uerr, ok := errors.AsType[*url.Error](err); ok {
 			return fmt.Errorf("comicvine: %s: %w", uerr.Op, uerr.Err)
 		}
 
@@ -190,6 +198,11 @@ func get(ctx context.Context, path string, q url.Values, out any) error {
 	defer resp.Body.Close()
 
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+
+	// The limit answers 420/429 come as HTML, not as the status code 107.
+	if resp.StatusCode == 420 || resp.StatusCode == http.StatusTooManyRequests {
+		return ErrLimit
+	}
 
 	var raw struct {
 		Error   string          `json:"error"`
@@ -226,10 +239,15 @@ type Issue struct {
 func GetVolume(ctx context.Context, key string, id uint) (*Volume, []Issue, error) {
 	var v volumeJSON
 
-	if err := get(ctx, logger.JoinStrings("/volume/4050-", strconv.FormatUint(uint64(id), 10), "/"), url.Values{
-		"api_key": {key}, "format": {"json"},
-		"field_list": {"id,name,start_year,publisher,deck,description,image,count_of_issues"},
-	}, &v); err != nil {
+	if err := get(
+		ctx,
+		logger.JoinStrings("/volume/4050-", strconv.FormatUint(uint64(id), 10), "/"),
+		url.Values{
+			"api_key": {key}, "format": {"json"},
+			"field_list": {"id,name,start_year,publisher,deck,description,image,count_of_issues"},
+		},
+		&v,
+	); err != nil {
 		return nil, nil, err
 	}
 
@@ -238,7 +256,10 @@ func GetVolume(ctx context.Context, key string, id uint) (*Volume, []Issue, erro
 	vol.StartYear, _ = strconv.Atoi(strings.TrimSpace(v.StartYear))
 
 	if vol.Summary == "" {
-		vol.Summary = logger.JoinStringsSep(strings.Fields(htmlRe.ReplaceAllString(v.Desc, " ")), " ")
+		vol.Summary = logger.JoinStringsSep(
+			strings.Fields(htmlRe.ReplaceAllString(v.Desc, " ")),
+			" ",
+		)
 	}
 
 	if v.Publisher != nil {
@@ -289,4 +310,33 @@ func GetVolume(ctx context.Context, key string, id uint) (*Volume, []Issue, erro
 	}
 
 	return &vol, numbers, nil
+}
+
+// waitTurn takes the next request slot (one per time.Second) and waits for it
+// outside the lock, so a cancelled request stops waiting and doesn't hold
+// up the others.
+func waitTurn(ctx context.Context) error {
+	pace.Lock()
+
+	slot := lastCall.Add(time.Second)
+	if now := time.Now(); slot.Before(now) {
+		slot = now
+	}
+	lastCall = slot
+	pace.Unlock()
+
+	wait := time.Until(slot)
+	if wait <= 0 {
+		return nil
+	}
+
+	t := time.NewTimer(wait)
+	defer t.Stop()
+
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
 }

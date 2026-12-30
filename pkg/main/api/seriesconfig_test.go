@@ -18,7 +18,13 @@ import (
 
 func TestSeriesConfigPath(t *testing.T) {
 	bads := []string{
-		"", "../config.toml", "config.toml", "sub/series.toml", `..\x.toml`, "series.txt", "/etc/x.toml",
+		"",
+		"../config.toml",
+		"config.toml",
+		"sub/series.toml",
+		`..\x.toml`,
+		"series.txt",
+		"/etc/x.toml",
 	}
 	for badIndex := range bads {
 		bad := bads[badIndex]
@@ -95,7 +101,11 @@ author_name = 'Dan Brown'
 		t.Fatal(err)
 	}
 
-	out, err := marshalSeriesConfig(cfg, map[string]any{"global": map[string]any{"search": false}}, true)
+	out, err := marshalSeriesConfig(
+		cfg,
+		map[string]any{"global": map[string]any{"search": false}},
+		true,
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +275,8 @@ dont_search = false
 	post(url.Values{"file": {"series_t.toml"}})
 
 	raw, _ = os.ReadFile(file)
-	if strings.Contains(string(raw), "identifiedby = 'date'") || strings.Contains(string(raw), "source = 'none'") ||
+	if strings.Contains(string(raw), "identifiedby = 'date'") ||
+		strings.Contains(string(raw), "source = 'none'") ||
 		!strings.Contains(string(raw), "[global]\ncustom = 'kept'") {
 		t.Errorf("after clearing:\n%s", raw)
 	}
@@ -357,7 +368,12 @@ func TestHandleSeriesConfigCreate(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	wants := []string{`action="/admin/seriesconfig/create"`, "No list imports this file yet", "<code>audiobookconfig</code>", "./config/audio_new.toml"}
+	wants := []string{
+		`action="/admin/seriesconfig/create"`,
+		"No list imports this file yet",
+		"<code>audiobookconfig</code>",
+		"./config/audio_new.toml",
+	}
 	for wantIndex := range wants {
 		want := wants[wantIndex]
 		if !strings.Contains(b.String(), want) {

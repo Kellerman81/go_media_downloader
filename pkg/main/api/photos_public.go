@@ -60,7 +60,9 @@ func accountAccess(name string) *userAccess {
 		return adminAccess
 	}
 
-	u, err := database.GetUserByName(&name)
+	account := name
+
+	u, err := database.GetUserByName(&account)
 	if err != nil || u == nil || u.ID == 0 {
 		return nil
 	}
@@ -138,7 +140,11 @@ func publicPhotoOf(c *gin.Context) (*database.Picture, *database.PictureAlbum, b
 
 	if !database.Getdatarow[bool](
 		false,
-		logger.JoinStrings("select exists(select 1 from pictures p where ", where, " and p.id = ?)"),
+		logger.JoinStrings(
+			"select exists(select 1 from pictures p where ",
+			where,
+			" and p.id = ?)",
+		),
 		args...) {
 		c.AbortWithStatus(http.StatusNotFound)
 
@@ -194,7 +200,11 @@ func publicVisitor(c *gin.Context, create bool) string {
 func publicToken(visitor string, now time.Time) string {
 	ts := strconv.FormatInt(now.Unix(), 10)
 
-	return logger.JoinStrings(ts, ".", hex.EncodeToString(rememberMAC(rememberServerSecret(), "photo-public", visitor, ts))[:32])
+	return logger.JoinStrings(
+		ts,
+		".",
+		hex.EncodeToString(rememberMAC(rememberServerSecret(), "photo-public", visitor, ts))[:32],
+	)
 }
 
 func publicTokenValid(token, visitor string, minAge time.Duration, now time.Time) bool {
@@ -232,6 +242,7 @@ func (l *publicLimiter) allow(key string, now time.Time) bool {
 
 	kept := l.hits[key][:0]
 	items := l.hits[key]
+
 	for itemIndex := range items {
 		t := items[itemIndex]
 		if now.Sub(t) < l.window {
@@ -272,7 +283,10 @@ func publicVoteAllowed(ip string, picture uint) bool {
 	now := time.Now()
 
 	return publicLikeLimit.allow(ip, now) &&
-		publicVoteLimit.allow(logger.JoinStrings(ip, ":", strconv.FormatUint(uint64(picture), 10)), now)
+		publicVoteLimit.allow(
+			logger.JoinStrings(ip, ":", strconv.FormatUint(uint64(picture), 10)),
+			now,
+		)
 }
 
 // publicCommentText checks a comment: name and text given and short
@@ -346,7 +360,9 @@ func HandlePublicPhotos(c *gin.Context) {
 			html.Href(path),
 			html.Img(
 				html.Class("card-img-top"),
-				html.Src(logger.JoinStrings(path, "/thumb/", strconv.FormatUint(uint64(cover), 10))),
+				html.Src(
+					logger.JoinStrings(path, "/thumb/", strconv.FormatUint(uint64(cover), 10)),
+				),
 				html.Alt(""),
 				gomponents.Attr("loading", "lazy"),
 			),
@@ -427,7 +443,11 @@ func HandlePublicAlbum(c *gin.Context) {
 		html.Div(html.ID("phGrid"), renderPhotoGrid(q, base, "")),
 		renderPhotoViewer(),
 		html.Script(gomponents.Raw(
-			logger.JoinStrings("var phBase = ", jsString(base), ", phAdmin = false, phDownload = false, phNoInfo = false, phInteract = true, phFilterable = false, phCsrf = '', phGroup = '';\n"+photosJS),
+			logger.JoinStrings(
+				"var phBase = ",
+				jsString(base),
+				", phAdmin = false, phDownload = false, phNoInfo = false, phInteract = true, phFilterable = false, phCsrf = '', phGroup = '';\n"+photosJS,
+			),
 		)),
 	}), html.StyleEl(gomponents.Raw(photosCSS)), html.Script(gomponents.Raw(trJS)),
 		html.Script(html.Src("https://unpkg.com/htmx.org@2.0.11/dist/htmx.min.js")))
@@ -461,7 +481,7 @@ func HandlePublicPhotoThumb(c *gin.Context) {
 
 func HandlePublicPhotoView(c *gin.Context) {
 	if p, _, ok := publicPhotoOf(c); ok {
-		servePhotoView(c, p)
+		servePhotoMade(c, p)
 	}
 }
 
@@ -484,25 +504,21 @@ func HandlePublicPhotoOriginal(c *gin.Context) {
 		return
 	}
 
-	c.File(p.Location)
+	servePhotoVideo(c, p)
 }
 
 // publicPhotoInfo is what the viewer's info panel shows on a public page.
 type publicPhotoInfo struct {
-	ID      uint            `json:"id"`
-	Name    string          `json:"name"`
-	Taken   string          `json:"taken"`
-	Source  string          `json:"takenSource"`
-	Width   int             `json:"width"`
-	Height  int             `json:"height"`
-	Size    int64           `json:"size"`
-	Camera  string          `json:"camera"`
-	Lens    string          `json:"lens"`
-	Place   string          `json:"place"`
-	Country string          `json:"country"`
-	Rating  int             `json:"rating"`
-	Tags    []photoInfoTag  `json:"tags"`
-	Public  *publicInteract `json:"public,omitempty"` // nil: no likes and comments here
+	ID     uint            `json:"id"`
+	Name   string          `json:"name"`
+	Taken  string          `json:"taken"`
+	Source string          `json:"takenSource"`
+	Width  int             `json:"width"`
+	Height int             `json:"height"`
+	Size   int64           `json:"size"`
+	Rating int             `json:"rating"`
+	Tags   []photoInfoTag  `json:"tags"`
+	Public *publicInteract `json:"public,omitempty"` // nil: no likes and comments here
 	// Uploader is who put the picture into a group gallery.
 	Uploader string `json:"uploader,omitempty"`
 }
@@ -534,6 +550,7 @@ func publicInteractOf(id *uint, visitor *string) publicInteract {
 	cms := database.PictureCommentsOf(id)
 	for cmIndex := range cms {
 		cm := cms[cmIndex]
+
 		out.Comments = append(
 			out.Comments,
 			publicComment{Name: cm.Name, Text: cm.Text, When: cm.CreatedAt},
@@ -559,27 +576,18 @@ func HandlePublicPhotoInfo(c *gin.Context) {
 }
 
 // publicPhotoInfoOf is what the public pages and the group galleries show
-// of a picture: no position, folder, path or persons.
+// of a picture: no place, camera, folder, path or persons.
 func publicPhotoInfoOf(p *database.Picture) publicPhotoInfo {
-	place := p.Place
-	if place == "-" {
-		place = ""
-	}
-
 	info := publicPhotoInfo{
-		ID:      p.ID,
-		Name:    p.Location[strings.LastIndexAny(p.Location, `/\`)+1:],
-		Taken:   p.TakenAt,
-		Source:  p.TakenSource,
-		Width:   p.Width,
-		Height:  p.Height,
-		Size:    p.FileSize,
-		Camera:  p.Camera,
-		Lens:    p.Lens,
-		Place:   place,
-		Country: p.Country,
-		Rating:  p.Rating,
-		Tags:    make([]photoInfoTag, 0),
+		ID:     p.ID,
+		Name:   p.Location[strings.LastIndexAny(p.Location, `/\`)+1:],
+		Taken:  p.TakenAt,
+		Source: p.TakenSource,
+		Width:  p.Width,
+		Height: p.Height,
+		Size:   p.FileSize,
+		Rating: p.Rating,
+		Tags:   make([]photoInfoTag, 0),
 	}
 
 	tgs := database.PictureTags(&p.ID)
@@ -591,6 +599,7 @@ func publicPhotoInfoOf(p *database.Picture) publicPhotoInfo {
 				info.Tags,
 				photoInfoTag{Kind: tg.Kind, Value: tg.Value, Label: tg.Value},
 			)
+
 		case "content":
 			info.Tags = append(
 				info.Tags,
@@ -768,9 +777,9 @@ type commentSources struct {
 
 func newCommentSources() *commentSources {
 	return &commentSources{
-		albums:    map[uint]commentSource{},
-		galleries: map[uint]commentSource{},
-		shares:    map[uint]commentSource{},
+		albums:    make(map[uint]commentSource),
+		galleries: make(map[uint]commentSource),
+		shares:    make(map[uint]commentSource),
 	}
 }
 
@@ -779,7 +788,10 @@ func (cs *commentSources) of(cm database.PictureComment) commentSource {
 	if sid := shareVoterLink(cm.Visitor); sid > 0 {
 		return cachedSource(cs.shares, sid, func() commentSource {
 			if sl, err := database.GetShareLinkByID(&sid); err == nil && sl != nil && sl.ID > 0 {
-				return commentSource{tf("Shared link %s", sl.Title), logger.JoinStrings("/share/", sl.Token)}
+				return commentSource{
+					tf("Shared link %s", sl.Title),
+					logger.JoinStrings("/share/", sl.Token),
+				}
 			}
 
 			return commentSource{}
@@ -789,16 +801,21 @@ func (cs *commentSources) of(cm database.PictureComment) commentSource {
 	if gid := galleryVoterGallery(cm.Visitor); gid > 0 {
 		return cachedSource(cs.galleries, gid, func() commentSource {
 			if g, err := database.GetPictureGallery(&gid); err == nil && g != nil && g.ID > 0 {
-				return commentSource{tf("Gallery %s", g.Name), logger.JoinStrings(galleryPrefix, g.Token)}
+				return commentSource{
+					tf("Gallery %s", g.Name),
+					logger.JoinStrings(galleryPrefix, g.Token),
+				}
 			}
 
 			return commentSource{}
 		})
 	}
 
-	return cachedSource(cs.albums, cm.AlbumID, func() commentSource {
-		if a, err := database.GetPictureAlbum(&cm.AlbumID); err == nil && a != nil {
-			return commentSource{a.Name, publicAlbumPath(cm.AlbumID)}
+	albumID := cm.AlbumID // &cm.AlbumID would move the whole comment to the heap
+
+	return cachedSource(cs.albums, albumID, func() commentSource {
+		if a, err := database.GetPictureAlbum(&albumID); err == nil && a != nil {
+			return commentSource{a.Name, publicAlbumPath(albumID)}
 		}
 
 		return commentSource{}

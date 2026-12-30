@@ -179,6 +179,7 @@ func davPlaylist(c *gin.Context, fsys *davFS) bool {
 	for entryIndex := range entries {
 		e := entries[entryIndex]
 		entry := logger.JoinStrings(base, "/", url.PathEscape(e.Name()))
+
 		if e.IsDir() {
 			entry = logger.JoinStrings(entry, "/")
 		}
@@ -199,7 +200,10 @@ func davPlaylist(c *gin.Context, fsys *davFS) bool {
 // HandleWebDAVOptions answers OPTIONS without a login: that the server
 // speaks WebDAV (class 2: locks, which Windows wants) and what it allows.
 func HandleWebDAVOptions(c *gin.Context) {
-	c.Header("Allow", logger.JoinStringsSep(append(slices.Clone(davMethods), davWriteMethods...), ", "))
+	c.Header(
+		"Allow",
+		logger.JoinStringsSep(append(slices.Clone(davMethods), davWriteMethods...), ", "),
+	)
 	c.Header("DAV", "1, 2")
 	c.Header("MS-Author-Via", "DAV")
 	c.Header("Content-Length", "0")
@@ -234,6 +238,7 @@ func davFSOf(acc *userAccess) *davFS {
 	for itemIndex := range items {
 		g := items[itemIndex]
 		media := config.GetSettingsMedia(g.Name)
+
 		if media == nil || g.Shares != nil { // folders can't be filtered by a share's genre or year
 			continue
 		}
@@ -265,6 +270,7 @@ func davFSOf(acc *userAccess) *davFS {
 
 		for folderIndex := range folders {
 			f := folders[folderIndex]
+
 			fsys.dirs[name] = append(fsys.dirs[name], f.name)
 			fsys.roots[logger.JoinStrings(name, "/", f.name)] = f.dir
 		}
@@ -292,7 +298,7 @@ func davAddPictures(fsys *davFS, acc *userAccess) {
 			uploads = append(uploads, davFolder{davName(group), dir})
 		}
 
-		if !acc.CanDownload() {
+		if !acc.mayDownloadGroup(name) {
 			continue
 		}
 
@@ -306,7 +312,12 @@ func davAddPictures(fsys *davFS, acc *userAccess) {
 
 			label = davName(label)
 			for iteration := 2; slices.ContainsFunc(folders, func(f davFolder) bool { return f.name == label }); iteration++ {
-				label = logger.JoinStrings(davName(path.Base(filepath.ToSlash(dir))), " (", strconv.Itoa(iteration), ")")
+				label = logger.JoinStrings(
+					davName(path.Base(filepath.ToSlash(dir))),
+					" (",
+					strconv.Itoa(iteration),
+					")",
+				)
 			}
 
 			folders = append(folders, davFolder{label, dir})
@@ -322,6 +333,7 @@ func davAddPictures(fsys *davFS, acc *userAccess) {
 			// The shared folders; the own album is under Upload.
 			own := acc.uploadDir(name)
 			values := shareValues(acc.sharesOf(name), "folder")
+
 			for valueIndex := range values {
 				f := values[valueIndex]
 				if f != own {
@@ -342,6 +354,7 @@ func davAddPictures(fsys *davFS, acc *userAccess) {
 		entries := folders
 		for entryIndex := range entries {
 			f := entries[entryIndex]
+
 			fsys.dirs[vname] = append(fsys.dirs[vname], f.name)
 			fsys.roots[logger.JoinStrings(vname, "/", f.name)] = f.dir
 		}
@@ -358,6 +371,7 @@ func davAddPictures(fsys *davFS, acc *userAccess) {
 
 	for uploadIndex := range uploads {
 		u := uploads[uploadIndex]
+
 		fsys.dirs[up] = append(fsys.dirs[up], u.name)
 		fsys.roots[logger.JoinStrings(up, "/", u.name)] = u.dir
 		fsys.writable[logger.JoinStrings(up, "/", u.name)] = true
@@ -471,6 +485,7 @@ func (d *davFS) OpenFile(
 		// Only a new file is dropped as a duplicate: an overwritten one is
 		// gone already.
 		var known func(string) string
+
 		if _, err := os.Lstat(target); d.known != nil && errors.Is(err, os.ErrNotExist) {
 			known = d.known
 		}
@@ -631,8 +646,10 @@ func (f *davDir) Readdir(count int) ([]fs.FileInfo, error) {
 
 	out := make([]fs.FileInfo, 0, len(f.entries))
 	items := f.entries
+
 	for itemIndex := range items {
 		e := items[itemIndex]
+
 		out = append(out, davDirInfo(e))
 	}
 

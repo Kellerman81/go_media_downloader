@@ -134,7 +134,7 @@ func (p *Provider) SendNotification(
 
 	endpoint := "/notify"
 	if p.token != "" {
-		endpoint = fmt.Sprintf("/notify/%s", p.token)
+		endpoint = "/notify/" + p.token
 	}
 
 	// If useBaseURL differs from p.baseURL, construct full URL as endpoint
@@ -190,7 +190,12 @@ func (p *Provider) SendNotification(
 
 // TestConnection validates the Apprise server connectivity.
 func (p *Provider) TestConnection(ctx context.Context) error {
-	req, err := http.NewRequestWithContext(ctx, "GET", logger.JoinStrings(p.baseURL, "/"), nil)
+	req, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodGet,
+		logger.JoinStrings(p.baseURL, "/"),
+		nil,
+	)
 	if err != nil {
 		return errors.New(logger.JoinStrings("failed to create request: ", err.Error()))
 	}

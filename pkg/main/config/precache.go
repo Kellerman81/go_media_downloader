@@ -46,7 +46,14 @@ func PrecacheGroups() []*MediaTypeConfig {
 	var groups []*MediaTypeConfig
 
 	listList := [][]MediaTypeConfig{
-		media.Movies, media.Series, media.Music, media.AudioBooks, media.Books, media.Comics, media.Pictures, media.Games,
+		media.Movies,
+		media.Series,
+		media.Music,
+		media.AudioBooks,
+		media.Books,
+		media.Comics,
+		media.Pictures,
+		media.Games,
 	}
 	for listIndex2 := range listList {
 		for listIndex := range listList[listIndex2] {

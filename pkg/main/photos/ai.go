@@ -308,7 +308,14 @@ func AIStatus() (running bool, done int, lastErr string) {
 	return analyzing.Load(), int(analyzedRun.Load()), lastErr
 }
 
-func setAnalyzeErr(msg string) { analyzeLastErr.Store(&msg) }
+func setAnalyzeErr(msg string) { analyzeLastErr.Store(new(msg)) }
+
+// pictureError is a picture the analysis couldn't prepare (unreadable,
+// undecodable), not a failure of the service.
+type pictureError struct{ err error }
+
+func (e *pictureError) Error() string { return e.err.Error() }
+func (e *pictureError) Unwrap() error { return e.err }
 
 // AnalyzeAll has the AI service look at the pictures it hasn't seen (the
 // newest first); it stops when the service fails three times in a row.
@@ -318,6 +325,11 @@ func AnalyzeAll(ctx context.Context) {
 		return
 	}
 
+	analyzeWith(ctx, g.PhotoAIURL)
+}
+
+// analyzeWith is AnalyzeAll with the service at url.
+func analyzeWith(ctx context.Context, url string) {
 	analyzeMu.Lock()
 	defer analyzeMu.Unlock()
 
@@ -327,14 +339,14 @@ func AnalyzeAll(ctx context.Context) {
 
 	defer analyzing.Store(false)
 
-	client := immichml.New(g.PhotoAIURL)
+	client := immichml.New(url)
 
 	labels, err := contentVectors(ctx, client)
 	if err != nil {
 		setAnalyzeErr(logger.JoinStrings("AI service not reachable: ", err.Error()))
 		logger.Logtype("warn", 0).
 			Err(err).
-			Str("url", g.PhotoAIURL).
+			Str("url", url).
 			Msg("Photos: AI service not reachable")
 
 		return
@@ -345,6 +357,7 @@ func AnalyzeAll(ctx context.Context) {
 	items := database.PicturePersons()
 	for itemIndex := range items {
 		p := items[itemIndex]
+
 		persons = append(
 			persons,
 			&person{id: p.ID, name: p.Name, mean: normalize(bytesVec(p.Embedding)), faces: p.Faces},
@@ -361,14 +374,22 @@ func AnalyzeAll(ctx context.Context) {
 		}
 	}()
 
-	database.RetryFailedAnalysis()
-
-	done, fails := 0, 0
+	done, fails, retried := 0, 0, false
 
 	for ctx.Err() == nil {
 		batch := database.PicturesToAnalyze(new(50))
 		if len(batch) == 0 {
-			break
+			if retried {
+				break
+			}
+
+			// The ones that failed before come last: tried first, a few
+			// that always fail stopped every run before the new ones.
+			retried = true
+
+			database.RetryFailedAnalysis()
+
+			continue
 		}
 
 		for batchIndex := range batch {
@@ -376,10 +397,22 @@ func AnalyzeAll(ctx context.Context) {
 				return
 			}
 
-			if err := analyzePicture(ctx, client, &batch[batchIndex], labels, &persons); err != nil {
+			if err := analyzePicture(
+				ctx,
+				client,
+				&batch[batchIndex],
+				labels,
+				&persons,
+			); err != nil {
 				database.SetPictureAIState(&batch[batchIndex].ID, new(2))
 
-				fails++
+				// A picture that can't be read or decoded says nothing
+				// about the service: counting it, the same few broken
+				// newest pictures stopped every run before the rest.
+				var pe *pictureError
+				if !errors.As(err, &pe) {
+					fails++
+				}
 
 				logger.Logtype("warn", 0).
 					Err(err).
@@ -387,7 +420,9 @@ func AnalyzeAll(ctx context.Context) {
 					Msg("Photos: AI analysis failed")
 
 				if fails >= 3 {
-					setAnalyzeErr(logger.JoinStrings("stopped after 3 failures in a row: ", err.Error()))
+					setAnalyzeErr(
+						logger.JoinStrings("stopped after 3 failures in a row: ", err.Error()),
+					)
 
 					return
 				}
@@ -423,7 +458,7 @@ func analyzePicture(
 ) error {
 	img, err := analysisImage(ctx, p)
 	if err != nil {
-		return err
+		return &pictureError{err: err}
 	}
 
 	res, err := client.Image(ctx, img, faceMinScore)
@@ -497,8 +532,12 @@ func analyzePicture(
 
 // FaceImage is a square picture of a face (made once, kept in the cache).
 func FaceImage(ctx context.Context, f *database.PictureFace) (string, error) {
-	out := filepath.Join(CacheDir(), "faces", logger.JoinStrings(strconv.FormatUint(uint64(f.ID), 10), ".webp"))
-	if _, err := os.Stat(out); err == nil {
+	out := filepath.Join(
+		CacheDir(),
+		"faces",
+		logger.JoinStrings(strconv.FormatUint(uint64(f.ID), 10), ".webp"),
+	)
+	if Made(out) {
 		return out, nil
 	}
 

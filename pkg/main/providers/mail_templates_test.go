@@ -50,7 +50,9 @@ func TestMailTemplates(t *testing.T) {
 		}
 
 		wants := []string{
-			"Go Media", "Downloader", `src="https://media.example.org/static/img/icons/icon-192x192.png"`,
+			"Go Media",
+			"Downloader",
+			`src="https://media.example.org/static/img/icons/icon-192x192.png"`,
 			`href="https://media.example.org/"`,
 		}
 		for wantIndex := range wants {
@@ -146,7 +148,10 @@ func TestMailIcon(t *testing.T) {
 	useMailSettings(t, "https://media.example.org", "", icon)
 
 	for _, inline := range []bool{true, false} {
-		if src, img := mailIcon(inline); src != "https://media.example.org/brand/icon" || img != nil {
+		if src, img := mailIcon(
+			inline,
+		); src != "https://media.example.org/brand/icon" ||
+			img != nil {
 			t.Fatalf("linked (inline %v): %q %+v", inline, src, img)
 		}
 	}
@@ -156,7 +161,8 @@ func TestMailIcon(t *testing.T) {
 		"account_approved",
 		map[string]any{"User": "anna", "Password": "x"},
 	)
-	if err != nil || !strings.Contains(m.HTML, `src="https://media.example.org/brand/icon"`) || len(m.Inline) != 0 {
+	if err != nil || !strings.Contains(m.HTML, `src="https://media.example.org/brand/icon"`) ||
+		len(m.Inline) != 0 {
 		t.Fatalf("linked mail: %v %d %s", err, len(m.Inline), m.HTML)
 	}
 

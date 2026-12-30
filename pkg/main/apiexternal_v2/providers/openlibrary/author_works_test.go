@@ -96,9 +96,15 @@ func TestAuthorWorksPages(t *testing.T) {
 		docs := make([]olSearchDoc, n)
 		for docIndex := range docs {
 			docs[docIndex] = olSearchDoc{
-				Key: "/works/OL" + strconv.Itoa(off+docIndex) + "W", Title: "Book " + strconv.Itoa(off+docIndex),
-				FirstPublishYear: 1970 + docIndex, EditionCount: 1, Language: []string{"eng"},
-				AuthorName: []string{"Ken Follett"}, AuthorKey: []string{"OL229268A"},
+				Key: "/works/OL" + strconv.Itoa(
+					off+docIndex,
+				) + "W",
+				Title:            "Book " + strconv.Itoa(off+docIndex),
+				FirstPublishYear: 1970 + docIndex,
+				EditionCount:     1,
+				Language:         []string{"eng"},
+				AuthorName:       []string{"Ken Follett"},
+				AuthorKey:        []string{"OL229268A"},
 			}
 		}
 

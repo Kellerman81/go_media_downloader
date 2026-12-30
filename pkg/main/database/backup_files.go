@@ -2,9 +2,13 @@ package database
 
 import (
 	"database/sql"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
+	"maps"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // BackupFile is a library file of a backup target ([[backup]]): queued,
@@ -65,7 +69,10 @@ func QueueBackupFiles(target, group, table, root, since string, until time.Time,
 		args = append(args, since)
 	}
 
-	q = logger.JoinStrings(q, " and not exists (select 1 from backup_files b where b.target = ? and b.location = f.location) limit ?")
+	q = logger.JoinStrings(
+		q,
+		" and not exists (select 1 from backup_files b where b.target = ? and b.location = f.location) limit ?",
+	)
 
 	args = append(args, target, limit)
 
@@ -167,6 +174,106 @@ func DeleteBackupFile(id *uint) { ExecN("delete from backup_files where id = ?",
 // RetryBackupFiles lets the target's failed copies run again.
 func RetryBackupFiles(target *string) {
 	ExecN("update backup_files set attempts = 0 where target = ? and uploaded_at is null", target)
+}
+
+// RenameBackupTargets moves the records and start dates of renamed targets
+// (old to new name). Records an earlier target of the new name left are
+// dropped, else its files would count as copied; those of files only the
+// backup has stay.
+func RenameBackupTargets(names map[string]string) error {
+	return renameEntries(names, func(exec renameExec, from, to *string) error {
+		if err := exec("update backup_files set target = ? where target = ?", to, from); err != nil {
+			return err
+		}
+
+		return exec("update backup_targets set name = ? where name = ?", to, from)
+	}, func(exec renameExec, from, to *string) error {
+		// The derived table is for MySQL, which can't read the table it
+		// deletes from.
+		if err := exec(
+			`delete from backup_files where target = ? and (removed_at is null or location in
+			(select location from (select location from backup_files where target = ?) moved))`,
+			to,
+			from,
+		); err != nil {
+			return err
+		}
+
+		return exec("delete from backup_targets where name = ?", to)
+	})
+}
+
+type renameExec func(querystring string, args ...any) error
+
+// renameEntries renames in one transaction and through a name of its own per
+// entry, so that two entries can swap names. clean runs before an entry gets
+// its new name.
+func renameEntries(names map[string]string, move, clean func(exec renameExec, from, to *string) error) error {
+	if len(names) == 0 {
+		return nil
+	}
+
+	return ExecNTx(func(exec func(querystring string, args ...any) error) error {
+		return renameEntriesTx(exec, names, move, clean)
+	})
+}
+
+func renameEntriesTx(
+	exec renameExec,
+	names map[string]string,
+	move, clean func(exec renameExec, from, to *string) error,
+) error {
+	from := slices.Sorted(maps.Keys(names))
+	put := func(from, to *string) error {
+		if clean != nil {
+			if err := clean(exec, from, to); err != nil {
+				return err
+			}
+		}
+
+		return move(exec, from, to)
+	}
+
+	// Entries that get the old name of another one (or their own in another
+	// case) wait under a temporary name.
+	temp := make([]string, len(from))
+
+	for i := range from {
+		to := names[from[i]]
+		if !slices.ContainsFunc(from, func(f string) bool { return strings.EqualFold(f, to) }) {
+			continue
+		}
+
+		// A group's name keeps its type (movie_).
+		prefix, _, _ := strings.Cut(from[i], "_")
+
+		temp[i] = logger.JoinStrings(prefix, "_|rename|", strconv.Itoa(i))
+		if err := move(exec, &from[i], &temp[i]); err != nil {
+			return err
+		}
+	}
+
+	for i := range from {
+		if temp[i] != "" {
+			continue
+		}
+
+		if err := put(&from[i], new(names[from[i]])); err != nil {
+			return err
+		}
+	}
+
+	for i := range from {
+		if temp[i] == "" {
+			continue
+		}
+
+		if err := put(&temp[i], new(names[from[i]])); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 // DropLibraryFile removes the file row of a file that only the backup has

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/tmdb"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 	"github.com/gin-gonic/gin"
@@ -32,7 +33,10 @@ var tmdbPending struct {
 // tmdbPendingTTL is how long an approval may take.
 const tmdbPendingTTL = 15 * time.Minute
 
-func adminPageTMDBAuth(c *gin.Context) {
+func adminPageTMDBAuth(c *gin.Context) { sendTMDBAuthPage(c, authNoticeOf(c), "") }
+
+// sendTMDBAuthPage shows the page; entered is a key that wasn't accepted.
+func sendTMDBAuthPage(c *gin.Context, notice authNotice, entered string) {
 	var buf strings.Builder
 
 	_ = page(c,
@@ -40,7 +44,7 @@ func adminPageTMDBAuth(c *gin.Context) {
 		false,
 		false,
 		true,
-		renderTMDBAuthPage(getCSRFToken(c), c.Query("msg")),
+		renderTMDBAuthPage(getCSRFToken(c), notice, entered, tmdbAuthStatus(c.Request.Context())),
 	).
 		Render(&buf)
 
@@ -48,7 +52,13 @@ func adminPageTMDBAuth(c *gin.Context) {
 	c.String(http.StatusOK, buf.String())
 }
 
-func renderTMDBAuthPage(csrf, msg string) gomponents.Node {
+func renderTMDBAuthPage(
+	csrf string,
+	notice authNotice,
+	entered string,
+	status authStatus,
+) gomponents.Node {
+	ready := tmdb.IsReadAccessToken(config.GetSettingsGeneral().TheMovieDBApiKey)
 	token := providers.GetTMDBUserToken()
 
 	form := func(action, label, class string) gomponents.Node {
@@ -58,15 +68,12 @@ func renderTMDBAuthPage(csrf, msg string) gomponents.Node {
 			html.Class("d-inline me-2"),
 			html.Input(html.Type("hidden"), html.Name("csrf_token"), html.Value(csrf)),
 			html.Input(html.Type("hidden"), html.Name("action"), html.Value(action)),
-			html.Button(html.Type("submit"), html.Class(logger.JoinStrings("btn ", class)), gomponents.Text(label)),
-		)
-	}
-
-	status := html.Span(html.Class("badge bg-danger"), gomponents.Text("Not authorized"))
-	if token != nil {
-		status = html.Span(
-			html.Class("badge bg-success"),
-			gomponents.Text(logger.JoinStrings("Authorized (account ", token.AccountID, ")")),
+			html.Button(
+				html.Type("submit"),
+				html.Class(logger.JoinStrings("btn ", class)),
+				gomponents.If(action == "start" && !ready, html.Disabled()),
+				gomponents.Text(label),
+			),
 		)
 	}
 
@@ -77,16 +84,18 @@ func renderTMDBAuthPage(csrf, msg string) gomponents.Node {
 			"TMDB Authentication",
 			"Lists whose list_sync is export or both add the titles of their media list to a TMDB list of your account. TMDB asks you once to approve the app; the approval is kept in tmdb_token.json next to the config.",
 		),
-		gomponents.If(msg != "", html.Div(html.Class("alert alert-info"), gomponents.Text(msg))),
+		notice.node(),
+		tmdbKeySetup(csrf, entered).node(),
 		html.Div(
 			html.Class("card border-0 shadow-sm"),
 			html.Div(
 				html.Class("card-body"),
-				html.P(gomponents.Text("Status: "), status),
+				html.H5(html.Class("card-title fw-bold"), gomponents.Text("Step 2: Authorize")),
+				status.node(),
 				html.P(
 					html.Class("small text-muted"),
 					gomponents.Text(
-						"Needs the TMDB API Read Access Token as themoviedb_apikey (General configuration). The TMDB list to sync is the first tmdb_list of the list.",
+						"Only needed for lists the app may change (list_sync export or both); movie data works with the token of step 1 alone. The TMDB list to sync is the first tmdb_list of the list.",
 					),
 				),
 				form(
@@ -103,11 +112,14 @@ func renderTMDBAuthPage(csrf, msg string) gomponents.Node {
 	)
 }
 
-// HandleTMDBAuth starts the approval (action=start) or removes the
-// authorization (action=revoke).
+// HandleTMDBAuth saves the app's token (action=save_keys), starts the
+// approval (action=start) or removes the authorization (action=revoke).
 func HandleTMDBAuth(c *gin.Context) {
 	back := func(msg string) {
-		c.Redirect(http.StatusSeeOther, logger.JoinStrings("/admin/tmdbauth?msg=", url.QueryEscape(msg)))
+		c.Redirect(
+			http.StatusSeeOther,
+			logger.JoinStrings("/admin/tmdbauth?msg=", url.QueryEscape(msg)),
+		)
 	}
 
 	p := providers.GetTMDB()
@@ -122,9 +134,12 @@ func HandleTMDBAuth(c *gin.Context) {
 
 		back("The TMDB authorization was removed.")
 
+	case "save_keys":
+		handleSaveTMDBKey(c)
+
 	case "start":
-		if p == nil {
-			back("TMDB isn't set up: enter themoviedb_apikey in the General configuration.")
+		if p == nil || !tmdb.IsReadAccessToken(config.GetSettingsGeneral().TheMovieDBApiKey) {
+			back("Enter the API Read Access Token in step 1 first.")
 
 			return
 		}
@@ -136,7 +151,11 @@ func HandleTMDBAuth(c *gin.Context) {
 		if err != nil {
 			logger.Logtype("warn", 0).Err(err).Msg("TMDB: no request token")
 			back(
-				logger.JoinStrings("TMDB refused: ", err.Error(), " (themoviedb_apikey must be the API Read Access Token)"),
+				logger.JoinStrings(
+					"TMDB refused: ",
+					err.Error(),
+					" (check the API Read Access Token in step 1)",
+				),
 			)
 
 			return
@@ -184,5 +203,8 @@ func HandleTMDBAuthCallback(c *gin.Context) {
 		}
 	}
 
-	c.Redirect(http.StatusSeeOther, logger.JoinStrings("/admin/tmdbauth?msg=", url.QueryEscape(msg)))
+	c.Redirect(
+		http.StatusSeeOther,
+		logger.JoinStrings("/admin/tmdbauth?msg=", url.QueryEscape(msg)),
+	)
 }

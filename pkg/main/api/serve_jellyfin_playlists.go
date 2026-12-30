@@ -129,7 +129,7 @@ func jfPlaylistItemOf(p *database.Playlist) jfItem {
 }
 
 // jfPlaylistList lists the playlists the account sees, then its saved
-// views as smart playlists.
+// views as smart playlists and its DJ playlists.
 func jfPlaylistList(c *gin.Context) []jfItem {
 	user := accName(accessOf(c))
 	lists := database.GetPlaylists(&user)
@@ -138,23 +138,32 @@ func jfPlaylistList(c *gin.Context) []jfItem {
 
 	for listIndex := range lists {
 		p := lists[listIndex]
+
 		out = append(out, jfPlaylistItemOf(&p))
 	}
 
 	for viewIndex := range views {
 		v := views[viewIndex]
-		out = append(out, jfSmartItem(&v))
+
+		out = append(out, jfSmartItem(c, &v))
+	}
+
+	mixes := djPlaylists(accessOf(c), requestLanguage(c))
+	djMixAll(accessOf(c), mixes)
+
+	for mixIndex := range mixes {
+		out = append(out, jfDJItem(c, &mixes[mixIndex]))
 	}
 
 	return out
 }
 
-// jfSmartItem describes a saved view as a playlist.
-func jfSmartItem(v *savedView) jfItem {
+// jfVirtualPlaylist is a playlist made of rules, not kept in the database.
+func jfVirtualPlaylist(name, id string) jfItem {
 	return jfItem{
-		Name:              v.Name,
+		Name:              name,
 		ServerID:          jfServerID(),
-		ID:                jfID(jfSmart, smartID(v)),
+		ID:                id,
 		Type:              "Playlist",
 		IsFolder:          true,
 		LocationType:      "FileSystem",
@@ -163,11 +172,28 @@ func jfSmartItem(v *savedView) jfItem {
 		ImageTags:         make(map[string]string),
 		BackdropImageTags: make([]string, 0),
 		PlayAccess:        "Full",
-		SortName:          strings.ToLower(v.Name),
+		SortName:          strings.ToLower(name),
 	}
 }
 
-// jfSmartEntries answers what a saved view finds (a page of it).
+// jfSmartItem describes a saved view as a playlist; one of music as a
+// music playlist with its number of songs and duration.
+func jfSmartItem(c *gin.Context, v *savedView) jfItem {
+	it := jfVirtualPlaylist(v.Name, jfID(jfSmart, smartID(v)))
+
+	if albums, ok := smartAlbums(accessOf(c), requestLanguage(c), v); ok {
+		songs, seconds := smartTotals(albums)
+
+		it.MediaType = "Audio"
+		it.ChildCount, it.RecursiveItemCount = songs, songs
+		it.RunTimeTicks = ticks(seconds)
+	}
+
+	return it
+}
+
+// jfSmartEntries answers what a saved view finds (a page of it): for music
+// the songs of the albums, which is what a playlist of a music app holds.
 func jfSmartEntries(c *gin.Context, id string, start, limit int) bool {
 	code, n, ok := parseJFID(id)
 	if !ok || code != jfSmart {
@@ -181,7 +207,24 @@ func jfSmartEntries(c *gin.Context, id string, start, limit int) bool {
 		return false
 	}
 
-	kind, rows := smartRows(acc, requestLanguage(c), v)
+	var (
+		kind byte
+		rows []jfRow
+	)
+
+	if albums, music := smartAlbums(acc, requestLanguage(c), v); music {
+		kind, rows = jfTrack, smartSongs(acc, albums)
+	} else {
+		kind, rows = smartRows(acc, requestLanguage(c), v)
+	}
+
+	total := len(rows)
+
+	rows = rows[min(max(start, 0), total):]
+
+	if limit > 0 && len(rows) > limit {
+		rows = rows[:limit]
+	}
 
 	var items []jfItem
 
@@ -189,17 +232,88 @@ func jfSmartEntries(c *gin.Context, id string, start, limit int) bool {
 		items = jfBuild(c, jfKinds[kind], rows)
 	}
 
-	total := len(items)
-
-	items = items[min(max(start, 0), total):]
-
-	if limit > 0 && len(items) > limit {
-		items = items[:limit]
-	}
-
 	jfResult(c, items, total, start)
 
 	return true
+}
+
+// jfDJItem describes a DJ playlist.
+func jfDJItem(c *gin.Context, p *djPlaylist) jfItem {
+	it := jfVirtualPlaylist(p.Name, jfID(jfDJ, p.ID))
+
+	acc := accessOf(c)
+	rows := djTracks(acc, djMix(acc, p.List, p.Style))
+
+	var seconds float64
+	for rowIndex := range rows {
+		seconds += rows[rowIndex].Runtime
+	}
+
+	it.MediaType = "Audio"
+	it.ChildCount, it.RecursiveItemCount = len(rows), len(rows)
+	it.RunTimeTicks = ticks(seconds)
+
+	return it
+}
+
+// jfDJEntries answers the songs of a DJ playlist (a page of them).
+func jfDJEntries(c *gin.Context, id string, start, limit int) bool {
+	code, n, ok := parseJFID(id)
+	if !ok || code != jfDJ {
+		return false
+	}
+
+	acc := accessOf(c)
+
+	p, ok := djPlaylistByID(acc, requestLanguage(c), n)
+	if !ok {
+		return false
+	}
+
+	ids := djMix(acc, p.List, p.Style)
+	rows := djTracks(acc, ids)
+	total := len(rows)
+
+	rows = rows[min(max(start, 0), total):]
+
+	if limit > 0 && len(rows) > limit {
+		rows = rows[:limit]
+	}
+
+	jfResult(c, jfBuild(c, jfKinds[jfTrack], rows), total, start)
+
+	return true
+}
+
+// jfInstantMix answers songs that sound like a track, one of an album's or
+// artist's, or the songs of a DJ playlist.
+func jfInstantMix(c *gin.Context, p map[string]string) {
+	code, n, ok := parseJFID(p["id"])
+	acc := accessOf(c)
+
+	switch {
+	case ok && code == jfDJ && jfDJEntries(c, p["id"], 0, jfInt(c, "limit")):
+		return
+	case ok && (code == jfAlbum || code == jfArtist):
+		n = djTrackOf(acc, code, n)
+	case !ok || code != jfTrack:
+		n = 0
+	}
+
+	if n == 0 {
+		jfResult(c, nil, 0, 0)
+
+		return
+	}
+
+	count := jfInt(c, "limit")
+	if count <= 0 {
+		count = 100
+	}
+
+	// The song itself first, as Jellyfin does.
+	rows := djTracks(acc, append([]uint{uint(n)}, djSimilar(c, uint(n), count-1)...))
+	jfResult(c, jfBuild(c, jfKinds[jfTrack], rows), len(rows), 0)
 }
 
 // jfPlaylistOf is a playlist the account may see.
@@ -282,8 +396,12 @@ func playlistEntries(acc *userAccess, groups []libGroup, id uint, lang string) [
 		rows, _ := jfRows(
 			k,
 			jfQuery{
-				Groups:  groups,
-				Cond:    logger.JoinStrings(" AND x.id IN (?", strings.Repeat(", ?", len(list)-1), ")"),
+				Groups: groups,
+				Cond: logger.JoinStrings(
+					" AND x.id IN (?",
+					strings.Repeat(", ?", len(list)-1),
+					")",
+				),
 				Args:    list,
 				NoTotal: true,
 			},
@@ -291,7 +409,11 @@ func playlistEntries(acc *userAccess, groups []libGroup, id uint, lang string) [
 		items := jfItems(k, rows, jfServerID(), lang)
 
 		for rowIndex := range rows {
-			found[key{code, rows[rowIndex].ID}] = playlistEntry{Code: code, Row: rows[rowIndex], Item: items[rowIndex]}
+			found[key{code, rows[rowIndex].ID}] = playlistEntry{
+				Code: code,
+				Row:  rows[rowIndex],
+				Item: items[rowIndex],
+			}
 		}
 	}
 
@@ -337,7 +459,8 @@ func jfPlaylistEntries(c *gin.Context, p *database.Playlist, start, limit int) {
 }
 
 func jfGetPlaylistItems(c *gin.Context, p map[string]string) {
-	if jfSmartEntries(c, p["id"], jfInt(c, "startIndex"), jfInt(c, "limit")) {
+	if jfSmartEntries(c, p["id"], jfInt(c, "startIndex"), jfInt(c, "limit")) ||
+		jfDJEntries(c, p["id"], jfInt(c, "startIndex"), jfInt(c, "limit")) {
 		return
 	}
 
@@ -380,7 +503,7 @@ func jfAddToPlaylist(c *gin.Context, id uint, ids []string) error {
 	}
 
 	acc := accessOf(c)
-	_, err := database.AddPlaylistItems(new(accName(acc)), &id, playlistItemsFor(acc, in))
+	_, err := database.AddPlaylistItems(new(accName(acc)), new(id), playlistItemsFor(acc, in))
 
 	return err
 }
@@ -478,6 +601,11 @@ func jfDeleteItem(c *gin.Context, p map[string]string) {
 }
 
 func init() {
+	mixes := []string{"items/{id}/instantmix", "songs/{id}/instantmix", "albums/{id}/instantmix", "artists/{id}/instantmix", "playlists/{id}/instantmix"}
+	for mixIndex := range mixes {
+		jfRoute2(http.MethodGet, mixes[mixIndex], false, jfInstantMix)
+	}
+
 	jfRoute2(http.MethodPost, "playlists", false, jfCreatePlaylist)
 	jfRoute2(http.MethodGet, "playlists/{id}/items", false, jfGetPlaylistItems)
 	// The playlists are the account's own: it may edit them.

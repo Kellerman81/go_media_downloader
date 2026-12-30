@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -765,6 +766,11 @@ func matchAudiobookFolder(
 
 	isVA := IsVariousArtists(artist)
 
+	var asinMatchID uint
+	if asinMatch != nil {
+		asinMatchID = asinMatch.ID
+	}
+
 	validABMatches := runAudiobookCandidatePass(
 		ctx,
 		bestCandidates,
@@ -773,6 +779,7 @@ func matchAudiobookFolder(
 		albumTitle,
 		artist,
 		fileCount,
+		asinMatchID,
 		data,
 		cfgp,
 	)
@@ -867,7 +874,14 @@ func findOrImportAudiobookByASIN(
 		return nil
 	}
 
-	if dbID, err := JobImportAudiobooks(ctx, new(asin), cfgp, listid, true); err != nil || dbID == 0 {
+	if dbID, err := JobImportAudiobooks(
+		ctx,
+		new(asin),
+		cfgp,
+		listid,
+		true,
+	); err != nil ||
+		dbID == 0 {
 		return nil
 	}
 
@@ -1640,7 +1654,8 @@ func searchAndImportAlternativeRelease(
 				if !strings.EqualFold(searchArtist, VariousArtistsName) {
 					artistMatch := false
 					for artistIndex := range releases[releaseIndex].Artists {
-						if strings.EqualFold(releases[releaseIndex].Artists[artistIndex].Name, searchArtist) {
+						// namesMatch: "Motörhead" is "Motorhead".
+						if namesMatch(releases[releaseIndex].Artists[artistIndex].Name, searchArtist) {
 							artistMatch = true
 							break
 						}
@@ -1877,7 +1892,8 @@ func searchAndImportAlternativeRelease(
 		if err == nil {
 			for resultIndex := range results {
 				release, fetchErr := dg.GetReleaseByID(ctx, results[resultIndex].DiscogsID)
-				if fetchErr != nil || release == nil || len(release.Tracks) != *fileCount {
+				if fetchErr != nil || release == nil || len(release.Tracks) != *fileCount ||
+					!alternativeReleaseFits(release, *albumTitle, searchArtist) {
 					continue
 				}
 
@@ -1995,7 +2011,8 @@ func searchAndImportAlternativeRelease(
 				}
 
 				release, fetchErr := dz.GetAlbumByID(ctx, results[resultIndex2].DeezerID)
-				if fetchErr != nil || release == nil || len(release.Tracks) != *fileCount {
+				if fetchErr != nil || release == nil || len(release.Tracks) != *fileCount ||
+					!alternativeReleaseFits(release, *albumTitle, searchArtist) {
 					continue
 				}
 
@@ -2111,12 +2128,22 @@ func replaceExistingRelease(
 	// 	Str("newMusicBrainzID", newMusicBrainzID).
 	// 	Msg("DEBUG: Replacing existing release with alternative")
 
+	// Lock before touching the row: deleting the tracks and then finding the
+	// new release busy in another job would leave the album empty.
+	if !startJobIfAbsent(*newMusicBrainzID) {
+		return *existingDBID, false
+	}
+
+	defer endJob(*newMusicBrainzID)
+
 	// Update the existing dbalbum's musicbrainz_release_id
 	database.ExecN(
 		"UPDATE dbalbums SET musicbrainz_release_id = ? WHERE id = ?",
 		newMusicBrainzID,
 		existingDBID,
 	)
+
+	trackRatings := database.AlbumTrackRatings(existingDBID)
 
 	// Delete old tracks so they can be re-imported with correct data
 	database.ExecN(
@@ -2128,12 +2155,6 @@ func replaceExistingRelease(
 	// would skip it: with addnew=true it only refreshes freshly inserted rows,
 	// and with addnew=false the UPDATE above has just bumped updated_at via
 	// trigger, so shouldUpdateMetadata would say "recently updated".
-	if !startJobIfAbsent(*newMusicBrainzID) {
-		return *existingDBID, true
-	}
-
-	defer endJob(*newMusicBrainzID)
-
 	var dbalbum database.Dbalbum
 
 	if err := dbalbum.GetDbalbumByIDP(existingDBID); err != nil {
@@ -2154,6 +2175,7 @@ func replaceExistingRelease(
 	}
 
 	updateDbalbum(&dbalbum)
+	database.RestoreTrackRatings(existingDBID, trackRatings)
 
 	if listid >= 0 && listid < len(cfgp.Lists) {
 		if err := CheckaddAlbumEntry(
@@ -2172,6 +2194,33 @@ func replaceExistingRelease(
 	return *existingDBID, true
 }
 
+// discogsArtistSuffix is the number Discogs adds to tell artists of the
+// same name apart ("Nirvana (2)").
+var discogsArtistSuffix = regexp.MustCompile(` \(\d+\)$`)
+
+// alternativeReleaseFits reports whether a Discogs or Deezer release is the
+// album searched for, as the MusicBrainz path checks it: the title matches
+// and, unless it's a various-artists album, one of its artists. Track count
+// and runtime alone (Discogs often has no durations) would take another
+// album of the artist with as many tracks.
+func alternativeReleaseFits(release *apiexternal_v2.ReleaseDetails, title, artist string) bool {
+	if !namesMatch(release.Title, title) {
+		return false
+	}
+
+	if strings.EqualFold(artist, VariousArtistsName) {
+		return true
+	}
+
+	for i := range release.Artists {
+		if namesMatch(discogsArtistSuffix.ReplaceAllLiteralString(release.Artists[i].Name, ""), artist) {
+			return true
+		}
+	}
+
+	return false
+}
+
 // replaceExistingAudiobookRelease replaces an existing dbaudiobook entry with a new Audible edition.
 // It updates the ASIN, deletes all child rows (chapters, authors, narrators, titles), then
 // force-refreshes the metadata of the existing row and repopulates the child rows.
@@ -2182,6 +2231,13 @@ func replaceExistingAudiobookRelease(
 	cfgp *config.MediaTypeConfig,
 	listid int,
 ) (uint, bool) {
+	// Lock before touching the row (see replaceExistingRelease).
+	if !startJobIfAbsent(*newASIN) {
+		return *existingDBID, false
+	}
+
+	defer endJob(*newASIN)
+
 	// Update the ASIN on the existing row
 	database.ExecN("UPDATE dbaudiobooks SET asin = ? WHERE id = ?", newASIN, existingDBID)
 
@@ -2194,12 +2250,6 @@ func replaceExistingAudiobookRelease(
 	// JobImportAudiobooks can't be used here: the UPDATE above bumps updated_at
 	// via trigger so its shouldUpdateMetadata gate skips the refresh, and it never
 	// repopulates the child rows that were just deleted.
-	if !startJobIfAbsent(*newASIN) {
-		return *existingDBID, true
-	}
-
-	defer endJob(*newASIN)
-
 	var dbaudiobook database.Dbaudiobook
 
 	if err := dbaudiobook.GetDbaudiobookByIDP(existingDBID); err != nil {
@@ -2451,7 +2501,11 @@ func findSingleAudiobookFileMatch(f *singleAudiobookFile) *database.AudiobookSea
 
 	pairs := singleAudiobookSearchPairs(f)
 	for pairIndex := range pairs {
-		matches, err := database.FindAudiobooksByTitleAuthor(&pairs[pairIndex].title, &pairs[pairIndex].author, 5)
+		matches, err := database.FindAudiobooksByTitleAuthor(
+			&pairs[pairIndex].title,
+			&pairs[pairIndex].author,
+			5,
+		)
 		if err != nil || len(matches) == 0 {
 			continue
 		}
@@ -2459,7 +2513,8 @@ func findSingleAudiobookFileMatch(f *singleAudiobookFile) *database.AudiobookSea
 		best := bestNameMatch(pairs[pairIndex].title, len(matches),
 			func(j int) string { return matches[j].Title },
 			func(j int) bool {
-				return matches[j].Author == "" || namesMatch(matches[j].Author, pairs[pairIndex].author)
+				return matches[j].Author == "" ||
+					namesMatch(matches[j].Author, pairs[pairIndex].author)
 			})
 		if best != -1 {
 			return matches[best]

@@ -19,7 +19,8 @@ func TestCloneMediaConfig(t *testing.T) {
 
 	v := reflect.ValueOf(&live).Elem()
 	for numFieldIndex := range v.NumField() {
-		v.Field(numFieldIndex).Set(reflect.ValueOf([]config.MediaTypeConfig{{Name: v.Type().Field(numFieldIndex).Name}}))
+		v.Field(numFieldIndex).
+			Set(reflect.ValueOf([]config.MediaTypeConfig{{Name: v.Type().Field(numFieldIndex).Name}}))
 	}
 
 	out := reflect.ValueOf(cloneMediaConfig(&live))

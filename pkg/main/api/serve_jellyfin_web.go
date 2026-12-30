@@ -38,7 +38,13 @@ func jfWebSource(version string) string {
 		return jfWebURL
 	}
 
-	return logger.JoinStrings("https://repo.jellyfin.org/files/server/portable/stable/v", version, "/any/jellyfin_", version, ".tar.gz")
+	return logger.JoinStrings(
+		"https://repo.jellyfin.org/files/server/portable/stable/v",
+		version,
+		"/any/jellyfin_",
+		version,
+		".tar.gz",
+	)
 }
 
 // jfWebVersionFile names the web client version the Cache Manager installed.
@@ -66,7 +72,10 @@ func jfWebVersion() string {
 // jfWebDirOf is the folder of a version's web client (next to the cover
 // cache, like the HLS conversions).
 func jfWebDirOf(version string) string {
-	return filepath.Join(filepath.Dir(filepath.Clean(coverCacheDir())), logger.JoinStrings("jellyfin-web-", version))
+	return filepath.Join(
+		filepath.Dir(filepath.Clean(coverCacheDir())),
+		logger.JoinStrings("jellyfin-web-", version),
+	)
 }
 
 // jfWebDir is the web client's folder.

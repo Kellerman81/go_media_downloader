@@ -75,7 +75,9 @@ func gameFileName(g *config.MediaTypeConfig, w *database.GameWanted) string {
 		}
 	}
 
-	return strings.TrimSpace(fileNameReplacer.Replace(filepath.Base(name)))
+	// The replacer turns a slash of the title ("Fate/Grand Order") into a
+	// dash; filepath.Base first would cut the title at it.
+	return strings.TrimSpace(fileNameReplacer.Replace(name))
 }
 
 // TestNaming renders a games naming template with a sample game (the naming

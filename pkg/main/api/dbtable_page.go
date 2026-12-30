@@ -21,6 +21,7 @@ func buildDatabaseTableSelect() gomponents.Node {
 	)
 	for tableIndex := range tables {
 		t := tables[tableIndex]
+
 		options = append(
 			options,
 			gomponents.El("option", gomponents.Attr("value", t), gomponents.Text(t)),
@@ -176,6 +177,7 @@ func adminAddModal(tableName string, csrfToken string) gomponents.Node {
 	for tableColumnIndex := range tableColumns {
 		col := tableColumns[tableColumnIndex]
 		columnName := col.Name
+
 		if strings.Contains(col.Name, " as ") {
 			columnName = strings.Split(col.Name, " as ")[1]
 		}
@@ -730,7 +732,7 @@ func getDropdownOptionByID(tableName, fieldName string, id *int) *map[string]any
 			typeFilter = ""
 		}
 
-		query := fmt.Sprintf("SELECT id, name FROM qualities WHERE id = ?%s", typeFilter)
+		query := "SELECT id, name FROM qualities WHERE id = ?" + typeFilter
 		if quality, err := database.Structscan[database.Qualities](query, false, id); err == nil {
 			return createSelect2OptionPtr(quality.ID, quality.Name)
 		}
@@ -953,6 +955,7 @@ func renderTableEditForm(
 	for tableColumnIndex := range tableColumns {
 		col := tableColumns[tableColumnIndex]
 		cleanName := col.Name
+
 		if strings.Contains(col.Name, " as ") {
 			cleanName = strings.Split(col.Name, " as ")[1]
 		}
@@ -1004,6 +1007,13 @@ func renderTableEditForm(
 		fieldCol := col
 		if table == "qualities" && col == "type" {
 			fieldCol = "quality_type"
+		}
+
+		// An id that means another table here (a photo album's album_id) gets
+		// no dropdown of the table its name usually stands for.
+		if target := tableIDColumns[table][col]; target != "" &&
+			target != searchableTableReferences[col] {
+			fieldCol = ""
 		}
 
 		// Generate field based on type and special cases
@@ -1071,6 +1081,7 @@ func renderTable(tableInfo *TableInfo, csrfToken string) gomponents.Node {
 	cols := tableInfo.Columns
 	for colIndex := range cols {
 		col := cols[colIndex]
+
 		var addnode gomponents.Node
 
 		// Extract the alias from "table.column as alias" format for display

@@ -47,7 +47,13 @@ func TestQualitiesPage(t *testing.T) {
 	}
 
 	page := do("GET", "/q", nil)
-	wants := []string{"Resolution", "Quality (source)", "Audio format (music, audiobooks)", "Save order", "openHelperTool"}
+	wants := []string{
+		"Resolution",
+		"Quality (source)",
+		"Audio format (music, audiobooks)",
+		"Save order",
+		"openHelperTool",
+	}
 	for wantIndex := range wants {
 		want := wants[wantIndex]
 		if !strings.Contains(page, want) {
@@ -77,7 +83,12 @@ func TestQualitiesPage(t *testing.T) {
 		"priority":  {"1"},
 		"sample":    {"Film.2024.UHD9.WEB.x264-GRP"},
 	})
-	items := []string{"regex is invalid", "already has an entry 1080p", "also one of 1080p", "string “uhd9”"}
+	items := []string{
+		"regex is invalid",
+		"already has an entry 1080p",
+		"also one of 1080p",
+		"string “uhd9”",
+	}
 	for itemIndex := range items {
 		want := items[itemIndex]
 		if !strings.Contains(check, want) {

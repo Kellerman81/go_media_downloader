@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"cmp"
 	"context"
 	"errors"
 
@@ -10,7 +11,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/mediatype/music"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/parser_v2"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/structure"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/worker"
 )
 
 var errNoFilesFoundForAlbum = errors.New("no files found for album")
@@ -21,14 +22,20 @@ func init() {
 
 func refreshMusicWrapper(ctx context.Context, cfgp *config.MediaTypeConfig, data any) error {
 	if arr, ok := data.([]string); ok {
-		return refreshmusic(ctx, cfgp, arr)
+		return refreshmusic(ctx, cfgp, arr, false)
 	}
 
 	return nil
 }
 
 // refreshmusic refreshes album metadata by re-importing from MusicBrainz for each release ID.
-func refreshmusic(ctx context.Context, cfgp *config.MediaTypeConfig, arr []string) error {
+// force re-reads entries updated within the last hour (manual refresh).
+func refreshmusic(
+	ctx context.Context,
+	cfgp *config.MediaTypeConfig,
+	arr []string,
+	force bool,
+) error {
 	if len(arr) == 0 {
 		return nil
 	}
@@ -49,12 +56,12 @@ func refreshmusic(ctx context.Context, cfgp *config.MediaTypeConfig, arr []strin
 			continue
 		}
 
-		_, errsub := importfeed.JobImportAlbums(
-			ctx, &arr[elementIndex],
-			cfgp,
-			listid,
-			false,
-		)
+		var errsub error
+		if force {
+			_, errsub = importfeed.JobRefreshAlbums(ctx, &arr[elementIndex], cfgp, listid)
+		} else {
+			_, errsub = importfeed.JobImportAlbums(ctx, &arr[elementIndex], cfgp, listid, false)
+		}
 		if errsub != nil {
 			err = errsub
 		}
@@ -91,12 +98,109 @@ func RefreshAlbum(cfgp *config.MediaTypeConfig, id *string) error {
 			"select distinct dbalbums.musicbrainz_release_id from dbalbums inner join albums on albums.dbalbum_id = dbalbums.id where dbalbums.id = ? and dbalbums.musicbrainz_release_id != ''",
 			id,
 		),
+		true, // manual single refresh forces the metadata update
 	)
+}
+
+// songArtistBatch is how many song files' artists are stored at once.
+const songArtistBatch = 200
+
+// readSongArtists stores the artists from the tags of the song files that
+// have none stored: files from before the column existed, and those imported
+// without one. A file that can't be read stays for the next run.
+func readSongArtists(ctx context.Context, cfgp *config.MediaTypeConfig) error {
+	if cfgp.IsType != config.MediaTypeMusic || cfgp.ListsLen == 0 {
+		return nil
+	}
+
+	query := logger.JoinStrings(
+		"SELECT f.id, f.location, '' AS artist FROM album_files f INNER JOIN albums a ON a.id = f.album_id ",
+		"WHERE f.artist IS NULL AND f.location != '' AND a.listname IN (?", cfgp.ListsQu,
+		") AND f.id > ? ORDER BY f.id LIMIT ?",
+	)
+	limit := songArtistBatch
+	stored, failed := 0, 0
+
+	var last uint
+
+	for {
+		if err := logger.CheckContextEnded(ctx); err != nil {
+			return err
+		}
+
+		songs := database.StructscanT[database.UnreadSong](
+			false, songArtistBatch, query, append(configListArgs(cfgp), &last, &limit)...)
+		if len(songs) == 0 {
+			break
+		}
+
+		next := songs[len(songs)-1].ID
+		read := make([]bool, len(songs))
+		pl := worker.WorkerPoolParse().NewGroupContext(ctx)
+
+		for i := range songs {
+			pl.Submit(func() {
+				defer logger.HandlePanic()
+
+				artist, err := parser_v2.ReadSongArtist(ctx, songs[i].Location)
+				if err != nil {
+					logger.Logtype("debug", 0).
+						Err(err).
+						Str(logger.StrFile, songs[i].Location).
+						Msg("Artist of the song not read")
+
+					return
+				}
+
+				songs[i].Artist, read[i] = artist, true
+			})
+		}
+
+		if err := pl.Wait(); err != nil {
+			return err
+		}
+
+		done := make([]database.UnreadSong, 0, len(songs))
+
+		for i := range songs {
+			if read[i] {
+				done = append(done, songs[i])
+			}
+		}
+
+		if err := database.SetSongArtists(done); err != nil {
+			return err
+		}
+
+		stored += len(done)
+		failed += len(songs) - len(done)
+		last = next
+	}
+
+	if stored > 0 || failed > 0 {
+		logger.Logtype("info", 1).
+			Str(logger.StrConfig, cfgp.NamePrefix).
+			Int("stored", stored).
+			Int("failed", failed).
+			Msg("Read the artists of songs from their tags")
+	}
+
+	return nil
 }
 
 // RetagAlbum re-writes audio tags for a single album by its dbalbum ID.
 // It uses existing DB metadata (from the original MusicBrainz import) rather than re-matching.
 func RetagAlbum(ctx context.Context, cfgp *config.MediaTypeConfig, dbID *uint) error {
+	return RetagAlbumFiles(ctx, cfgp, dbID, &RetagOptions{})
+}
+
+// RetagAlbumFiles is RetagAlbum with options.
+func RetagAlbumFiles(
+	ctx context.Context,
+	cfgp *config.MediaTypeConfig,
+	dbID *uint,
+	opts *RetagOptions,
+) error {
 	// Get album metadata from DB
 	var dbAlbum database.Dbalbum
 
@@ -105,23 +209,15 @@ func RetagAlbum(ctx context.Context, cfgp *config.MediaTypeConfig, dbID *uint) e
 	}
 
 	// Get file locations from album_files (joined with dbtracks for track metadata)
-	type fileRow struct {
-		Location    string `db:"location"`
-		TrackNumber uint16 `db:"track_number"`
-		DiscNumber  uint16 `db:"disc_number"`
-		AcoustID    string `db:"acoustid"`
-		DbtrackID   uint   `db:"dbtrack_id"`
-	}
-
-	files := database.StructscanT[fileRow](
+	files := database.StructscanT[retagFile](
 		false,
 		database.Getdatarow[uint](
 			false,
 			"SELECT count() FROM album_files WHERE dbalbum_id = ?",
 			dbID,
 		),
-		"SELECT location, track_number, disc_number, acoustid, dbtrack_id FROM album_files WHERE dbalbum_id = ? ORDER BY disc_number, track_number",
-		dbID,
+		"SELECT id, COALESCE(location, '') AS location, COALESCE(track_number, 0) AS track_number, COALESCE(disc_number, 0) AS disc_number, COALESCE(acoustid, '') AS acoustid, COALESCE(dbtrack_id, 0) AS dbtrack_id FROM album_files WHERE dbalbum_id = ? AND (? = 0 OR album_id = ?) ORDER BY disc_number, track_number",
+		dbID, &opts.EntryID, &opts.EntryID,
 	)
 	if len(files) == 0 {
 		return errNoFilesFoundForAlbum
@@ -181,6 +277,8 @@ func RetagAlbum(ctx context.Context, cfgp *config.MediaTypeConfig, dbID *uint) e
 		// Use track metadata from DB (from the original MusicBrainz import)
 		if tm, ok := trackMap[files[fileIndex].DbtrackID]; ok {
 			track.Title = tm.Title
+			track.TrackNumber = cmp.Or(track.TrackNumber, int(tm.TrackNumber))
+			track.DiscNumber = cmp.Or(track.DiscNumber, int(tm.DiscNumber))
 			track.MusicBrainzID = tm.MusicbrainzRecordingID
 
 			track.ISRC = tm.ISRC
@@ -201,21 +299,7 @@ func RetagAlbum(ctx context.Context, cfgp *config.MediaTypeConfig, dbID *uint) e
 
 	album.Tracks = tracks
 
-	// Determine embedArt and embedLyrics from config
-	embedArt := false
-
-	embedLyrics := false
-	for dataIndex := range cfgp.Data {
-		if cfgp.Data[dataIndex].EmbedArt {
-			embedArt = true
-		}
-
-		if cfgp.Data[dataIndex].EmbedLyrics {
-			embedLyrics = true
-		}
-	}
-
-	return structure.TagAlbumFiles(ctx, config.MediaTypeMusic, embedArt, embedLyrics, album)
+	return retagTracks(ctx, cfgp, "album_files", album, files, opts)
 }
 
 // RetagArtistAlbums re-writes audio tags for all albums by a given dbartist ID.

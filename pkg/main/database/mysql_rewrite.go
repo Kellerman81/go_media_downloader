@@ -24,12 +24,26 @@ type sqlTok struct {
 
 // mysqlReservedIdents are column names of this schema that MySQL or MariaDB
 // reserve: unquoted they are syntax errors there.
-var mysqlReservedIdents = map[string]bool{"system": true, "character": true, "key": true, "release": true}
+var mysqlReservedIdents = map[string]bool{
+	"system":    true,
+	"character": true,
+	"key":       true,
+	"release":   true,
+}
 
 // mysqlReservedAliases are reserved words the statements use as aliases
 // and column names, quoted after AS and "." (elsewhere they are functions or
 // keywords).
-var mysqlReservedAliases = map[string]bool{"rank": true, "groups": true, "lead": true, "lag": true, "window": true, "rows": true, "row": true, "notnull": true}
+var mysqlReservedAliases = map[string]bool{
+	"rank":    true,
+	"groups":  true,
+	"lead":    true,
+	"lag":     true,
+	"window":  true,
+	"rows":    true,
+	"row":     true,
+	"notnull": true,
+}
 
 // sqliteMasterMySQL stands in for SQLite's table list.
 const sqliteMasterMySQL = "(SELECT table_name AS name, 'table' AS type, table_name AS tbl_name, '' AS `sql` " +
@@ -67,7 +81,9 @@ const mysqlRewriteCacheMax = 8192
 // mysqlRewrite returns the MySQL form of a SQLite statement (cached).
 func mysqlRewrite(q string) mysqlStmt {
 	mysqlRewriteMu.RLock()
+
 	r, ok := mysqlRewriteCache[q]
+
 	mysqlRewriteMu.RUnlock()
 
 	if ok {
@@ -77,6 +93,7 @@ func mysqlRewrite(q string) mysqlStmt {
 	r = mysqlTranslateStmt(q)
 
 	mysqlRewriteMu.Lock()
+
 	// Statements with values written into the text would grow the cache
 	// without end.
 	if len(mysqlRewriteCache) >= mysqlRewriteCacheMax {
@@ -110,6 +127,7 @@ func mysqlTranslateStmt(q string) mysqlStmt {
 	}
 
 	toks = mysqlStatementRewrite(toks)
+
 	toks, returningID, upsert := stripReturningID(toks)
 	out := sqlTokenize(mysqlEmit(toks))
 
@@ -145,6 +163,7 @@ func mysqlTranslateStmt(q string) mysqlStmt {
 		}
 
 		a := placeholderNum(out[i].s) - 1
+
 		same = same && a == len(args)
 		args = append(args, a)
 
@@ -155,7 +174,14 @@ func mysqlTranslateStmt(q string) mysqlStmt {
 		args = nil
 	}
 
-	return mysqlStmt{q: b.String(), args: args, n: n, returningID: returningID, upsert: upsert, limits: limits}
+	return mysqlStmt{
+		q:           b.String(),
+		args:        args,
+		n:           n,
+		returningID: returningID,
+		upsert:      upsert,
+		limits:      limits,
+	}
 }
 
 // stripReturningID removes a final RETURNING id. In an upsert the id of the
@@ -224,24 +250,32 @@ func sqlTokenize(q string) []sqlTok {
 			}
 
 			toks = append(toks, sqlTok{s: q[start:i], kind: kind})
+
 		case c == '[':
 			// SQLite also quotes identifiers in brackets.
 			end := strings.IndexByte(q[i:], ']')
 			if end < 0 {
 				i++
+
 				toks = append(toks, sqlTok{s: "[", kind: 'p'})
 
 				continue
 			}
 
 			i += end + 1
-			toks = append(toks, sqlTok{s: "`" + strings.ReplaceAll(q[start+1:i-1], "`", "``") + "`", kind: 'q'})
+
+			toks = append(
+				toks,
+				sqlTok{s: "`" + strings.ReplaceAll(q[start+1:i-1], "`", "``") + "`", kind: 'q'},
+			)
+
 		case c == '-' && i+1 < len(q) && q[i+1] == '-':
 			for i < len(q) && q[i] != '\n' {
 				i++
 			}
 
 			toks = append(toks, sqlTok{s: " ", kind: ' '})
+
 		case c == '/' && i+1 < len(q) && q[i+1] == '*':
 			end := strings.Index(q[i+2:], "*/")
 			if end < 0 {
@@ -251,18 +285,21 @@ func sqlTokenize(q string) []sqlTok {
 			}
 
 			toks = append(toks, sqlTok{s: " ", kind: ' '})
+
 		case c == ' ' || c == '\t' || c == '\n' || c == '\r':
 			for i < len(q) && (q[i] == ' ' || q[i] == '\t' || q[i] == '\n' || q[i] == '\r') {
 				i++
 			}
 
 			toks = append(toks, sqlTok{s: q[start:i], kind: ' '})
+
 		case c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z':
 			for i < len(q) && (q[i] == '_' || q[i] == '$' || q[i] >= 'a' && q[i] <= 'z' || q[i] >= 'A' && q[i] <= 'Z' || q[i] >= '0' && q[i] <= '9') {
 				i++
 			}
 
 			toks = append(toks, sqlTok{s: q[start:i], kind: 'w'})
+
 		case c == '?':
 			i++
 			for i < len(q) && q[i] >= '0' && q[i] <= '9' {
@@ -276,17 +313,22 @@ func sqlTokenize(q string) []sqlTok {
 
 			maxParam = max(maxParam, num)
 			toks = append(toks, sqlTok{s: "?" + strconv.Itoa(num), kind: 'v'})
+
 		case c >= '0' && c <= '9':
 			for i < len(q) && (q[i] >= '0' && q[i] <= '9' || q[i] == '.') {
 				i++
 			}
 
 			toks = append(toks, sqlTok{s: q[start:i], kind: 'n'})
+
 		case (c == '|' || c == '=' || c == '!' || c == '<' || c == '>') && i+1 < len(q) && (q[i+1] == '|' || q[i+1] == '='):
 			i += 2
+
 			toks = append(toks, sqlTok{s: q[start:i], kind: 'p'})
+
 		default:
 			i++
+
 			toks = append(toks, sqlTok{s: q[start:i], kind: 'p'})
 		}
 	}
@@ -386,7 +428,9 @@ func mysqlStatementRewrite(toks []sqlTok) []sqlTok {
 			toks = append(toks[:i], toks[a+1:]...)
 			for n := range toks {
 				if tokIs(&toks[n], "insert") {
-					toks = append(toks[:n+1], append([]sqlTok{{s: " IGNORE", kind: 'w'}}, toks[n+1:]...)...)
+					toks = append(
+						toks[:n+1],
+						append([]sqlTok{{s: " IGNORE", kind: 'w'}}, toks[n+1:]...)...)
 					break
 				}
 			}
@@ -399,7 +443,11 @@ func mysqlStatementRewrite(toks []sqlTok) []sqlTok {
 			continue
 		}
 
-		toks = append(toks[:i], append([]sqlTok{{s: "ON DUPLICATE KEY UPDATE", kind: 'w'}}, upsertWhere(toks[set+1:])...)...)
+		toks = append(
+			toks[:i],
+			append(
+				[]sqlTok{{s: "ON DUPLICATE KEY UPDATE", kind: 'w'}},
+				upsertWhere(toks[set+1:])...)...)
 	}
 
 	toks = nullsOrder(toks)
@@ -415,7 +463,11 @@ func mysqlStatementRewrite(toks []sqlTok) []sqlTok {
 			continue
 		}
 
-		if sel := nextTok(toks, open+1); sel < 0 || !tokIs(&toks[sel], "select") && !tokIs(&toks[sel], "with") {
+		if sel := nextTok(
+			toks,
+			open+1,
+		); sel < 0 ||
+			!tokIs(&toks[sel], "select") && !tokIs(&toks[sel], "with") {
 			continue
 		}
 
@@ -424,7 +476,9 @@ func mysqlStatementRewrite(toks []sqlTok) []sqlTok {
 			continue
 		}
 
-		toks = append(toks[:end+1], append([]sqlTok{{s: " AS gmd_dt" + strconv.Itoa(end), kind: 'w'}}, toks[end+1:]...)...)
+		toks = append(
+			toks[:end+1],
+			append([]sqlTok{{s: " AS gmd_dt" + strconv.Itoa(end), kind: 'w'}}, toks[end+1:]...)...)
 	}
 
 	return toks
@@ -459,7 +513,8 @@ func upsertWhere(toks []sqlTok) []sqlTok {
 
 	condToks := toks[where+1:]
 	cond := strings.TrimSpace(rawSQL(condToks))
-	reads := map[string]bool{}
+	reads := make(map[string]bool)
+
 	for i := range condToks {
 		if condToks[i].kind == 'w' {
 			reads[strings.ToLower(condToks[i].s)] = true
@@ -472,6 +527,7 @@ func upsertWhere(toks []sqlTok) []sqlTok {
 
 	depth, start := 0, 0
 	set := toks[:where]
+
 	for i := 0; i <= len(set); i++ {
 		if i < len(set) && set[i].kind == 'p' {
 			switch set[i].s {
@@ -488,6 +544,7 @@ func upsertWhere(toks []sqlTok) []sqlTok {
 
 		col, expr, _ := strings.Cut(rawSQL(set[start:i]), "=")
 		a := assign{col: strings.TrimSpace(col), expr: strings.TrimSpace(expr)}
+
 		if reads[strings.ToLower(strings.Trim(a.col, "`"))] {
 			last = append(last, a)
 		} else {
@@ -499,6 +556,7 @@ func upsertWhere(toks []sqlTok) []sqlTok {
 
 	all := append(first, last...)
 	parts := make([]string, len(all))
+
 	for i := range all {
 		c := "(" + cond + ")"
 		if len(last) > 1 {
@@ -529,6 +587,7 @@ func nullsOrder(toks []sqlTok) []sqlTok {
 
 		termEnd := prevTok(toks, i-1)
 		dir := ""
+
 		if tokIs(&toks[termEnd], "asc") || tokIs(&toks[termEnd], "desc") {
 			dir = " " + toks[termEnd].s
 			termEnd = prevTok(toks, termEnd-1)
@@ -551,13 +610,16 @@ func nullsOrder(toks []sqlTok) []sqlTok {
 		}
 
 		start++
+
 		term := strings.TrimSpace(rawSQL(toks[start : termEnd+1]))
 		nullsDir := " DESC"
+
 		if tokIs(&toks[fl], "last") {
 			nullsDir = ""
 		}
 
 		repl := sqlTokenize(logger.JoinStrings(" (", term, ") IS NULL", nullsDir, ", ", term, dir))
+
 		toks = append(toks[:start], append(repl, toks[fl+1:]...)...)
 		i = start + len(repl) - 1
 	}
@@ -588,11 +650,19 @@ func mysqlFilter(name string, inner, toks []sqlTok, f int) (string, int, bool) {
 		val = args[0]
 	}
 
-	return logger.JoinStrings(strings.ToUpper(name), "(CASE WHEN ", cond, " THEN ", val, " END)"), end, true
+	return logger.JoinStrings(
+		strings.ToUpper(name),
+		"(CASE WHEN ",
+		cond,
+		" THEN ",
+		val,
+		" END)",
+	), end, true
 }
 
 func rawSQL(toks []sqlTok) string {
 	var b strings.Builder
+
 	for i := range toks {
 		b.WriteString(toks[i].s)
 	}
@@ -616,6 +686,7 @@ func mysqlEmit(toks []sqlTok) string {
 					if f := nextTok(toks, end+1); f >= 0 && tokIs(&toks[f], "filter") {
 						if s, fend, ok := mysqlFilter(t.s, toks[open+1:end], toks, f); ok {
 							b.WriteString(s)
+
 							i = fend
 
 							continue
@@ -624,6 +695,7 @@ func mysqlEmit(toks []sqlTok) string {
 
 					if s, ok := mysqlFunc(t.s, toks[open+1:end]); ok {
 						b.WriteString(s)
+
 						i = end
 						// JSON_TABLE needs an alias; json_each had an
 						// implicit one.
@@ -643,42 +715,58 @@ func mysqlEmit(toks []sqlTok) string {
 				// binary in MySQL. An explicit collation on the pattern wins.
 				b.WriteString(t.s)
 
-				if p := nextTok(toks, i+1); p >= 0 {
-					pend := p
-					if toks[p].s == "(" {
-						pend = matchParen(toks, p)
-					}
-
-					if pend >= p && (toks[p].kind == 'v' || toks[p].kind == 's' && toks[p].s[0] == '\'' || toks[p].s == "(") {
-						b.WriteString(mysqlEmit(toks[i+1 : pend+1]))
-						b.WriteString(" COLLATE utf8mb4_unicode_ci")
-
-						i = pend
-					}
+				p := nextTok(toks, i+1)
+				if p < 0 {
+					break
 				}
+
+				pend := p
+				if toks[p].s == "(" {
+					pend = matchParen(toks, p)
+				}
+
+				value := toks[p].kind == 'v' || toks[p].kind == 's' && toks[p].s[0] == '\'' ||
+					toks[p].s == "("
+				if pend < p || !value {
+					break
+				}
+
+				b.WriteString(mysqlEmit(toks[i+1 : pend+1]))
+				b.WriteString(" COLLATE utf8mb4_unicode_ci")
+
+				i = pend
+
 			case lw == "current_timestamp" || lw == "current_date" || lw == "current_time":
 				// UTC in SQLite, the session's time zone in MySQL.
-				b.WriteString(map[string]string{"current_timestamp": "UTC_TIMESTAMP()", "current_date": "UTC_DATE()", "current_time": "UTC_TIME()"}[lw])
+				b.WriteString(
+					map[string]string{"current_timestamp": "UTC_TIMESTAMP()", "current_date": "UTC_DATE()", "current_time": "UTC_TIME()"}[lw],
+				)
+
 			case lw == "sqlite_master" && (i == 0 || toks[i-1].s != "."):
 				b.WriteString(sqliteMasterMySQL)
 
 				if !hasAlias(toks, i+1) {
 					b.WriteString(" AS sqlite_master")
 				}
+
 			case mysqlReservedAliases[lw] && i > 0 && (toks[i-1].s == "." || tokIs(&toks[prevTok(toks, i-1)], "as")):
 				b.WriteString("`")
 				b.WriteString(t.s)
 				b.WriteString("`")
+
 			case lw == "is":
 				// a IS b compares NULL-safe in SQLite; MySQL's IS only takes
 				// NULL, TRUE, FALSE and UNKNOWN.
 				n := nextTok(toks, i+1)
-				if n >= 0 && !tokIs(&toks[n], "null") && !tokIs(&toks[n], "not") && !tokIs(&toks[n], "true") &&
-					!tokIs(&toks[n], "false") && !tokIs(&toks[n], "unknown") {
+				if n >= 0 && !tokIs(&toks[n], "null") && !tokIs(&toks[n], "not") &&
+					!tokIs(&toks[n], "true") &&
+					!tokIs(&toks[n], "false") &&
+					!tokIs(&toks[n], "unknown") {
 					b.WriteString("<=>")
 				} else {
 					b.WriteString(t.s)
 				}
+
 			case lw == "nocase" && i >= 2 && tokIs(&toks[prevTok(toks, i-1)], "collate"):
 				b.WriteString("utf8mb4_unicode_ci")
 			case lw == "excluded":
@@ -687,7 +775,10 @@ func mysqlEmit(toks []sqlTok) string {
 					if c := nextTok(toks, d+1); c >= 0 {
 						b.WriteString("VALUES(")
 
-						if cl := strings.ToLower(toks[c].s); mysqlReservedIdents[cl] || mysqlReservedAliases[cl] {
+						if cl := strings.ToLower(
+							toks[c].s,
+						); mysqlReservedIdents[cl] ||
+							mysqlReservedAliases[cl] {
 							b.WriteString("`")
 							b.WriteString(toks[c].s)
 							b.WriteString("`")
@@ -704,22 +795,28 @@ func mysqlEmit(toks []sqlTok) string {
 				}
 
 				b.WriteString(t.s)
-			case mysqlReservedIdents[lw] && !(lw == "key" && i > 0 && keyKeyword(toks, i)):
+
+			case mysqlReservedIdents[lw] && (lw != "key" || i <= 0 || !keyKeyword(toks, i)):
 				b.WriteString("`")
 				b.WriteString(t.s)
 				b.WriteString("`")
+
 			default:
 				b.WriteString(t.s)
 			}
+
 		case 's':
 			// SQLite reads "x" as an identifier; MySQL as a string.
 			if t.s[0] == '"' && len(t.s) >= 2 {
 				b.WriteString("`")
-				b.WriteString(strings.ReplaceAll(strings.ReplaceAll(t.s[1:len(t.s)-1], `""`, `"`), "`", "``"))
+				b.WriteString(
+					strings.ReplaceAll(strings.ReplaceAll(t.s[1:len(t.s)-1], `""`, `"`), "`", "``"),
+				)
 				b.WriteString("`")
 			} else {
 				b.WriteString(t.s)
 			}
+
 		case 'p':
 			switch {
 			case t.s == "==":
@@ -731,6 +828,7 @@ func mysqlEmit(toks []sqlTok) string {
 			default:
 				b.WriteString(t.s)
 			}
+
 		default:
 			b.WriteString(t.s)
 		}
@@ -747,7 +845,22 @@ func hasAlias(toks []sqlTok, i int) bool {
 	}
 
 	switch strings.ToLower(toks[n].s) {
-	case "where", "on", "join", "left", "right", "inner", "cross", "group", "order", "limit", "union", "having", "and", "or", "natural", "using":
+	case "where",
+		"on",
+		"join",
+		"left",
+		"right",
+		"inner",
+		"cross",
+		"group",
+		"order",
+		"limit",
+		"union",
+		"having",
+		"and",
+		"or",
+		"natural",
+		"using":
 		return false
 	}
 
@@ -803,8 +916,12 @@ func splitArgs(toks []sqlTok) []string {
 }
 
 var (
-	reModLiteral = regexp.MustCompile(`(?i)^'\s*([+-]?)\s*(\d+)\s+(second|minute|hour|day|month|year)s?\s*'$`)
-	reModConcat  = regexp.MustCompile(`(?is)^'([+-])'\s*\|\|\s*(.+?)\s*\|\|\s*'\s*(second|minute|hour|day|month|year)s?\s*'$`)
+	reModLiteral = regexp.MustCompile(
+		`(?i)^'\s*([+-]?)\s*(\d+)\s+(second|minute|hour|day|month|year)s?\s*'$`,
+	)
+	reModConcat = regexp.MustCompile(
+		`(?is)^'([+-])'\s*\|\|\s*(.+?)\s*\|\|\s*'\s*(second|minute|hour|day|month|year)s?\s*'$`,
+	)
 )
 
 // mysqlNow translates SQLite's 'now' with its modifiers. ok is false when a
@@ -813,6 +930,7 @@ func mysqlNow(mods []string) (string, bool) {
 	base := "UTC_TIMESTAMP()"
 
 	var add strings.Builder
+
 	for i := range mods {
 		m := mods[i]
 		if strings.EqualFold(strings.Trim(m, "' "), "localtime") {
@@ -874,8 +992,23 @@ var strftimeFormat = strings.NewReplacer("%M", "%i", "%S", "%s", "%f", "%s.%f", 
 func mysqlFunc(name string, inner []sqlTok) (string, bool) {
 	lw := strings.ToLower(name)
 	switch lw {
-	case "datetime", "date", "julianday", "strftime", "random", "json_extract", "length", "max", "min",
-		"group_concat", "count", "cast", "json_each", "iif", "json_patch", "printf", "pragma_table_info":
+	case "datetime",
+		"date",
+		"julianday",
+		"strftime",
+		"random",
+		"json_extract",
+		"length",
+		"max",
+		"min",
+		"group_concat",
+		"count",
+		"cast",
+		"json_each",
+		"iif",
+		"json_patch",
+		"printf",
+		"pragma_table_info":
 	default:
 		return "", false
 	}
@@ -891,6 +1024,7 @@ func mysqlFunc(name string, inner []sqlTok) (string, bool) {
 		}
 
 		return "COUNT(" + strings.Join(args, ", ") + ")", true
+
 	case "length":
 		return "CHAR_LENGTH(" + strings.Join(args, ", ") + ")", true
 	case "printf":
@@ -900,12 +1034,16 @@ func mysqlFunc(name string, inner []sqlTok) (string, bool) {
 			return "", false
 		}
 
-		return logger.JoinStrings("(SELECT ordinal_position - 1 AS cid, column_name AS name, ",
+		return logger.JoinStrings(
+			"(SELECT ordinal_position - 1 AS cid, column_name AS name, ",
 			"CASE data_type WHEN 'bigint' THEN 'INTEGER' WHEN 'double' THEN 'REAL' WHEN 'datetime' THEN 'DATETIME' ",
 			"WHEN 'longblob' THEN 'BLOB' ELSE 'TEXT' END AS type, is_nullable = 'NO' AS `notnull`, ",
 			"column_default AS dflt_value, column_key = 'PRI' AS pk FROM information_schema.columns ",
-			"WHERE table_schema = DATABASE() AND table_name = ", args[0],
-			" ORDER BY ordinal_position LIMIT 100000) AS pragma_table_info"), true
+			"WHERE table_schema = DATABASE() AND table_name = ",
+			args[0],
+			" ORDER BY ordinal_position LIMIT 100000) AS pragma_table_info",
+		), true
+
 	case "json_patch":
 		return "JSON_MERGE_PATCH(" + strings.Join(args, ", ") + ")", true
 	case "iif":
@@ -913,7 +1051,11 @@ func mysqlFunc(name string, inner []sqlTok) (string, bool) {
 	case "json_extract":
 		return "JSON_UNQUOTE(JSON_EXTRACT(" + strings.Join(args, ", ") + "))", true
 	case "json_each":
-		return "JSON_TABLE(" + strings.Join(args, ", ") + ", '$[*]' COLUMNS(value VARCHAR(768) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci PATH '$'))", true
+		return "JSON_TABLE(" + strings.Join(
+			args,
+			", ",
+		) + ", '$[*]' COLUMNS(value VARCHAR(768) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci PATH '$'))", true
+
 	case "max", "min":
 		if len(args) < 2 {
 			return "", false
@@ -925,15 +1067,18 @@ func mysqlFunc(name string, inner []sqlTok) (string, bool) {
 		}
 
 		return fn + strings.Join(args, ", ") + ")", true
+
 	case "group_concat":
 		if len(args) == 2 {
 			return "GROUP_CONCAT(" + args[0] + " SEPARATOR " + args[1] + ")", true
 		}
 
 		return "", false
+
 	case "cast":
 		s := strings.TrimSpace(mysqlEmit(inner))
 		low := strings.ToLower(s)
+
 		for _, m := range [...][2]string{{" as integer", " AS SIGNED"}, {" as int", " AS SIGNED"}, {" as text", " AS CHAR"}, {" as real", " AS DOUBLE"}, {" as numeric", " AS DECIMAL(65,10)"}} {
 			if strings.HasSuffix(low, m[0]) {
 				return "CAST(" + s[:len(s)-len(m[0])] + m[1] + ")", true
@@ -941,12 +1086,14 @@ func mysqlFunc(name string, inner []sqlTok) (string, bool) {
 		}
 
 		return "CAST(" + s + ")", true
+
 	case "datetime", "date":
 		if len(args) == 0 {
 			return "", false
 		}
 
 		var expr string
+
 		if isNowArg(args[0]) {
 			now, ok := mysqlNow(args[1:])
 			if !ok {
@@ -971,6 +1118,7 @@ func mysqlFunc(name string, inner []sqlTok) (string, bool) {
 		}
 
 		return "CAST(" + expr + " AS DATETIME)", true
+
 	case "julianday":
 		if len(args) == 0 {
 			return "", false
@@ -987,6 +1135,7 @@ func mysqlFunc(name string, inner []sqlTok) (string, bool) {
 		}
 
 		return "(TO_SECONDS(" + expr + ") / 86400.0)", true
+
 	case "strftime":
 		if len(args) < 2 {
 			return "", false
@@ -1001,11 +1150,11 @@ func mysqlFunc(name string, inner []sqlTok) (string, bool) {
 
 			expr = now
 		} else if len(args) > 2 {
-			if len(args) == 3 && strings.EqualFold(strings.Trim(args[2], "' "), "localtime") {
-				expr = "CONVERT_TZ(" + expr + ", '+00:00', @@session.time_zone)"
-			} else {
+			if len(args) != 3 || !strings.EqualFold(strings.Trim(args[2], "' "), "localtime") {
 				return "", false
 			}
+
+			expr = "CONVERT_TZ(" + expr + ", '+00:00', @@session.time_zone)"
 		}
 
 		if args[0] == "'%s'" {
@@ -1038,6 +1187,7 @@ func mysqlPrintf(args []string) (string, bool) {
 		}
 
 		last = m[1]
+
 		verb := format[m[6]:m[7]]
 
 		if verb == "%" {
@@ -1050,6 +1200,7 @@ func mysqlPrintf(args []string) (string, bool) {
 		}
 
 		a := rest[0]
+
 		rest = rest[1:]
 
 		if verb == "d" {
@@ -1096,7 +1247,9 @@ func floatDivision(toks []sqlTok, i int) bool {
 		case 'w':
 			lw := strings.ToLower(t.s)
 
-			return lw == "avg" || lw == "real" || lw == "double" || lw == "julianday" || cols != nil && (*cols)[lw]
+			return lw == "avg" || lw == "real" || lw == "double" || lw == "julianday" ||
+				cols != nil && (*cols)[lw]
+
 		case 'q':
 			return cols != nil && (*cols)[strings.ToLower(strings.Trim(t.s, "`"))]
 		}
@@ -1113,6 +1266,7 @@ func floatDivision(toks []sqlTok, i int) bool {
 			case ")":
 				depth++
 				continue
+
 			case "(":
 				if depth == 0 {
 					j = -1
@@ -1133,7 +1287,8 @@ func floatDivision(toks []sqlTok, i int) bool {
 			continue
 		}
 
-		if t.kind == ' ' || t.kind == 'p' && (t.s == "." || t.s == "*" || t.s == "/" || t.s == "%") {
+		if t.kind == ' ' ||
+			t.kind == 'p' && (t.s == "." || t.s == "*" || t.s == "/" || t.s == "%") {
 			continue
 		}
 
@@ -1155,6 +1310,7 @@ func floatDivision(toks []sqlTok, i int) bool {
 			case "(":
 				depth++
 				continue
+
 			case ")":
 				if depth == 0 {
 					return false
@@ -1174,7 +1330,8 @@ func floatDivision(toks []sqlTok, i int) bool {
 			continue
 		}
 
-		if t.kind == ' ' || t.kind == 'p' && (t.s == "." || t.s == "*" || t.s == "/" || t.s == "%") {
+		if t.kind == ' ' ||
+			t.kind == 'p' && (t.s == "." || t.s == "*" || t.s == "/" || t.s == "%") {
 			continue
 		}
 
@@ -1193,8 +1350,34 @@ func floatDivision(toks []sqlTok, i int) bool {
 // sqlKeywordBoundary: words that end an arithmetic operand.
 func sqlKeywordBoundary(w string) bool {
 	switch strings.ToLower(w) {
-	case "select", "from", "where", "and", "or", "not", "as", "then", "else", "when", "end", "case", "on",
-		"group", "order", "by", "having", "limit", "is", "in", "like", "between", "asc", "desc", "union", "set", "div", "mod":
+	case "select",
+		"from",
+		"where",
+		"and",
+		"or",
+		"not",
+		"as",
+		"then",
+		"else",
+		"when",
+		"end",
+		"case",
+		"on",
+		"group",
+		"order",
+		"by",
+		"having",
+		"limit",
+		"is",
+		"in",
+		"like",
+		"between",
+		"asc",
+		"desc",
+		"union",
+		"set",
+		"div",
+		"mod":
 		return true
 	}
 

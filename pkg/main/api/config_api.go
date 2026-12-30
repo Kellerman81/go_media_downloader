@@ -1,7 +1,11 @@
 package api
 
 import (
+	// goccy/go-json fails on a map holding media groups ("opcode has not
+	// been implemented").
+	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
@@ -10,7 +14,6 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/scheduler"
 	"github.com/gin-gonic/gin"
-	"github.com/goccy/go-json"
 )
 
 // @Summary      Get the whole configuration
@@ -35,7 +38,9 @@ func isSecretConfigField(name string) bool {
 
 	return strings.Contains(n, "password") || strings.Contains(n, "apikey") ||
 		strings.Contains(n, "api_key") || strings.Contains(n, "token") ||
-		strings.Contains(n, "secret") || strings.HasSuffix(n, "key")
+		strings.Contains(n, "secret") || strings.HasSuffix(n, "key") ||
+		// Connection strings and Apprise addresses hold the password.
+		strings.HasSuffix(n, "dsn") || n == "appriseurls"
 }
 
 // redactConfigSecrets returns a JSON-shaped copy of v with every non-empty
@@ -44,6 +49,8 @@ func isSecretConfigField(name string) bool {
 func redactConfigSecrets(v any) any {
 	b, err := json.Marshal(v)
 	if err != nil {
+		logger.Logtype("error", 0).Err(err).Msg("Configuration not readable as JSON")
+
 		return nil
 	}
 
@@ -61,9 +68,13 @@ func redactConfigSecrets(v any) any {
 func redactSecretsWalk(v any) {
 	switch t := v.(type) {
 	case map[string]any:
+		// The address of a chat's webhook is its only secret.
+		kind, _ := t["NotificationType"].(string)
+		webhook := slices.Contains([]string{"discord", "slack", "webhook"}, kind)
+
 		for mapKey, val := range t {
 			if s, ok := val.(string); ok {
-				if s != "" && isSecretConfigField(mapKey) {
+				if s != "" && (isSecretConfigField(mapKey) || (webhook && mapKey == "ServerURL")) {
 					t[mapKey] = configRedacted
 				}
 
@@ -256,7 +267,17 @@ func affectsScheduler(name string) bool {
 		return true
 	}
 
-	items := []string{"scheduler_", "serie_", "movie_", "book_", "audiobook_", "music_", "comic_", "picture_", "game_"}
+	items := []string{
+		"scheduler_",
+		"serie_",
+		"movie_",
+		"book_",
+		"audiobook_",
+		"music_",
+		"comic_",
+		"picture_",
+		"game_",
+	}
 	for itemIndex := range items {
 		p := items[itemIndex]
 		if strings.HasPrefix(name, p) {
@@ -283,10 +304,8 @@ func apiConfigUpdate(ctx *gin.Context) {
 		return
 	}
 
-	left, right := logger.SplitByLR(name, '_')
-	if left == "" {
-		left = right
-	}
+	// The section ends at the first underscore: names may hold more.
+	left, _, _ := strings.Cut(name, "_")
 
 	var err error
 
@@ -346,7 +365,7 @@ func apiConfigUpdate(ctx *gin.Context) {
 
 		err = config.UpdateCfgEntry(config.Conf{Name: name, Data: getcfg})
 
-	case "serie", "movie":
+	case "serie", "movie", "book", "audiobook", "music", "comic", "picture", "game":
 		var getcfg config.MediaTypeConfig
 
 		if !bindJSONWithValidation(ctx, &getcfg) {
@@ -438,96 +457,23 @@ func apiConfigUpdate(ctx *gin.Context) {
 // @Failure      401  {object}  Jsonunauthorized  "Missing or wrong apikey"
 // @Router       /api/config/type/{type} [get].
 func apiListConfigType(ctx *gin.Context) {
-	list := make(map[string]any)
-
 	name, ok := getParamID(ctx, "type")
 	if !ok {
 		return
 	}
 
-	left, right := logger.SplitByLR(name, '_')
-	if left == "" {
-		left = right
+	// A type ("quality"), or one with the start of a name ("quality_S").
+	prefix := name
+	if !strings.Contains(name, "_") {
+		prefix = logger.JoinStrings(name, "_")
 	}
 
-	switch left {
-	case "general":
-		list["general"] = config.GetSettingsGeneral()
-	case logger.StrImdb:
-		list[logger.StrImdb] = config.GetSettingsImdb()
-	case "downloader":
-		config.RangeSettingsDownloader(func(key string, cfgdata *config.DownloaderConfig) {
-			if strings.HasPrefix(key, right) {
-				list[logger.JoinStrings("downloader_", key)] = cfgdata
-			}
-		})
+	list := make(map[string]any)
 
-	case "indexer":
-		config.RangeSettingsIndexer(func(key string, cfgdata *config.IndexersConfig) {
-			if strings.HasPrefix(key, right) {
-				list[logger.JoinStrings("indexer_", key)] = cfgdata
-			}
-		})
-
-	case "list":
-		config.RangeSettingsList(func(key string, cfgdata *config.ListsConfig) {
-			if strings.HasPrefix(key, right) {
-				list[logger.JoinStrings("list_", key)] = cfgdata
-			}
-		})
-
-	case logger.StrSerie:
-		config.RangeSettingsMedia(func(key string, cfgdata *config.MediaTypeConfig) error {
-			if strings.HasPrefix(key, right) {
-				list[logger.JoinStrings("serie_", key)] = cfgdata
-			}
-
-			return nil
-		})
-
-	case logger.StrMovie:
-		config.RangeSettingsMedia(func(key string, cfgdata *config.MediaTypeConfig) error {
-			if strings.HasPrefix(key, right) {
-				list[logger.JoinStrings("movie_", key)] = cfgdata
-			}
-
-			return nil
-		})
-
-	case "notification":
-		config.RangeSettingsNotification(func(key string, cfgdata *config.NotificationConfig) {
-			if strings.HasPrefix(key, right) {
-				list[logger.JoinStrings("notification_", key)] = cfgdata
-			}
-		})
-
-	case "path":
-		config.RangeSettingsPath(func(key string, cfgdata *config.PathsConfig) {
-			if strings.HasPrefix(key, right) {
-				list[logger.JoinStrings("path_", key)] = cfgdata
-			}
-		})
-
-	case "quality":
-		config.RangeSettingsQuality(func(key string, cfgdata *config.QualityConfig) {
-			if strings.HasPrefix(key, right) {
-				list[logger.JoinStrings("quality_", key)] = cfgdata
-			}
-		})
-
-	case "regex":
-		config.RangeSettingsRegex(func(key string, cfgdata *config.RegexConfig) {
-			if strings.HasPrefix(key, right) {
-				list[logger.JoinStrings("regex_", key)] = cfgdata
-			}
-		})
-
-	case "scheduler":
-		config.RangeSettingsScheduler(func(key string, cfgdata *config.SchedulerConfig) {
-			if strings.HasPrefix(key, right) {
-				list[logger.JoinStrings("scheduler_", key)] = cfgdata
-			}
-		})
+	for key, entry := range config.GetCfgAll() {
+		if key == name || strings.HasPrefix(key, prefix) {
+			list[key] = entry
+		}
 	}
 
 	sendJSONResponse(ctx, http.StatusOK, redactConfigSecrets(list))

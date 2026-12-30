@@ -545,7 +545,10 @@ func apiMusicFeedsDate(c *gin.Context) {
 			if !media.Lists[idxlist].Enabled || media.Lists[idxlist].CfgList == nil {
 				responded = true
 
-				sendBadRequest(c, logger.JoinStrings("list ", listName, " is disabled or not configured"))
+				sendBadRequest(
+					c,
+					logger.JoinStrings("list ", listName, " is disabled or not configured"),
+				)
 
 				return nil
 			}
@@ -591,12 +594,18 @@ func apiMusicFeedsDate(c *gin.Context) {
 	}
 
 	if !found {
-		sendBadRequest(c, logger.JoinStrings("list ", listName, " not found in music config ", mediaName))
+		sendBadRequest(
+			c,
+			logger.JoinStrings("list ", listName, " not found in music config ", mediaName),
+		)
 
 		return
 	}
 
-	sendSuccess(c, logger.JoinStrings("Feeds date import started for ", listName, " (", dateStr, ")"))
+	sendSuccess(
+		c,
+		logger.JoinStrings("Feeds date import started for ", listName, " (", dateStr, ")"),
+	)
 }
 
 // @Summary      Add an artist and import their albums
@@ -625,15 +634,17 @@ func apiMusicAddArtist(c *gin.Context) {
 
 	cfgpstr := logger.JoinStrings("music_", mediaName)
 
-	cfgp := config.GetSettingsMedia(cfgpstr)
+	cfgp := findMediaConfigByName("music", mediaName)
 	if cfgp == nil {
 		sendBadRequest(c, logger.JoinStrings("music config not found: ", cfgpstr))
 
 		return
 	}
 
-	listid, ok := cfgp.ListsMapIdx[listName]
-	if !ok {
+	cfgpstr = cfgp.NamePrefix
+
+	listid := cfgp.GetMediaListsEntryListID(listName)
+	if listid < 0 {
 		sendBadRequest(c, logger.JoinStrings("list ", listName, " not found in ", cfgpstr))
 
 		return
@@ -669,7 +680,10 @@ func apiMusicAddArtist(c *gin.Context) {
 		return
 	}
 
-	sendSuccess(c, logger.JoinStrings("Artist ", artistID, " queued for import into ", cfgpstr, "/", listName))
+	sendSuccess(
+		c,
+		logger.JoinStrings("Artist ", artistID, " queued for import into ", cfgpstr, "/", listName),
+	)
 }
 
 // apiMusicDiscoverSeriesForArtist discovers and imports series albums for all albums of a tracked artist.
@@ -772,5 +786,14 @@ func apiMusicDiscoverSeriesForArtist(c *gin.Context) {
 		return
 	}
 
-	sendSuccess(c, logger.JoinStrings("Discover series albums queued for artist #", id, " (", strconv.Itoa(len(albums)), " series found)"))
+	sendSuccess(
+		c,
+		logger.JoinStrings(
+			"Discover series albums queued for artist #",
+			id,
+			" (",
+			strconv.Itoa(len(albums)),
+			" series found)",
+		),
+	)
 }

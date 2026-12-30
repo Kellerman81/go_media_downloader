@@ -119,7 +119,11 @@ func TestAdminMessagePreferences(t *testing.T) {
 	})
 
 	admin := &Session{UserID: DefaultUsername, Role: database.RoleAdmin}
-	if err := database.SetUserSetting(new(DefaultUsername), new("setting_to_keep"), new("saved")); err != nil {
+	if err := database.SetUserSetting(
+		new(DefaultUsername),
+		new("setting_to_keep"),
+		new("saved"),
+	); err != nil {
 		t.Fatal(err)
 	}
 	v := url.Values{
@@ -148,7 +152,10 @@ func TestAdminMessagePreferences(t *testing.T) {
 	) {
 		t.Fatalf("unticked web choice restored default web alerts: %+v", p)
 	}
-	if got := database.GetUserSetting(new(string(DefaultUsername)), new(string("setting_to_keep"))); got != "saved" {
+	if got := database.GetUserSetting(
+		new(string(DefaultUsername)),
+		new(string("setting_to_keep")),
+	); got != "saved" {
 		t.Fatalf("unrelated setting overwritten: %q", got)
 	}
 

@@ -203,7 +203,10 @@ func gameSystemOptions() []SelectOption {
 	for itemIndex := range items {
 		s := items[itemIndex]
 		if len(igdb.Platforms[s.ID]) > 0 {
-			out = append(out, SelectOption{Value: s.ID, Label: logger.JoinStrings(s.Title, " (", s.ID, ")")})
+			out = append(
+				out,
+				SelectOption{Value: s.ID, Label: logger.JoinStrings(s.Title, " (", s.ID, ")")},
+			)
 		}
 	}
 
@@ -257,14 +260,17 @@ func HandleGameIGDB(c *gin.Context) {
 
 	// What the collection (group) has or wants of the system already.
 	knows := func(uint, string) (bool, bool) { return false, false }
-	if group := c.Query("group"); group != "" && accessOf(c).wholeGroup(logger.JoinStrings(config.GamePrefix, group)) {
+	if group := c.Query(
+		"group",
+	); group != "" &&
+		accessOf(c).wholeGroup(logger.JoinStrings(config.GamePrefix, group)) {
 		knows = games.CollectionKnows(&group, new(c.Query("system")))
 	}
 
 	out := make([]gin.H, 0, len(found))
 	for foundIndex := range found {
 		f := found[foundIndex]
-		have, wanted := knows(uint(f.ID), f.Name)
+		have, wanted := knows(f.ID, f.Name)
 
 		out = append(
 			out,
@@ -412,16 +418,24 @@ func renderGameWantedList(group *string, acc *userAccess, csrf string) gomponent
 				html.Div(
 					html.Class("fw-semibold"),
 					gomponents.Text(
-						logger.JoinStrings(w.Title, map[bool]string{true: logger.JoinStrings(" (", strconv.Itoa(w.Year), ")")}[w.Year > 0]),
+						logger.JoinStrings(
+							w.Title,
+							map[bool]string{true: logger.JoinStrings(" (", strconv.Itoa(w.Year), ")")}[w.Year > 0],
+						),
 					),
 				),
 				html.Div(
 					html.Class("small text-muted"),
-					gomponents.Text(logger.JoinStrings(games.SystemByID(w.System).Title, " · ", w.AddedBy)),
+					gomponents.Text(
+						logger.JoinStrings(games.SystemByID(w.System).Title, " · ", w.AddedBy),
+					),
 				),
 			),
 			html.Td(
-				html.Span(html.Class(logger.JoinStrings("badge ", badge[0])), gomponents.Text(badge[1])),
+				html.Span(
+					html.Class(logger.JoinStrings("badge ", badge[0])),
+					gomponents.Text(badge[1]),
+				),
 				gomponents.If(
 					w.ReleaseTitle != "",
 					html.Div(html.Class("small text-break"), gomponents.Text(w.ReleaseTitle)),
@@ -513,7 +527,11 @@ func renderGameWantedSection(group string, acc *userAccess, csrf string) gompone
 			html.ID("gmWantedBox"),
 			gomponents.Attr(
 				"ontoggle",
-				logger.JoinStrings("if (this.open) { htmx.ajax('GET', '/games/wanted?group=", group, "', '#gmWanted'); }"),
+				logger.JoinStrings(
+					"if (this.open) { htmx.ajax('GET', '/games/wanted?group=",
+					group,
+					"', '#gmWanted'); }",
+				),
 			),
 			html.Summary(
 				html.Class("card-body py-2 d-flex align-items-center gap-2"),

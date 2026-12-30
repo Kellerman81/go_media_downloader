@@ -72,7 +72,13 @@ func TestLibraryConvert(t *testing.T) {
 		t.Fatalf("movie files: %+v", files)
 	}
 
-	if err := libConvertRun(ctx, k, files, convert.Get("h264", convert.KindVideo), false); err != nil {
+	if err := libConvertRun(
+		ctx,
+		k,
+		files,
+		convert.Get("h264", convert.KindVideo),
+		false,
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -99,7 +105,13 @@ func TestLibraryConvert(t *testing.T) {
 	k = libKindByType("audiobook")
 	files = libConvertFiles(k, "file", new(uint64(41)))
 
-	if err := libConvertRun(ctx, k, files, convert.Get("flac", convert.KindAudio), true); err != nil {
+	if err := libConvertRun(
+		ctx,
+		k,
+		files,
+		convert.Get("flac", convert.KindAudio),
+		true,
+	); err != nil {
 		t.Fatal(err)
 	}
 

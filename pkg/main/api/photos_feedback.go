@@ -46,7 +46,7 @@ func PhotoFeedbackPage(c *gin.Context) {
 
 	switch tab {
 	case "notes":
-		body = photoFeedbackNotes(&q, page)
+		body = photoFeedbackNotes(new(accName(accessOf(c))), &q, page)
 	case "votes":
 		body = photoFeedbackVotes()
 	default:
@@ -164,13 +164,17 @@ func photoFeedbackPager(tab, q string, page int, more bool) gomponents.Node {
 func photoFeedbackThumb(id uint) gomponents.Node {
 	pid := strconv.FormatUint(uint64(id), 10)
 
-	return html.A(html.Href(logger.JoinStrings("/photos/view/", pid)), html.Target("_blank"), html.Img(
-		html.Src(logger.JoinStrings("/photos/thumb/", pid)),
-		html.Alt(""),
-		html.Style("width:4rem;height:4rem;object-fit:cover"),
-		html.Class("rounded"),
-		gomponents.Attr("loading", "lazy"),
-	))
+	return html.A(
+		html.Href(logger.JoinStrings("/photos/view/", pid)),
+		html.Target("_blank"),
+		html.Img(
+			html.Src(logger.JoinStrings("/photos/thumb/", pid)),
+			html.Alt(""),
+			html.Style("width:4rem;height:4rem;object-fit:cover"),
+			html.Class("rounded"),
+			gomponents.Attr("loading", "lazy"),
+		),
+	)
 }
 
 func photoFeedbackList(rows []gomponents.Node, empty string) gomponents.Node {
@@ -185,7 +189,11 @@ func photoFeedbackList(rows []gomponents.Node, empty string) gomponents.Node {
 }
 
 func photoFeedbackComments(q *string, page int) gomponents.Node {
-	comments := database.SearchPictureComments(q, new(photoFeedbackPerPage+1), new(page*photoFeedbackPerPage))
+	comments := database.SearchPictureComments(
+		q,
+		new(photoFeedbackPerPage+1),
+		new(page*photoFeedbackPerPage),
+	)
 	more := len(comments) > photoFeedbackPerPage
 
 	comments = comments[:min(len(comments), photoFeedbackPerPage)]
@@ -202,10 +210,16 @@ func photoFeedbackComments(q *string, page int) gomponents.Node {
 			html.Td(photoFeedbackThumb(cm.PictureID)),
 			html.Td(
 				html.Div(html.Class("fw-semibold"), gomponents.Text(cm.Name)),
-				html.Div(html.Class("ph-mdsrc"), html.Style("white-space:pre-wrap"), gomponents.Text(cm.Text)),
+				html.Div(
+					html.Class("ph-mdsrc"),
+					html.Style("white-space:pre-wrap"),
+					gomponents.Text(cm.Text),
+				),
 				html.Div(
 					html.Class("small text-muted"),
-					gomponents.Text(logger.JoinStrings(cm.CreatedAt.Local().Format("2006-01-02 15:04"), " · ")),
+					gomponents.Text(
+						logger.JoinStrings(cm.CreatedAt.Local().Format("2006-01-02 15:04"), " · "),
+					),
 					gomponents.If(
 						src.Link != "",
 						html.A(
@@ -252,8 +266,13 @@ func photoFeedbackComments(q *string, page int) gomponents.Node {
 	})
 }
 
-func photoFeedbackNotes(q *string, page int) gomponents.Node {
-	notes := database.SearchPictureNotes(q, new(photoFeedbackPerPage+1), new(page*photoFeedbackPerPage))
+func photoFeedbackNotes(viewer, q *string, page int) gomponents.Node {
+	notes := database.SearchPictureNotes(
+		viewer,
+		q,
+		new(photoFeedbackPerPage+1),
+		new(page*photoFeedbackPerPage),
+	)
 	more := len(notes) > photoFeedbackPerPage
 
 	notes = notes[:min(len(notes), photoFeedbackPerPage)]
@@ -288,6 +307,18 @@ func photoFeedbackNotes(q *string, page int) gomponents.Node {
 			edited = logger.JoinStrings(" · ", t("edited"))
 		}
 
+		text := html.Div(
+			html.Class("ph-mdsrc"),
+			html.Style("white-space:pre-wrap"),
+			gomponents.Text(n.Text),
+		)
+		if n.Text == "" {
+			text = html.Div(
+				html.Class("text-muted fst-italic"),
+				gomponents.Text(t("Only its author reads this note.")),
+			)
+		}
+
 		rows = append(rows, html.Tr(
 			html.Td(html.Class("text-center"), html.Style("width:5rem"), what),
 			html.Td(
@@ -300,12 +331,23 @@ func photoFeedbackNotes(q *string, page int) gomponents.Node {
 						gomponents.Text(t("private")),
 					)),
 				),
-				html.Div(html.Class("ph-mdsrc"), html.Style("white-space:pre-wrap"), gomponents.Text(n.Text)),
-				html.Div(html.Class("small text-muted"),
-					gomponents.Text(logger.JoinStrings(n.CreatedAt.Local().Format("2006-01-02 15:04"), edited, " · ", collectionDisplayName(
-						config.GetSettingsPicture(n.MediaGroup),
-						n.MediaGroup,
-					), " · ")), about),
+				text,
+				html.Div(
+					html.Class("small text-muted"),
+					gomponents.Text(
+						logger.JoinStrings(
+							n.CreatedAt.Local().Format("2006-01-02 15:04"),
+							edited,
+							" · ",
+							collectionDisplayName(
+								config.GetSettingsPicture(n.MediaGroup),
+								n.MediaGroup,
+							),
+							" · ",
+						),
+					),
+					about,
+				),
 			),
 			html.Td(
 				html.Class("text-end text-nowrap"),
@@ -371,11 +413,21 @@ func photoFeedbackVotes() gomponents.Node {
 							html.Class("btn btn-sm btn-outline-secondary"),
 							gomponents.Attr(
 								"onclick",
-								logger.JoinStrings("phHide('", id, "',", strconv.FormatBool(!hidden), ")"),
+								logger.JoinStrings(
+									"phHide('",
+									id,
+									"',",
+									strconv.FormatBool(!hidden),
+									")",
+								),
 							),
 							html.I(
 								html.Class(
-									logger.JoinStrings("fa-solid ", map[bool]string{true: "fa-eye", false: "fa-eye-slash"}[hidden], " me-1"),
+									logger.JoinStrings(
+										"fa-solid ",
+										map[bool]string{true: "fa-eye", false: "fa-eye-slash"}[hidden],
+										" me-1",
+									),
 								),
 							),
 							gomponents.Text(

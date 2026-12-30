@@ -35,7 +35,10 @@ func NewProvider(host string, port int, secret string, useSSL bool, rpcPath stri
 		rpcPath = DefaultRPCPath
 	}
 
-	cfg := base.ServiceConfig("aria2", logger.JoinStrings(scheme, host, ":", strconv.Itoa(port), rpcPath))
+	cfg := base.ServiceConfig(
+		"aria2",
+		logger.JoinStrings(scheme, host, ":", strconv.Itoa(port), rpcPath),
+	)
 
 	return &Provider{BaseClient: base.NewBaseClient(cfg), secret: secret}
 }

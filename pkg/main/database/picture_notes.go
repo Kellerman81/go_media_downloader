@@ -1,9 +1,10 @@
 package database
 
 import (
-	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"strconv"
 	"time"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // PictureNote is a note of the photo diary: on a picture (Ref its id), a
@@ -38,7 +39,17 @@ const NotePrivateSetting = "diary_private"
 // viewer: its own, or one that isn't private, of an author whose notes
 // aren't private.
 func NoteVisibleCond(alias string, viewer *string) (string, []any) {
-	return logger.JoinStrings("(", alias, ".username = ? collate nocase or (", alias, ".private = 0 and ", alias, ".username not in (select username from users "+"where json_valid(settings) and json_extract(settings, '$."+NotePrivateSetting+"') = '1')))"), []any{viewer}
+	return logger.JoinStrings(
+		"(",
+		alias,
+		".username = ? collate nocase or (",
+		alias,
+		".private = 0 and ",
+		alias,
+		".username not in (select username from users "+"where json_valid(settings) and json_extract(settings, '$."+NotePrivateSetting+"') = '1')))",
+	), []any{
+		viewer,
+	}
 }
 
 // SetDiaryHidden keeps a picture out of user's photo diary (hide) or
@@ -47,7 +58,10 @@ func SetDiaryHidden(group *string, picture uint, user *string, hide bool) error 
 	ref := pictureNoteRef(picture)
 	if err := ExecNErr(
 		"delete from picture_notes where media_group = ? collate nocase and kind = ? and ref = ? and username = ? collate nocase",
-		group, new(NoteDiaryHide), &ref, user,
+		group,
+		new(NoteDiaryHide),
+		&ref,
+		user,
 	); err != nil || !hide {
 		return err
 	}
@@ -144,19 +158,34 @@ func DeletePictureNote(id *uint) error {
 func pictureNoteRef(id uint) string { return strconv.FormatUint(uint64(id), 10) }
 
 // SearchPictureNotes are the newest notes whose text or author contain q
-// ("" all), from offset on (the admin's review of the notes).
-func SearchPictureNotes(q *string, limit, offset *int) []PictureNote {
+// ("" all), from offset on (the admin's review of the notes). Notes viewer
+// may not read come without their text, marked private; q doesn't find them
+// by it.
+func SearchPictureNotes(viewer, q *string, limit, offset *int) []PictureNote {
 	like := logger.JoinStrings("%", *q, "%")
+	visible, viewerArgs := NoteVisibleCond("n", viewer)
+
+	args := make([]any, 0, 3*len(viewerArgs)+5)
+
+	args = append(args, viewerArgs...)
+	args = append(args, viewerArgs...)
+	args = append(args, q, &like)
+	args = append(args, viewerArgs...)
+	args = append(args, &like, limit, offset)
 
 	return StructscanT[PictureNote](
 		false,
 		0,
-		"select "+pictureNoteColumns+" from picture_notes where kind != '"+NoteDiaryHide+
-			"' and (? = '' or text like ? or username like ?) order by id desc limit ? offset ?",
-		q,
-		&like,
-		&like,
-		limit,
-		offset,
+		logger.JoinStrings(
+			"select id, created_at, updated_at, media_group, kind, ref, username, case when ",
+			visible,
+			" then text else '' end as text, case when ",
+			visible,
+			" then private else 1 end as private from picture_notes n where kind != '"+NoteDiaryHide+
+				"' and (? = '' or username like ? or (",
+			visible,
+			" and text like ?)) order by id desc limit ? offset ?",
+		),
+		args...,
 	)
 }

@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
@@ -117,6 +118,7 @@ func (s *Organizer) moveCompanionFiles(o *Organizerdata) {
 		for entryIndex := range entries {
 			e := entries[entryIndex]
 			path := filepath.Join(mediaDir, e.Name())
+
 			if e.IsDir() || path == o.MediaFile ||
 				!logger.SlicesContainsI(exts, filepath.Ext(e.Name())) {
 				continue
@@ -130,6 +132,7 @@ func (s *Organizer) moveCompanionFiles(o *Organizerdata) {
 
 	perExt := make(map[string]int, len(files))
 	items := files
+
 	for itemIndex := range items {
 		f := items[itemIndex]
 		perExt[strings.ToLower(filepath.Ext(f))]++
@@ -144,21 +147,63 @@ func (s *Organizer) moveCompanionFiles(o *Organizerdata) {
 		MediaType:      s.Cfgp.IsType,
 	}
 
-	values := files
-	for valueIndex := range values {
-		f := values[valueIndex]
+	// Files named after the video keep what follows its name (only its
+	// language and kind when it tells them: ".German.forced" ->
+	// ".de.forced"); they are named first, so another file never takes
+	// their name.
+	suffixes := make([]string, len(files))
+	matched := make([]bool, len(files))
+	used := make(map[string]bool, len(files))
+
+	for fileIndex := range files {
+		suffix, ok := stemSuffix(fileStem(files[fileIndex]), mediaStem, "._- ")
+		if !ok {
+			continue
+		}
+
+		if tags := subtitleTags(suffix); tags != "" {
+			suffix = tags
+		} else if suffix != "" {
+			suffix = logger.JoinStrings(".", strings.TrimLeft(suffix, "._- "))
+		}
+
+		suffixes[fileIndex], matched[fileIndex] = suffix, true
+		used[strings.ToLower(logger.JoinStrings(suffix, filepath.Ext(files[fileIndex])))] = true
+	}
+
+	// Another name gives its language and kind (".de.forced"); without them
+	// a file shares the plain name only when it is the only one of its
+	// extension, else it keeps its own name, as when its tags are taken.
+	for fileIndex := range files {
+		if matched[fileIndex] {
+			continue
+		}
+
+		f := files[fileIndex]
+		ext := strings.ToLower(filepath.Ext(f))
 		stem := fileStem(f)
 
-		suffix, ok := stemSuffix(stem, mediaStem, "._- ")
-		switch {
-		case ok && suffix != "":
-			suffix = logger.JoinStrings(".", strings.TrimLeft(suffix, "._- "))
-		case ok:
-		case perExt[strings.ToLower(filepath.Ext(f))] > 1:
+		suffix := subtitleTags(stem)
+		if suffix == "" && perExt[ext] > 1 ||
+			used[strings.ToLower(logger.JoinStrings(suffix, ext))] {
 			suffix = logger.JoinStrings(".", stem)
 		}
 
-		newpath, err := scanner.MoveFile(f, s.sourcepathCfg, o.TargetPath, logger.JoinStrings(o.Filename, suffix), opts)
+		suffixes[fileIndex] = suffix
+		used[strings.ToLower(logger.JoinStrings(suffix, ext))] = true
+	}
+
+	for fileIndex := range files {
+		f := files[fileIndex]
+		suffix := suffixes[fileIndex]
+
+		newpath, err := scanner.MoveFile(
+			f,
+			s.sourcepathCfg,
+			o.TargetPath,
+			logger.JoinStrings(o.Filename, suffix),
+			opts,
+		)
 		if err != nil {
 			if !errors.Is(err, logger.ErrNotFound) {
 				logger.Logtype("error", 1).
@@ -175,6 +220,66 @@ func (s *Organizer) moveCompanionFiles(o *Organizerdata) {
 			RenameEntry{OldName: filepath.Base(f), NewName: filepath.Base(newpath)},
 		)
 	}
+}
+
+// subtitleKinds are the kinds of subtitles players read from a file name.
+var subtitleKinds = map[string]bool{"forced": true, "sdh": true, "hi": true, "cc": true}
+
+// subtitleTags is the language and kind a subtitle's own name tells, as a
+// name suffix (".de.forced" for "movie.2021.german.bdrip.x264-grp-forced",
+// "" for none). Language names count anywhere; codes and kinds only in the
+// run of tags the name ends with, where "it" or "to" aren't title words.
+func subtitleTags(stem string) string {
+	words := strings.FieldsFunc(strings.ToLower(stem), func(r rune) bool {
+		return strings.ContainsRune("._- []()", r)
+	})
+
+	var (
+		lang  string
+		kinds []string
+	)
+
+	end := len(words)
+
+tags:
+	for ; end > 0; end-- {
+		w := words[end-1]
+
+		switch {
+		case subtitleKinds[w]:
+			kinds = append(kinds, w)
+		case lang == "" && len(w) == 2 && config.LanguageNames[w] != "":
+			lang = w
+		case lang == "" && config.IsLanguageName(w):
+			lang = config.LanguageCode(w)
+		default:
+			break tags
+		}
+	}
+
+	for wordIndex := 0; lang == "" && wordIndex < end; wordIndex++ {
+		if len(words[wordIndex]) > 3 && config.IsLanguageName(words[wordIndex]) {
+			lang = config.LanguageCode(words[wordIndex])
+		}
+	}
+
+	parts := make([]string, 0, len(kinds)+2)
+
+	parts = append(parts, "")
+
+	if lang != "" {
+		parts = append(parts, lang)
+	}
+
+	for _, kind := range slices.Backward(kinds) {
+		parts = append(parts, kind)
+	}
+
+	if len(parts) == 1 {
+		return ""
+	}
+
+	return logger.JoinStringsSep(parts, ".")
 }
 
 // retireOldAlbumFolders finishes replacing an album: once the folders that
@@ -270,6 +375,7 @@ func (s *Organizer) retireOldAlbumFolders(o *Organizerdata, retired []string, mo
 		items := leftovers
 		for itemIndex := range items {
 			f := items[itemIndex]
+
 			var err error
 
 			if move {
@@ -322,6 +428,7 @@ func removeEmptyDirs(dir string) {
 func isDiscFolderName(name string) bool {
 	n := strings.ToLower(strings.TrimSpace(name))
 	items := []string{"cd", "disc", "disk"}
+
 	for itemIndex := range items {
 		p := items[itemIndex]
 		if rest, ok := strings.CutPrefix(n, p); ok {

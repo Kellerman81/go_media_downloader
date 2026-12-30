@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -23,7 +24,8 @@ func lbPage(names ...string) string {
 	page := `<ul class="grid">`
 	for nameIndex := range names {
 		n := names[nameIndex]
-		page += `<li class="griditem"><div class="react-component" data-item-name="` + n + `" data-item-slug="x"></div></li>`
+		page += `<li class="griditem"><div class="react-component" data-item-name="` + n + `" data-item-slug="` +
+			strings.ToLower(strings.ReplaceAll(n, " ", "-")) + `"></div></li>`
 	}
 
 	return page + "</ul>"
@@ -70,7 +72,9 @@ func TestLetterboxdPages(t *testing.T) {
 		case "/u/watchlist/":
 			fmt.Fprint(w, lbPage("A (2001)", "B (2002)"))
 		case "/u/watchlist/page/2/":
-			fmt.Fprint(w, lbPage("C (2003)"))
+			// Two films of one title and year (different slugs) both stay.
+			fmt.Fprint(w, lbPage("C (2003)")+
+				`<li class="griditem"><div data-item-name="C (2003)" data-item-slug="c-2003-1"></div></li>`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -84,7 +88,7 @@ func TestLetterboxdPages(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if len(got) != 3 || got[2].Title != "C" ||
+	if len(got) != 4 || got[2].Title != "C" || got[3].Title != "C" ||
 		!slices.Equal(
 			paths,
 			[]string{"/u/watchlist/", "/u/watchlist/page/2/", "/u/watchlist/page/3/"},

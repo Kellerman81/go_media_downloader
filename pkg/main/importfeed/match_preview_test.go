@@ -67,7 +67,10 @@ func TestPreviewTrackRows(t *testing.T) {
 func TestFinishPreviewEntrySortsAndCaps(t *testing.T) {
 	e := &PreviewEntry{}
 	for previewMaxCandidateIndex := range previewMaxCandidates + 3 {
-		e.Candidates = append(e.Candidates, &PreviewCandidate{Dist: 1 - float64(previewMaxCandidateIndex)/100})
+		e.Candidates = append(
+			e.Candidates,
+			&PreviewCandidate{Dist: 1 - float64(previewMaxCandidateIndex)/100},
+		)
 	}
 
 	finishPreviewEntry(e)

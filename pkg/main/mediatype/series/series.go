@@ -57,9 +57,9 @@ var (
 		"DBCountFiles":             "select count() from serie_episode_files",
 		"DBCacheFiles":             "select location from serie_episode_files",
 		"CacheUnmatched":           "CacheUnmatchedSeries",
-		"DBCountUnmatched":         "select count() from serie_file_unmatcheds where (last_checked > datetime('now','-'||?||' hours') or last_checked is null)",
-		"DBRemoveUnmatched":        "delete from serie_file_unmatcheds where (last_checked < datetime('now','-'||?||' hours') and last_checked is not null)",
-		"DBCacheUnmatched":         "select filepath from serie_file_unmatcheds where (last_checked > datetime('now','-'||?||' hours') or last_checked is null)",
+		"DBCountUnmatched":         "select count() from serie_file_unmatcheds " + mtstrings.UnmatchedFresh,
+		"DBRemoveUnmatched":        "delete from serie_file_unmatcheds " + mtstrings.UnmatchedOld,
+		"DBCacheUnmatched":         "select filepath from serie_file_unmatcheds " + mtstrings.UnmatchedFresh,
 		"DBCountFilesLocation":     "select count() from serie_episode_files where location = ?",
 		"TableUnmatched":           "serie_file_unmatcheds",
 		"DBCountUnmatchedPath":     "select count() from serie_file_unmatcheds where filepath = ?",
@@ -502,7 +502,9 @@ func (*handler) SearchConfigByName(
 		// Also check alternate names
 		for alternateNameIndex := range seriesConfigs[seriesConfigIndex].AlternateName {
 			if strings.EqualFold(
-				strings.TrimSpace(seriesConfigs[seriesConfigIndex].AlternateName[alternateNameIndex]),
+				strings.TrimSpace(
+					seriesConfigs[seriesConfigIndex].AlternateName[alternateNameIndex],
+				),
 				searchName,
 			) {
 				return &seriesConfigs[seriesConfigIndex], true
@@ -859,14 +861,16 @@ func (*handler) FillNamingData(
 			logger.JoinStrings(`^(.*)(?i)`, m.Identifier, `(?:\.| |-)(.*)$`),
 			filepath.Base(videofile),
 		)
-		if serietitle != "" && episodetitleparse != "" {
+		if episodetitleparse != "" {
 			logger.StringReplaceWithP(&episodetitleparse, '.', ' ')
 
 			episodetitleparse = trimStringInclAfterString(episodetitleparse, "XXX")
 			episodetitleparse = trimStringInclAfterString(episodetitleparse, m.Quality)
 			episodetitleparse = trimStringInclAfterString(episodetitleparse, m.Resolution)
 			episodetitleparse = logger.Trim(episodetitleparse, '.', ' ')
+		}
 
+		if serietitleparse != "" {
 			serietitleparse = logger.Trim(serietitleparse, '.')
 
 			logger.StringReplaceWithP(&serietitleparse, '.', ' ')
@@ -988,13 +992,20 @@ func (*handler) GetRefreshFullData(cfgp *config.MediaTypeConfig) any {
 	}
 
 	args := listArgs(cfgp)
-	filter := logger.JoinStrings("id in (select dbserie_id from series where listname in (?", cfgp.ListsQu, "))")
+	filter := logger.JoinStrings(
+		"id in (select dbserie_id from series where listname in (?",
+		cfgp.ListsQu,
+		"))",
+	)
 
 	return RefreshData{
 		FirstPageOnly: false,
 		Rows: database.GetrowsN[database.DbstaticTwoStringOneRInt](
 			false,
-			database.Getdatarow[uint](false, logger.JoinStrings("select count() from dbseries where ", filter), args...),
+			database.Getdatarow[uint](
+				false,
+				logger.JoinStrings("select count() from dbseries where ", filter),
+				args...),
 			logger.JoinStrings(
 				"select seriename, (Select listname from series where dbserie_id=dbseries.id limit 1), thetvdb_id from dbseries where ",
 				filter,

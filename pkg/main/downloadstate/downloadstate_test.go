@@ -301,7 +301,12 @@ func TestPendingFor(t *testing.T) {
 
 	states := []string{Added, Downloading, Added, Completed, Processed, Failed}
 	for idIndex := range ids {
-		exec(t, "update movie_histories set download_state = ? where id = ?", states[idIndex], ids[idIndex])
+		exec(
+			t,
+			"update movie_histories set download_state = ? where id = ?",
+			states[idIndex],
+			ids[idIndex],
+		)
 	}
 
 	// Two days old: a client-reported download still counts, a plain "added" no longer does.
@@ -323,5 +328,105 @@ func TestPendingFor(t *testing.T) {
 
 	if got := PendingFor(config.MediaTypeMovie, new(uint(2))); len(got) != 0 {
 		t.Errorf("other movie: %+v", got)
+	}
+}
+
+// TestSetKeepsNewerState: a Check that read the row before Organized marked
+// it Processed must not write its older view over it.
+func TestSetKeepsNewerState(t *testing.T) {
+	useTestDB(t)
+
+	ids := seed(t, "Heat.1995.1080p")
+	Started(config.MediaTypeMovie, &ids[0], new("fake"), new(string("abc")))
+
+	k := kindOf(config.MediaTypeMovie)
+	r := &k.rows("id = ?", ids[0])[0]
+
+	exec(t, "update movie_histories set download_state = ? where id = ?", Processed, ids[0])
+
+	if k.set(r, Downloading, 50, "") {
+		t.Error("set reported a change over a newer state")
+	}
+
+	if got := history(t, &ids[0]); got.State != Processed {
+		t.Errorf("state overwritten: %+v", got)
+	}
+}
+
+// TestRemovedResetsLastscanAndOrganizes: a download that vanished from the
+// client makes the movie due again, and a later import of it still marks
+// the row.
+func TestRemovedResetsLastscanAndOrganizes(t *testing.T) {
+	useTestDB(t)
+
+	ids := seed(t, "Heat.1995.1080p")
+	Started(config.MediaTypeMovie, &ids[0], new("fake"), new(string("gone")))
+	exec(
+		t,
+		"update movie_histories set state_changed_at = datetime('now','localtime','-1 hour') where id = ?",
+		ids[0],
+	)
+	useClient(t, &fakeClient{states: map[string]apiexternal_v2.DownloadState{}})
+
+	if err := Check(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := history(t, &ids[0]); got.State != Removed {
+		t.Fatalf("state %+v, want Removed", got)
+	}
+
+	if lastscanSet(t, new(uint(1))) {
+		t.Error("a removed download must reset the movie's lastscan")
+	}
+
+	Organized(config.MediaTypeMovie, []uint{1}, "/dl/Heat.1995.1080p", "", "", "")
+
+	if got := history(t, &ids[0]); got.State != Processed {
+		t.Errorf("removed row not organized: %+v", got)
+	}
+}
+
+// TestUnmatchedWithoutIDEnds: a row without download id whose name the
+// client never lists ends as Removed after pendingHours, without making
+// the movie due at once.
+func TestUnmatchedWithoutIDEnds(t *testing.T) {
+	useTestDB(t)
+
+	ids := seed(t, "Heat.1995.1080p", "Heat.1995.720p")
+	Started(config.MediaTypeMovie, &ids[0], new("fake"), new(string("")))
+	Started(config.MediaTypeMovie, &ids[1], new("fake"), new(string("")))
+	exec(
+		t,
+		"update movie_histories set state_changed_at = datetime('now','localtime','-25 hours') where id = ?",
+		ids[0],
+	)
+	useClient(t, &fakeClient{states: map[string]apiexternal_v2.DownloadState{}})
+
+	if err := Check(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := history(t, &ids[0]); got.State != Removed {
+		t.Errorf("old unmatched row: %+v", got)
+	}
+
+	if got := history(t, &ids[1]); got.State != Added {
+		t.Errorf("new unmatched row: %+v", got)
+	}
+
+	if !lastscanSet(t, new(uint(1))) {
+		t.Error("an unmatched row reset the movie's lastscan")
+	}
+}
+
+// TestMatchByNameKeepsClientID: the id found by name is the client's own
+// (SABnzbd_nzo_x), not the upper-cased map key.
+func TestMatchByNameKeepsClientID(t *testing.T) {
+	states := map[string]apiexternal_v2.DownloadState{}
+	apiexternal_v2.PutState(states, "SABnzbd_nzo_ab12", apiexternal_v2.DownloadState{Name: "Heat.1995.1080p"})
+
+	if got := matchByName(states, "Heat.1995.1080p"); got != "SABnzbd_nzo_ab12" {
+		t.Errorf("matched %q", got)
 	}
 }

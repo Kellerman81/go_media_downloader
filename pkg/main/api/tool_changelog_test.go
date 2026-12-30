@@ -17,7 +17,16 @@ func changelogCommits(n int) []ghCommit {
 	out := make([]ghCommit, n)
 	for outIndex := range out {
 		out[outIndex].SHA = fmt.Sprintf("%07x%033d", 0xabc0000+outIndex, 0)
-		out[outIndex].Commit.Committer.Date = time.Date(2026, 11, 20-outIndex, 12, 0, 0, 0, time.Local)
+		out[outIndex].Commit.Committer.Date = time.Date(
+			2026,
+			11,
+			20-outIndex,
+			12,
+			0,
+			0,
+			0,
+			time.Local,
+		)
 	}
 
 	return out
@@ -111,7 +120,14 @@ func TestChangelogPage(t *testing.T) {
 	}
 
 	page := b.String()
-	wants := []string{"v1.2.3", "This build", "Not in this build", "Newest change", "&lt;b&gt;text&lt;/b&gt;", "1 newer commits"}
+	wants := []string{
+		"v1.2.3",
+		"This build",
+		"Not in this build",
+		"Newest change",
+		"&lt;b&gt;text&lt;/b&gt;",
+		"1 newer commits",
+	}
 	for wantIndex := range wants {
 		want := wants[wantIndex]
 		if !strings.Contains(page, want) {
@@ -163,14 +179,19 @@ func TestBuildSummary(t *testing.T) {
 	oldHash, oldVer, oldDate := buildHash, buildVersion, buildDate
 	t.Cleanup(func() { SetBuildInfo(oldVer, oldHash, oldDate) })
 
-	SetBuildInfo("v1.2.3", "4086c4a9f", "2026-11-21")
-	if got := buildSummary(); got != "v1.2.3 · 4086c4a · built 2026-11-21" {
-		t.Errorf("summary: %q", got)
-	}
+	for _, c := range [][3]string{
+		{"v0.6.3", "5863019", "v0.6.3 · built 2026-12-21"},
+		{"v0.7.0-rc1", "5863019", "v0.7.0-rc1 · built 2026-12-21"},
+		{"v0.6.1+5", "b7bf51c", "v0.6.1+5 · b7bf51c · built 2026-12-21"},
+		{"v0.6.1-5-gb7bf51c", "b7bf51c", "v0.6.1-5-gb7bf51c · built 2026-12-21"},
+		{"dev-b7bf51c", "b7bf51c", "dev-b7bf51c · built 2026-12-21"},
+		{"prod-2026-12-21", "unknown", "prod-2026-12-21 · built 2026-12-21"},
+	} {
+		SetBuildInfo(c[0], c[1], "2026-12-21")
 
-	SetBuildInfo("prod-2026-11-21", "unknown", "2026-11-21")
-	if got := buildSummary(); got != "prod-2026-11-21 · built 2026-11-21" {
-		t.Errorf("without hash: %q", got)
+		if got := buildSummary(); got != c[2] {
+			t.Errorf("%s: %q, not %q", c[0], got, c[2])
+		}
 	}
 
 	SetBuildInfo("", "", "")

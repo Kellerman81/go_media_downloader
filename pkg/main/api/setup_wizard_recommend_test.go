@@ -312,7 +312,11 @@ func TestWizardSaveFinalizeAudioOptions(t *testing.T) {
 
 	// The checkboxes and the tolerance are on the Finalize page.
 	html := renderComponentToString(renderWizardAudioOpts("audiobooks", "wizard_rec_audiobooks_"))
-	wants := []string{`name="wizard_rec_audiobooks_chapters"`, `name="wizard_rec_audiobooks_tolerance"`, `value="3"`}
+	wants := []string{
+		`name="wizard_rec_audiobooks_chapters"`,
+		`name="wizard_rec_audiobooks_tolerance"`,
+		`value="3"`,
+	}
 	for wantIndex := range wants {
 		want := wants[wantIndex]
 		if !strings.Contains(html, want) {
@@ -424,7 +428,13 @@ func TestWizardSaveFinalizeDownloadAndNotify(t *testing.T) {
 	}
 
 	review := renderComponentToString(renderWizardReview(plan, "tok"))
-	wants := []string{"TV-Quality", "categories 5020,5030", "category Fernsehen", "phone (added_data)", "Write configuration"}
+	wants := []string{
+		"TV-Quality",
+		"categories 5020,5030",
+		"category Fernsehen",
+		"phone (added_data)",
+		"Write configuration",
+	}
 	for wantIndex := range wants {
 		want := wants[wantIndex]
 		if !strings.Contains(review, want) {

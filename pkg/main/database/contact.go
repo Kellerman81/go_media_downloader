@@ -112,6 +112,7 @@ func ContactRepliesOf(ids []uint) map[uint][]ContactReply {
 	), args...)
 	for itemIndex := range items {
 		r := items[itemIndex]
+
 		out[r.MessageID] = append(out[r.MessageID], r)
 	}
 

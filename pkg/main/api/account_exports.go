@@ -141,7 +141,7 @@ func renderAccountExports(c *gin.Context, acc *userAccess, csrf string) gomponen
 	saved := accountExportMap(acc.Name)
 	style := cmp.Or(database.GetUserSetting(&acc.Name, new(string(exportPathStyleKey))), "auto")
 
-	rows := []gomponents.Node{}
+	rows := make([]gomponents.Node, 0)
 	proposed := false
 
 	fList := exportServerFolders(exports)
@@ -170,8 +170,13 @@ func renderAccountExports(c *gin.Context, acc *userAccess, csrf string) gomponen
 		))
 	}
 
-	styles := []gomponents.Node{}
-	oList := [][2]string{{"auto", t("Automatic")}, {"windows", "Windows (\\)"}, {"posix", "Linux, macOS (/)"}}
+	styles := make([]gomponents.Node, 0)
+	oList := [][2]string{
+		{"auto", t("Automatic")},
+		{"windows", "Windows (\\)"},
+		{"posix", "Linux, macOS (/)"},
+	}
+
 	for oIndex := range oList {
 		o := &oList[oIndex]
 
@@ -188,13 +193,17 @@ func renderAccountExports(c *gin.Context, acc *userAccess, csrf string) gomponen
 	links := make([]gomponents.Node, 0, len(exports))
 	for exportIndex := range exports {
 		e := exports[exportIndex]
+
 		links = append(links, html.A(
 			html.Class("list-group-item list-group-item-action d-flex align-items-center gap-2"),
 			html.Href(logger.JoinStrings("/account/export?name=", url.QueryEscape(e.Name))),
 			gomponents.Attr("download"),
 			html.I(html.Class("fa-solid fa-download text-primary")),
 			html.Span(html.Class("flex-grow-1"), gomponents.Text(e.Name)),
-			html.Span(html.Class("small text-muted"), gomponents.Text(logger.JoinStrings(e.MediaType, " · ", e.Target))),
+			html.Span(
+				html.Class("small text-muted"),
+				gomponents.Text(logger.JoinStrings(e.MediaType, " · ", e.Target)),
+			),
 		))
 	}
 
@@ -263,8 +272,16 @@ func HandleAccountExportsSave(c *gin.Context) {
 	var lines []string
 
 	for fromIndex := range from {
-		if fromIndex < len(to) && strings.TrimSpace(from[fromIndex]) != "" && strings.TrimSpace(to[fromIndex]) != "" {
-			lines = append(lines, logger.JoinStrings(strings.TrimSpace(from[fromIndex]), "=", strings.TrimSpace(to[fromIndex])))
+		if fromIndex < len(to) && strings.TrimSpace(from[fromIndex]) != "" &&
+			strings.TrimSpace(to[fromIndex]) != "" {
+			lines = append(
+				lines,
+				logger.JoinStrings(
+					strings.TrimSpace(from[fromIndex]),
+					"=",
+					strings.TrimSpace(to[fromIndex]),
+				),
+			)
 		}
 	}
 
@@ -336,6 +353,9 @@ func HandleAccountExport(c *gin.Context) {
 		ext, typ = ".pls", "audio/x-scpls"
 	}
 
-	c.Header("Content-Disposition", attachment(logger.JoinStrings(cmp.Or(safeAlbumName(e.Name), "export"), ext)))
+	c.Header(
+		"Content-Disposition",
+		attachment(logger.JoinStrings(cmp.Or(safeAlbumName(e.Name), "export"), ext)),
+	)
 	c.Data(http.StatusOK, logger.JoinStrings(typ, "; charset=utf-8"), body)
 }

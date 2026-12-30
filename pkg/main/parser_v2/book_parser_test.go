@@ -268,3 +268,13 @@ func TestBookParseWithPathAuthorFromDirs(t *testing.T) {
 		t.Errorf("author/series from grandparent = %q / %q", r.Author, r.Series)
 	}
 }
+
+// TestBookParserSeriesSegment: a series that is a dash segment of its own is
+// taken out whole, not with its dash left on the series and the title.
+func TestBookParserSeriesSegment(t *testing.T) {
+	r := NewBookParser().Parse("Brandon Sanderson - Mistborn - Book 1 - The Final Empire.epub")
+	if r.Author != "Brandon Sanderson" || r.Title != "The Final Empire" ||
+		r.Series != "Mistborn" || r.SeriesPosition != "1" {
+		t.Errorf("author=%q title=%q series=%q pos=%q", r.Author, r.Title, r.Series, r.SeriesPosition)
+	}
+}

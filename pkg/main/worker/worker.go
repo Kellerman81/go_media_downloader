@@ -143,6 +143,9 @@ var (
 	errCronJobConfigNotFound = errors.New("cron Job Config not found")
 	errCronJobNotFound       = errors.New("cron Job not found")
 
+	// admitMu serializes the duplicate check and name claim of acquireQueueSlot.
+	admitMu sync.Mutex
+
 	jobAlternatives = map[string][]string{
 		"searchmissinginc": {
 			"searchmissinginctitle_",
@@ -678,7 +681,14 @@ func DispatchCron(
 // is reserved and the target pool is returned - the caller owns the name claim
 // from then on (submitJob / runJobLifecycle release it).
 func acquireQueueSlot(name, queue string, id uint32) (pond.Pool, error) {
-	if checkQueue(name) || !jobNameIndex.AddIfAbsent(name, id, 0) {
+	// The alternatives check and the claim are one step: two alternatives
+	// dispatched at once (searchmissinginc and searchmissingfull of one
+	// list in the same cron minute) both passed the check before.
+	admitMu.Lock()
+	busy := checkQueue(name) || !jobNameIndex.AddIfAbsent(name, id, 0)
+	admitMu.Unlock()
+
+	if busy {
 		logger.Logtype("info", 1).
 			Str(logger.StrJob, name).
 			Msg("already queued")
@@ -944,7 +954,7 @@ func runjobcron(id uint32, name string) func() error {
 
 		err := executeJob(s)
 		if err != nil {
-			logger.Logtype("error", 2).
+			logger.Logtype(logger.ErrorLevel(err), 2).
 				Err(err).
 				Str("job", s.JobName).
 				Str("cfgp", s.Cfgpstr).
@@ -1523,10 +1533,35 @@ func Cleanqueue() error {
 
 	poolsMu.RUnlock()
 
+	idle := make(map[string]bool, len(pools))
+
 	for queueName, pool := range pools {
 		if pool != nil && pool.CompletedTasks() == pool.SubmittedTasks() {
-			DeleteQueue(queueName)
+			idle[queueName] = true
 		}
+	}
+
+	// A job is registered before it is submitted to its pool, so an idle pool
+	// may hold one being admitted right now: entries younger than a minute
+	// stay. (ForEach holds the read lock; delete after it, see sweepStaleJobs.)
+	cutoff := logger.TimeGetNow().Add(-time.Minute)
+
+	var removed []syncops.Job
+
+	globalQueueSet.ForEach(func(_ uint32, job syncops.Job) {
+		if idle[job.Queue] && job.Added.Before(cutoff) {
+			removed = append(removed, job)
+		}
+	})
+
+	for removedIndex := range removed {
+		job := removed[removedIndex]
+		if job.CancelFunc != nil {
+			job.CancelFunc()
+		}
+
+		syncops.QueueWorkerMapDelete(syncops.MapTypeQueue, job.ID)
+		releaseJobName(job.Name, job.ID)
 	}
 
 	return nil
@@ -1630,8 +1665,11 @@ func isRecentJob(jobname string) bool {
 // Returns:
 //   - bool: True if job is currently running, false otherwise
 func checkQueue(jobname string) bool {
-	// First check if job is currently in the queue
-	idx := strings.LastIndexByte(jobname, '_')
+	// First check if job is currently in the queue. The job is the part
+	// before the first "_": names are "<job>_<group>_<config>" (scheduler)
+	// or "<job>_<config>_<list>", and the configs hold "_" themselves
+	// ("movie_EN"), so the last "_" never left a jobAlternatives key.
+	idx := strings.IndexByte(jobname, '_')
 
 	var inQueue bool
 

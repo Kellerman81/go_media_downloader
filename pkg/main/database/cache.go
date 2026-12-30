@@ -28,7 +28,7 @@ type globalcache struct {
 
 type tcache struct {
 	interval         time.Duration
-	itemsstring      *syncops.SyncMap[[]string]
+	itemsstring      *syncops.SyncMap[[]uint64] // cacheHash of each cached string
 	itemstwoint      *syncops.SyncMap[[]syncops.DbstaticOneStringTwoInt]
 	itemsthreestring *syncops.SyncMap[[]syncops.DbstaticThreeStringTwoInt]
 	itemstwostring   *syncops.SyncMap[[]syncops.DbstaticTwoStringOneInt]
@@ -53,7 +53,7 @@ var (
 	strquery = "query"
 	strcache = "cache"
 	cache    = tcache{
-		itemsstring:      syncops.NewSyncMap[[]string](20),
+		itemsstring:      syncops.NewSyncMap[[]uint64](20),
 		itemstwoint:      syncops.NewSyncMap[[]syncops.DbstaticOneStringTwoInt](20),
 		itemsthreestring: syncops.NewSyncMap[[]syncops.DbstaticThreeStringTwoInt](20),
 		itemstwostring:   syncops.NewSyncMap[[]syncops.DbstaticTwoStringOneInt](20),
@@ -649,7 +649,7 @@ func InitCache() {
 
 // ClearCaches iterates over the cached string, three string two int, and two string int arrays, sets the Expire field on each cached array object to two hours in the past based on the config cache duration, and updates the cache with the expired array object. This effectively clears those cached arrays by expiring all entries.
 func ClearCaches() {
-	syncops.QueueSyncMapDeleteFunc(syncops.MapTypeString, func(item []string) bool {
+	syncops.QueueSyncMapDeleteFunc(syncops.MapTypeHash, func(item []uint64) bool {
 		clear(item)
 
 		return true
@@ -700,14 +700,13 @@ func ClearCaches() {
 	InvalidateImdbStmt()
 }
 
-// AppendCache appends the given value v to the cached array for the given key a.
-// If the cache has an associated indexStringSet, the key's hash is also added
-// to that index so lookups remain consistent without a full rebuild.
+// AppendCache adds the hash of v to the cached string set a, and to its
+// index if it has one, so lookups stay consistent without a full rebuild.
 func AppendCache(a string, v string) {
-	syncops.QueueAtomicAppendString(syncops.MapTypeString, a, v)
+	key := cacheHash(a, v)
+	syncops.QueueAtomicAppendHash(syncops.MapTypeHash, a, key)
 
 	if entry, ok := cacheDispatchMap[a]; ok && entry.indexKind == indexStringSet {
-		key := hashKey(v)
 		cache.indexStringSet.ModifyInPlace(a, func(m map[uint64]struct{}) {
 			m[key] = struct{}{}
 		})
@@ -774,44 +773,46 @@ func AppendCacheMap(isType uint, query string, v string) {
 	AppendCache(mtstrings.GetStringsMap(isType, query), v)
 }
 
-// SlicesCacheContainsI checks if string v exists in the cached string array
-// identified by s using a case-insensitive comparison. It gets the cached
-// array, iterates over it, compares each element to v with EqualFold,
-// and returns true if a match is found.
-func SlicesCacheContainsI(isType uint, query string, w *string) bool {
+// SlicesCacheContains reports whether w is in the cached string set query of
+// media type isType. It uses the hash index when indexed caching built one,
+// otherwise it scans the cached hashes.
+func SlicesCacheContains(isType uint, query string, w *string) bool {
 	if w == nil || *w == "" {
 		return false
 	}
 
-	v := *w
+	return cachedSetContains(mtstrings.GetStringsMap(isType, query), *w)
+}
 
-	arr := GetCachedStringArr(mtstrings.GetStringsMap(isType, query), false, true)
-	for elementIndex := range arr {
-		if v == arr[elementIndex] || strings.EqualFold(v, arr[elementIndex]) {
-			return true
+// cachedSetContains reports whether v is in the cached string set mapvar.
+func cachedSetContains(mapvar, v string) bool {
+	key := cacheHash(mapvar, v)
+
+	if config.GetSettingsGeneral().UseIndexedCache {
+		var exists, indexed bool
+
+		cache.indexStringSet.ReadInPlace(mapvar, func(indexMap map[uint64]struct{}) {
+			if indexMap != nil {
+				indexed = true
+				_, exists = indexMap[key]
+			}
+		})
+
+		if indexed {
+			return exists
 		}
 	}
 
-	return false
+	return slices.Contains(GetCachedHashArr(mapvar, false, true), key)
 }
 
-// SlicesCacheContains checks if the cached string array identified by s contains
-// the value v. It iterates over the array and returns true if a match is found.
-func SlicesCacheContains(isType uint, query, v string) bool {
-	return slices.Contains(
-		GetCachedStringArr(mtstrings.GetStringsMap(isType, query), false, true),
-		v,
-	)
-}
-
-// SlicesCacheContainsDelete removes an element matching v from the cached string
-// array identified by s. If the cache has an associated indexStringSet, the
-// key's hash is also removed from that index so lookups remain consistent.
+// SlicesCacheContainsDelete removes v from the cached string set s and from
+// its index, if it has one.
 func SlicesCacheContainsDelete(s, v string) {
-	syncops.QueueAtomicRemoveString(syncops.MapTypeString, s, v)
+	key := cacheHash(s, v)
+	syncops.QueueAtomicRemoveHash(syncops.MapTypeHash, s, key)
 
 	if entry, ok := cacheDispatchMap[s]; ok && entry.indexKind == indexStringSet {
-		key := hashKey(v)
 		cache.indexStringSet.ModifyInPlace(s, func(m map[uint64]struct{}) {
 			delete(m, key)
 		})
@@ -889,7 +890,9 @@ func CacheThreeStringIntIndexFuncGetYear(s string, i uint) uint16 {
 	arr := GetCachedThreeStringArr(s, false, true)
 	for elementIndex := range arr {
 		if arr[elementIndex].Num2 == i {
-			return uint16(arr[elementIndex].Num1) //nolint:gosec // safe: value within target type range
+			return uint16(
+				arr[elementIndex].Num1,
+			)
 		}
 	}
 
@@ -916,6 +919,7 @@ func refreshCacheDBInternal[t comparable](
 	mapcountsql string,
 	mapsql string,
 	cachevar *syncops.SyncMap[[]t],
+	load func(count uint, query string) []t,
 ) {
 	mapvar := mtstrings.GetStringsMap(isType, maptypestr)
 	item := getCachedArrayDirect(cachevar, mapvar, true, false)
@@ -957,12 +961,7 @@ func refreshCacheDBInternal[t comparable](
 		Str(strcache, mapvar).
 		Msg("refresh cache")
 
-	data := GetrowsN[t](
-		false,
-		count+100,
-		mtstrings.GetStringsMap(isType, mapsql),
-		&config.GetSettingsGeneral().CacheDuration,
-	)
+	data := load(count, mtstrings.GetStringsMap(isType, mapsql))
 	if len(data) > 0 {
 		storeMapType(
 			cachevar,
@@ -978,6 +977,12 @@ func refreshCacheDBInternal[t comparable](
 			Str(strcache, mapvar).
 			Msg("refresh cache empty")
 	}
+}
+
+// loadCacheRows reads the rows of a cache query. The cache duration is the
+// argument of the unmatched queries (hours since the last check).
+func loadCacheRows[t any](count uint, query string) []t {
+	return GetrowsN[t](false, count+100, query, &config.GetSettingsGeneral().CacheDuration)
 }
 
 // RefreshMediaCacheList refreshes the media caches for movies and series.
@@ -1049,6 +1054,7 @@ func doRefreshInternal(e cacheDispatchEntry, force bool) {
 			e.countKey,
 			e.dataKey,
 			cache.itemsthreestring,
+			loadCacheRows[syncops.DbstaticThreeStringTwoInt],
 		)
 
 	case varKindTwoString:
@@ -1059,6 +1065,7 @@ func doRefreshInternal(e cacheDispatchEntry, force bool) {
 			e.countKey,
 			e.dataKey,
 			cache.itemstwostring,
+			loadCacheRows[syncops.DbstaticTwoStringOneInt],
 		)
 
 	case varKindOneStringTwoInt:
@@ -1069,9 +1076,11 @@ func doRefreshInternal(e cacheDispatchEntry, force bool) {
 			e.countKey,
 			e.dataKey,
 			cache.itemstwoint,
+			loadCacheRows[syncops.DbstaticOneStringTwoInt],
 		)
 
 	case varKindString:
+		exact := exactHashCache(e.cacheKey)
 		refreshCacheDBInternal(
 			e.isType,
 			force,
@@ -1079,6 +1088,20 @@ func doRefreshInternal(e cacheDispatchEntry, force bool) {
 			e.countKey,
 			e.dataKey,
 			cache.itemsstring,
+			func(count uint, query string) []uint64 {
+				rows := loadCacheRows[string](count, query)
+				hashes := make([]uint64, len(rows))
+
+				for rowIndex := range rows {
+					if exact {
+						hashes[rowIndex] = hashExact(rows[rowIndex])
+					} else {
+						hashes[rowIndex] = hashKey(rows[rowIndex])
+					}
+				}
+
+				return hashes
+			},
 		)
 	}
 }
@@ -1223,14 +1246,14 @@ func GetCachedThreeStringArr(
 	return nil
 }
 
-// GetCachedStringArr retrieves a cached array of strings.
+// GetCachedHashArr retrieves the hashes of a cached string set (see cacheHash).
 // If the key exists and checkexpire is true, it checks for cache expiration.
 // If the cache is expired or not found, it attempts to refresh the cache based on the retry flag.
-// Returns the cached array or nil if not found or expired.
-func GetCachedStringArr(key string, checkexpire bool, retry bool) []string {
+// Returns the cached hashes or nil if not found or expired.
+func GetCachedHashArr(key string, checkexpire bool, retry bool) []uint64 {
 	if cache.itemsstring.Check(key) {
 		if checkexpire && syncops.QueueSyncMapCheckExpires(
-			syncops.MapTypeString,
+			syncops.MapTypeHash,
 			key,
 			config.GetSettingsGeneral().CacheAutoExtend,
 			config.GetSettingsGeneral().CacheDuration,
@@ -1378,7 +1401,7 @@ func storeMapType[t any](
 func getMapTypeForSyncMap(c any) syncops.MapType {
 	switch c {
 	case cache.itemsstring:
-		return syncops.MapTypeString
+		return syncops.MapTypeHash
 	case cache.itemstwostring:
 		return syncops.MapTypeTwoString
 	case cache.itemsthreestring:
@@ -1396,7 +1419,7 @@ func getMapTypeForSyncMap(c any) syncops.MapType {
 // otherwise.
 func CheckcachedTitleHistory(isType uint, file *string) bool {
 	if config.GetSettingsGeneral().UseHistoryCache {
-		return SlicesCacheContainsI(isType, logger.CacheHistoryTitle, file)
+		return SlicesCacheContains(isType, logger.CacheHistoryTitle, file)
 	}
 
 	return Getdatarow[uint](
@@ -1412,7 +1435,7 @@ func CheckcachedTitleHistory(isType uint, file *string) bool {
 // otherwise.
 func CheckcachedURLHistory(isType uint, file *string) bool {
 	if config.GetSettingsGeneral().UseHistoryCache {
-		return SlicesCacheContainsI(isType, logger.CacheHistoryURL, file)
+		return SlicesCacheContains(isType, logger.CacheHistoryURL, file)
 	}
 
 	return Getdatarow[uint](
@@ -1584,6 +1607,7 @@ func startJanitor() {
 		return
 	}
 
+	//nolint:fatcontext // a fresh context from Background, nothing nested
 	cache.janitorCtx, cache.janitorCancel = context.WithCancel(
 		context.Background(),
 	)
@@ -1605,7 +1629,7 @@ func startJanitor() {
 				return
 			case <-cache.janitor.C:
 				now := time.Now().UnixNano()
-				syncops.QueueSyncMapDeleteFuncExpires(syncops.MapTypeString, func(d int64) bool {
+				syncops.QueueSyncMapDeleteFuncExpires(syncops.MapTypeHash, func(d int64) bool {
 					return d != 0 && now >= d
 				})
 				syncops.QueueSyncMapDeleteFuncExpires(
@@ -1728,7 +1752,7 @@ func NewCache(cleaningInterval, extension time.Duration) {
 
 		// Initialize syncops and register all SyncMaps
 		syncops.InitSyncOps()
-		syncops.RegisterSyncMap(syncops.MapTypeString, cache.itemsstring)
+		syncops.RegisterSyncMap(syncops.MapTypeHash, cache.itemsstring)
 		syncops.RegisterSyncMap(syncops.MapTypeTwoInt, cache.itemstwoint)
 		syncops.RegisterSyncMap(syncops.MapTypeThreeString, cache.itemsthreestring)
 		syncops.RegisterSyncMap(syncops.MapTypeTwoString, cache.itemstwostring)
@@ -1782,7 +1806,7 @@ func StopCache() {
 // This function is thread-safe and uses the syncops system.
 func DeleteCacheEntry(key string) {
 	// Delete from all SyncMaps
-	syncops.QueueSyncMapDelete(syncops.MapTypeString, key)
+	syncops.QueueSyncMapDelete(syncops.MapTypeHash, key)
 	syncops.QueueSyncMapDelete(syncops.MapTypeTwoInt, key)
 	syncops.QueueSyncMapDelete(syncops.MapTypeThreeString, key)
 	syncops.QueueSyncMapDelete(syncops.MapTypeTwoString, key)

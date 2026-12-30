@@ -22,7 +22,11 @@ func TestBackupFiles(t *testing.T) {
 	}
 
 	now := time.Now()
-	nameList := []string{"config.toml.20261101_120000", "data.db.53.20261128_080000", ".cfgwrite-1.tmp"}
+	nameList := []string{
+		"config.toml.20261101_120000",
+		"data.db.53.20261128_080000",
+		".cfgwrite-1.tmp",
+	}
 	for elementIndex := range nameList {
 		p := filepath.Join(dir, nameList[elementIndex])
 		if err := os.WriteFile(p, []byte(nameList[elementIndex]), 0o600); err != nil {

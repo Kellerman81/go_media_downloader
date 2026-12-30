@@ -111,6 +111,7 @@ func (r *breakerRegistry) add(cb *CircuitBreaker) {
 func (r *breakerRegistry) live(name string) []weak.Pointer[CircuitBreaker] {
 	list := r.byName[name][:0]
 	items := r.byName[name]
+
 	for itemIndex := range items {
 		w := items[itemIndex]
 		if w.Value() != nil {
@@ -135,6 +136,7 @@ func (r *breakerRegistry) live(name string) []weak.Pointer[CircuitBreaker] {
 // pauses it again. Returns how many breakers were paused.
 func RetryBreaker(name string) int {
 	breakers.mu.Lock()
+
 	list := breakers.live(name)
 	breakers.mu.Unlock()
 

@@ -177,8 +177,8 @@ func (p *Provider) GetTopArtists(ctx context.Context, page, limit int) ([]ChartE
 	}
 
 	ep := endpoint("chart.gettopartists",
-		"page", fmt.Sprint(page),
-		"limit", fmt.Sprint(limit),
+		"page", strconv.Itoa(page),
+		"limit", strconv.Itoa(limit),
 	)
 
 	var resp lfmChartTopArtistsResponse
@@ -201,8 +201,8 @@ func (p *Provider) GetTopTracks(ctx context.Context, page, limit int) ([]ChartEn
 	}
 
 	ep := endpoint("chart.gettoptracks",
-		"page", fmt.Sprint(page),
-		"limit", fmt.Sprint(limit),
+		"page", strconv.Itoa(page),
+		"limit", strconv.Itoa(limit),
 	)
 
 	var resp lfmChartTopTracksResponse
@@ -231,8 +231,8 @@ func (p *Provider) GetTopArtistsByCountry(
 
 	ep := endpoint("geo.gettopartists",
 		"country", country,
-		"page", fmt.Sprint(page),
-		"limit", fmt.Sprint(limit),
+		"page", strconv.Itoa(page),
+		"limit", strconv.Itoa(limit),
 	)
 
 	var resp lfmGeoTopArtistsResponse
@@ -260,8 +260,8 @@ func (p *Provider) GetTopTracksByCountry(
 
 	ep := endpoint("geo.gettoptracks",
 		"country", country,
-		"page", fmt.Sprint(page),
-		"limit", fmt.Sprint(limit),
+		"page", strconv.Itoa(page),
+		"limit", strconv.Itoa(limit),
 	)
 
 	var resp lfmGeoTopTracksResponse
@@ -290,8 +290,8 @@ func (p *Provider) GetTopAlbumsByTag(
 
 	ep := endpoint("tag.gettopalbums",
 		"tag", tag,
-		"page", fmt.Sprint(page),
-		"limit", fmt.Sprint(limit),
+		"page", strconv.Itoa(page),
+		"limit", strconv.Itoa(limit),
 	)
 
 	var resp lfmTagTopAlbumsResponse
@@ -319,8 +319,8 @@ func (p *Provider) GetTopArtistsByTag(
 
 	ep := endpoint("tag.gettopartists",
 		"tag", tag,
-		"page", fmt.Sprint(page),
-		"limit", fmt.Sprint(limit),
+		"page", strconv.Itoa(page),
+		"limit", strconv.Itoa(limit),
 	)
 
 	// tag.gettopartists returns the same shape as chart.gettopartists
@@ -411,7 +411,7 @@ func (p *Provider) SearchArtists(
 
 	ep := endpoint("artist.search",
 		"artist", query,
-		"limit", fmt.Sprint(limit),
+		"limit", strconv.Itoa(limit),
 	)
 
 	var resp lfmArtistSearchResponse
@@ -435,7 +435,7 @@ func (p *Provider) SearchAlbums(
 
 	ep := endpoint("album.search",
 		"album", query,
-		"limit", fmt.Sprint(limit),
+		"limit", strconv.Itoa(limit),
 	)
 
 	var resp lfmAlbumSearchResponse

@@ -138,7 +138,7 @@ func mediaFileSkipReason(
 // structure walk skips those files.
 func isUnmatchedFile(cfgp *config.MediaTypeConfig, fpath *string) bool {
 	if config.GetSettingsGeneral().UseFileCache {
-		return database.SlicesCacheContains(cfgp.IsType, logger.CacheUnmatched, *fpath)
+		return database.SlicesCacheContains(cfgp.IsType, logger.CacheUnmatched, fpath)
 	}
 
 	return database.Getdatarow[uint](
@@ -199,7 +199,11 @@ func PreviewMediaFile(
 	data *config.MediaDataImportConfig,
 	cache *importfeed.MediaSearchCache,
 ) *MediaFilePreview {
-	p := &MediaFilePreview{File: fpath, Folder: folder, Unmatched: isUnmatchedFile(cfgp, new(fpath))}
+	p := &MediaFilePreview{
+		File:      fpath,
+		Folder:    folder,
+		Unmatched: isUnmatchedFile(cfgp, new(fpath)),
+	}
 
 	m := parser_v2.ParseFile(fpath, true, true, cfgp, -1)
 	if m == nil {
@@ -465,7 +469,11 @@ func PlanMediaFile(
 	if len(plan.OldFiles) > 0 {
 		switch {
 		case s.targetpathCfg.MoveReplaced && s.targetpathCfg.MoveReplacedTargetPath != "":
-			plan.OldFilesFate = logger.JoinStrings("moved to ", s.targetpathCfg.MoveReplacedTargetPath)
+			plan.OldFilesFate = logger.JoinStrings(
+				"moved to ",
+				s.targetpathCfg.MoveReplacedTargetPath,
+			)
+
 		case s.targetpathCfg.Replacelower:
 			plan.OldFilesFate = "deleted"
 		default:
@@ -549,6 +557,8 @@ func (s *Organizer) planSeriesEpisodes(
 			&m.RuntimeStr,
 			&m.DbserieID,
 		)
+
+		m.RuntimeFromSerie = m.RuntimeStr != "" && m.RuntimeStr != "0"
 	}
 
 	if m.SeasonStr == "" && identifiedby != logger.StrDate {
@@ -644,20 +654,31 @@ func (s *Organizer) planVideoChecks(
 	}
 }
 
-// OrganizeMediaFile organizes one movie, episode or book file with the list
-// entry mediaID, as the structure job would after identifying it as that
-// entry. folder is the import folder the file belongs to.
+// OrganizeOptions are the choices of a manual OrganizeMediaFile.
+type OrganizeOptions struct {
+	// MediaID is the list entry (movies.id, series.id, ...) the file is
+	// organized as; 0: the entry the file name matches.
+	MediaID uint
+	// SkipRuntime and SkipLanguage switch off the path's check_runtime and
+	// delete_wrong_language for this file.
+	SkipRuntime  bool
+	SkipLanguage bool
+}
+
+// OrganizeMediaFile organizes one movie, episode or book file as the
+// structure job would, also when it is on the unmatched list. folder is the
+// import folder the file belongs to.
 func OrganizeMediaFile(
 	ctx context.Context,
 	fpath, folder string,
 	cfgp *config.MediaTypeConfig,
 	data *config.MediaDataImportConfig,
 	targetTemplate string,
-	mediaID uint,
+	opts OrganizeOptions,
 ) error {
 	checkRuntime, deleteWrongLanguage := config.QualityChecks(data.TemplatePath, targetTemplate)
 	s := NewStructure(cfgp, data.TemplatePath, targetTemplate,
-		checkRuntime, deleteWrongLanguage, mediaID)
+		checkRuntime && !opts.SkipRuntime, deleteWrongLanguage && !opts.SkipLanguage, opts.MediaID)
 
 	if s == nil {
 		return logger.ErrNotFound
@@ -670,22 +691,22 @@ func OrganizeMediaFile(
 		return nil
 	}
 
-	if reason == "" {
-		reason = "file removed"
+	deleted := ""
+	if !scanner.CheckFileExist(fpath) {
+		deleted = "; the import file was deleted"
 	}
 
 	if errors.Is(err, errLowerQuality) {
-		text := skipReasonText["lower_quality"]
-		if !scanner.CheckFileExist(fpath) {
-			text = logger.JoinStrings(text, "; the import file was deleted")
-		}
+		return fmt.Errorf("%w: %s%s", errNotOrganized, skipReasonText["lower_quality"], deleted)
+	}
 
-		return fmt.Errorf("%w: %s", errNotOrganized, text)
+	if reason == "" {
+		reason = "skipped"
 	}
 
 	if err != nil {
-		return fmt.Errorf("%w (%s): %w", errNotOrganized, reason, err)
+		return fmt.Errorf("%w (%s): %w%s", errNotOrganized, reason, err, deleted)
 	}
 
-	return fmt.Errorf("%w: %s", errNotOrganized, reason)
+	return fmt.Errorf("%w: %s%s", errNotOrganized, reason, deleted)
 }

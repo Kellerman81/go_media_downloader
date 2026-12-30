@@ -55,7 +55,9 @@ func (d *feedResults) getlastfmtopartists(
 	}
 
 	if listid == -1 {
-		return errors.New(logger.JoinStrings("lastfmtopartists: list not found in media config: ", list.Name))
+		return errors.New(
+			logger.JoinStrings("lastfmtopartists: list not found in media config: ", list.Name),
+		)
 	}
 
 	p, err := getlastfmprovider()

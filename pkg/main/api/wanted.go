@@ -161,6 +161,7 @@ func (s wantedSection) lists() []wantedList {
 	for itemIndex := range items {
 		m := items[itemIndex]
 		values := m.Lists
+
 		for valueIndex := range values {
 			l := values[valueIndex]
 			if l.Name != "" {
@@ -244,13 +245,21 @@ func (s wantedSection) where(f wantedFilter) (string, []any) {
 			return logger.JoinStrings(where, " AND 0"), args
 		}
 
-		where = logger.JoinStrings(where, " AND ", s.ListExpr, " COLLATE NOCASE IN (?", strings.Repeat(
-			", ?",
-			len(names)-1,
-		), ")")
+		where = logger.JoinStrings(
+			where,
+			" AND ",
+			s.ListExpr,
+			" COLLATE NOCASE IN (?",
+			strings.Repeat(
+				", ?",
+				len(names)-1,
+			),
+			")",
+		)
 
 		for nameIndex := range names {
 			n := names[nameIndex]
+
 			args = append(args, n)
 		}
 	}
@@ -339,6 +348,7 @@ func wantedFilterForm(s wantedSection, resID string) gomponents.Node {
 
 	for groupIndex := range groups {
 		g := groups[groupIndex]
+
 		groupOpts = append(groupOpts, html.Option(html.Value(g), gomponents.Text(g)))
 	}
 
@@ -397,7 +407,9 @@ func wantedFilterForm(s wantedSection, resID string) gomponents.Node {
 					html.Type("search"),
 					html.Class("form-control"),
 					html.Name("q"),
-					html.Placeholder(logger.JoinStrings("Filter ", strings.ToLower(s.Title), "...")),
+					html.Placeholder(
+						logger.JoinStrings("Filter ", strings.ToLower(s.Title), "..."),
+					),
 					gomponents.Attr("aria-label", logger.JoinStrings("Filter ", s.Title)),
 					reload("keyup changed delay:350ms, search"),
 				),
@@ -592,14 +604,21 @@ func wantedResults(
 		color := "#28a745"
 
 		if f != (wantedFilter{}) {
-			msg = logger.JoinStrings("No missing ", strings.ToLower(sec.Title), " match the filter.")
+			msg = logger.JoinStrings(
+				"No missing ",
+				strings.ToLower(sec.Title),
+				" match the filter.",
+			)
 			icon = "fas fa-magnifying-glass"
 			color = "#6c757d"
 		}
 
 		return html.Div(
 			html.Class("text-center text-muted p-5"),
-			html.I(html.Class(logger.JoinStrings(icon, " mb-3")), html.Style(logger.JoinStrings("font-size: 3rem; color: ", color, ";"))),
+			html.I(
+				html.Class(logger.JoinStrings(icon, " mb-3")),
+				html.Style(logger.JoinStrings("font-size: 3rem; color: ", color, ";")),
+			),
 			html.H5(html.Class("text-muted"), gomponents.Text("Nothing to show")),
 			html.P(html.Class("text-muted mb-0"), gomponents.Text(msg)),
 		)
@@ -631,7 +650,10 @@ func wantedResults(
 				html.Class("btn btn-sm btn-outline-primary wanted-search-btn"),
 				html.Data("media", sec.Key),
 				html.Data("id", idStr),
-				gomponents.Attr("aria-label", logger.JoinStrings("Search for ", r.Label, " in ", r.Listname)),
+				gomponents.Attr(
+					"aria-label",
+					logger.JoinStrings("Search for ", r.Label, " in ", r.Listname),
+				),
 				html.I(
 					html.Class("fas fa-magnifying-glass me-1"),
 					gomponents.Attr("aria-hidden", "true"),
@@ -798,7 +820,12 @@ func wantedGamesTab() *pageTab {
 				gomponents.Text(logger.JoinStrings(config.GamePrefix, groups[groupIndex].Name)),
 			),
 			html.Div(
-				hx.Get(logger.JoinStrings("/games/wanted?group=", url.QueryEscape(groups[groupIndex].Name))),
+				hx.Get(
+					logger.JoinStrings(
+						"/games/wanted?group=",
+						url.QueryEscape(groups[groupIndex].Name),
+					),
+				),
 				hx.Trigger("load"),
 				hx.Swap("innerHTML"),
 				html.Span(html.Class("spinner-border spinner-border-sm")),

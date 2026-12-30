@@ -99,7 +99,13 @@ func TestTurnWaitingRunningCancel(t *testing.T) {
 	cancel()
 
 	_, done2, _ := Turn(context.Background(), "/m/busy.wav", tpl, SourceLibrary)
-	if _, _, err := Turn(ctx, "/m/fourth.wav", tpl, SourceLibrary); !errors.Is(err, context.Canceled) || errors.Is(err, ErrCanceled) {
+	if _, _, err := Turn(
+		ctx,
+		"/m/fourth.wav",
+		tpl,
+		SourceLibrary,
+	); !errors.Is(err, context.Canceled) ||
+		errors.Is(err, ErrCanceled) {
 		t.Errorf("ended context: %v", err)
 	}
 
@@ -138,14 +144,25 @@ func TestFileProgress(t *testing.T) {
 	}
 
 	j := Jobs()[0]
-	if j.Duration < 2900*time.Millisecond || j.Duration > 3100*time.Millisecond || j.Position < 2*time.Second {
+	if j.Duration < 2900*time.Millisecond || j.Duration > 3100*time.Millisecond ||
+		j.Position < 2*time.Second {
 		t.Errorf("progress: duration %v, position %v", j.Duration, j.Position)
 	}
 }
 
 func TestFileCancelled(t *testing.T) {
-	path := testMedia(t, "movie.avi",
-		"-f", "lavfi", "-i", "testsrc=size=1280x720:rate=25:duration=60", "-c:v", "mpeg4", "-q:v", "5")
+	path := testMedia(
+		t,
+		"movie.avi",
+		"-f",
+		"lavfi",
+		"-i",
+		"testsrc=size=1280x720:rate=25:duration=60",
+		"-c:v",
+		"mpeg4",
+		"-q:v",
+		"5",
+	)
 	tpl := Get("h265", KindVideo)
 	if tpl == nil {
 		tpl = Get("h264_720p", KindVideo)

@@ -91,9 +91,12 @@ func (p *Provider) SearchBooks(
 ) ([]apiexternal_v2.BookSearchResult, error) {
 	// q is parsed as a Solr query; escape user text so e.g. "Title: Subtitle"
 	// is not read as a field search.
-	searchURL := fmt.Sprintf("/search.json?q=%s", url.QueryEscape(logger.LuceneEscape(query)))
+	searchURL := "/search.json?q=" + url.QueryEscape(logger.LuceneEscape(query))
 	if author != "" {
-		searchURL = logger.JoinStrings(searchURL, fmt.Sprintf("&author=%s", url.QueryEscape(author)))
+		searchURL = logger.JoinStrings(
+			searchURL,
+			"&author="+url.QueryEscape(author),
+		)
 	}
 
 	if limit > 0 {
@@ -164,8 +167,10 @@ func (p *Provider) getBookEdition(
 
 	details := convertEditionToBookDetails(&response)
 	refs := response.Authors
+
 	for referenceIndex := range refs {
 		ref := refs[referenceIndex]
+
 		details.Authors = p.appendBookAuthor(ctx, details.Authors, ref.Key)
 	}
 
@@ -185,14 +190,23 @@ func (p *Provider) GetBookByID(
 
 	var response olWorkResponse
 
-	if err := p.MakeRequest(ctx, "GET", logger.JoinStrings(path, ".json"), nil, &response, nil); err != nil {
+	if err := p.MakeRequest(
+		ctx,
+		"GET",
+		logger.JoinStrings(path, ".json"),
+		nil,
+		&response,
+		nil,
+	); err != nil {
 		return nil, err
 	}
 
 	details := convertWorkToBookDetails(&response)
 	refs := response.Authors
+
 	for referenceIndex := range refs {
 		ref := refs[referenceIndex]
+
 		details.Authors = p.appendBookAuthor(ctx, details.Authors, ref.Author.Key)
 	}
 

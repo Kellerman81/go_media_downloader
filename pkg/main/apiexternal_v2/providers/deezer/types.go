@@ -117,14 +117,18 @@ type deezerTracksList struct {
 
 // deezerTrackSearch is a /search (tracks) answer.
 type deezerTrackSearch struct {
-	Error *deezerError `json:"error"`
-	Data  []struct {
-		deezerTrack
-		Album struct {
-			Title    string `json:"title"`
-			CoverBig string `json:"cover_big"`
-		} `json:"album"`
-	} `json:"data"`
+	Error *deezerError            `json:"error"`
+	Data  []deezerTrackSearchData `json:"data"`
+}
+
+type deezerTrackSearchData struct {
+	deezerTrack
+	Album deezerTrackSearchDataAlbum `json:"album"`
+}
+
+type deezerTrackSearchDataAlbum struct {
+	Title    string `json:"title"`
+	CoverBig string `json:"cover_big"`
 }
 
 type deezerTrack struct {

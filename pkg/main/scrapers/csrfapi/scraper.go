@@ -231,7 +231,7 @@ func (s *Scraper) getOrCreateSerie(_ context.Context) error {
 		return fmt.Errorf("failed to create series '%s': %w", s.config.SerieName, err)
 	}
 
-	s.dbserieID = uint(lastID) //nolint:gosec // safe: value within target type range
+	s.dbserieID = uint(lastID) // safe: value within target type range
 	logger.Logtype(logger.StatusInfo, 0).
 		Str("site", s.config.SiteName).
 		Str("series", s.config.SerieName).
@@ -560,12 +560,12 @@ func (s *Scraper) parseDate(dateVal any) (time.Time, error) {
 //
 // resolveURL turns a possibly-relative reference into an absolute URL using base.
 // Returns "" for an empty reference and the reference unchanged on parse errors.
-func resolveURL(base, ref string) string {
+func resolveURL(baseURL, ref string) string {
 	if ref == "" {
 		return ""
 	}
 
-	b, err := url.Parse(base)
+	b, err := url.Parse(baseURL)
 	if err != nil {
 		return ref
 	}

@@ -62,8 +62,10 @@ func TestMySQLTranslate(t *testing.T) {
 		{`SELECT count(*) FROM "movies" WHERE "dbmovie_id" = ?`, "SELECT COUNT(*) FROM `movies` WHERE `dbmovie_id` = ?"},
 		{"INSERT INTO [album_files] ([location],[filename]) VALUES (?, ?)", "INSERT INTO `album_files` (`location`,`filename`) VALUES (?, ?)"},
 		{`where g.location like ? escape '\' or t like '%' || ? || '%'`, `where g.location like ? COLLATE utf8mb4_unicode_ci escape '\' or t like '%' COLLATE utf8mb4_unicode_ci || ? || '%'`},
-		{"select file_size * 8 / runtime_ms, sum(x) / 1000.0, h.position / h.duration, (a + 1) / (b * 2.0), c / (d + e) from t",
-			"select file_size * 8  DIV  runtime_ms, sum(x) / 1000.0, h.position / h.duration, (a + 1) / (b * 2.0), c  DIV  (d + e) from t"},
+		{
+			"select file_size * 8 / runtime_ms, sum(x) / 1000.0, h.position / h.duration, (a + 1) / (b * 2.0), c / (d + e) from t",
+			"select file_size * 8  DIV  runtime_ms, sum(x) / 1000.0, h.position / h.duration, (a + 1) / (b * 2.0), c  DIV  (d + e) from t",
+		},
 		// Literals and quoted identifiers stay as they are.
 		{"select 'datetime(''now'')', `system` from t where a = 'insert or ignore'", "select 'datetime(''now'')', `system` from t where a = 'insert or ignore'"},
 		{"select a || ' ' || b from t -- comment\nwhere x", "select a || ' ' || b from t  \nwhere x"},
@@ -76,7 +78,8 @@ func TestMySQLTranslate(t *testing.T) {
 
 func TestMySQLTranslateArgs(t *testing.T) {
 	r := mysqlTranslateStmt("select a from t where (?1 <> '' and b in (?1, ?2)) or c = ?")
-	if r.n != 3 || len(r.args) != 4 || r.args[0] != 0 || r.args[1] != 0 || r.args[2] != 1 || r.args[3] != 2 {
+	if r.n != 3 || len(r.args) != 4 || r.args[0] != 0 || r.args[1] != 0 || r.args[2] != 1 ||
+		r.args[3] != 2 {
 		t.Errorf("numbered placeholders: %+v", r)
 	}
 
@@ -84,25 +87,40 @@ func TestMySQLTranslateArgs(t *testing.T) {
 		t.Errorf("plain placeholders need no mapping: %+v", r)
 	}
 
-	if r := mysqlTranslateStmt("insert into n (a) values (?) returning id"); !r.returningID || r.q != "insert into n (a) values (?) " {
+	if r := mysqlTranslateStmt(
+		"insert into n (a) values (?) returning id",
+	); !r.returningID ||
+		r.q != "insert into n (a) values (?) " {
 		t.Errorf("returning id: %+v", r)
 	}
 
-	if r := mysqlTranslateStmt("insert into p (a) values (?) on conflict(a) do update set b = excluded.b returning id"); !r.returningID ||
+	if r := mysqlTranslateStmt(
+		"insert into p (a) values (?) on conflict(a) do update set b = excluded.b returning id",
+	); !r.returningID ||
 		r.q != "insert into p (a) values (?) ON DUPLICATE KEY UPDATE b = VALUES(b) , id = LAST_INSERT_ID(id) " {
 		t.Errorf("upsert returning id: %+v", r)
 	}
 
 	// The upsert condition is repeated with its placeholder.
-	r = mysqlTranslateStmt("insert into t (a, b) values (?, ?) on conflict (a) do update set b = excluded.b, c = 1 where b < ?")
+	r = mysqlTranslateStmt(
+		"insert into t (a, b) values (?, ?) on conflict (a) do update set b = excluded.b, c = 1 where b < ?",
+	)
 	if r.n != 3 || len(r.args) != 4 || r.args[3] != 2 {
 		t.Errorf("upsert: %+v", r)
 	}
 
 	// A negative LIMIT is none in SQLite.
 	r = mysqlTranslateStmt("select a from t where b = ? limit ? offset ?")
-	got, err := r.mapArgs([]driver.NamedValue{{Ordinal: 1, Value: int64(-3)}, {Ordinal: 2, Value: int64(-1)}, {Ordinal: 3, Value: int64(0)}})
-	if err != nil || len(got) != 3 || got[0].Value != int64(-3) || got[1].Value != uint64(math.MaxUint64) || got[2].Value != int64(0) {
+	got, err := r.mapArgs(
+		[]driver.NamedValue{
+			{Ordinal: 1, Value: int64(-3)},
+			{Ordinal: 2, Value: int64(-1)},
+			{Ordinal: 3, Value: int64(0)},
+		},
+	)
+	if err != nil || len(got) != 3 || got[0].Value != int64(-3) ||
+		got[1].Value != uint64(math.MaxUint64) ||
+		got[2].Value != int64(0) {
 		t.Errorf("negative limit: %+v %v", got, err)
 	}
 }

@@ -107,6 +107,7 @@ func staleRows(k *libKind, q staleQuery, now time.Time) []staleRow {
 	playedCond := "x.last_play = ''"
 	if q.PlayedMonths > 0 {
 		playedCond = "(x.last_play = '' OR x.last_play < ?)"
+
 		args = append(args, &played)
 	}
 
@@ -117,10 +118,12 @@ func staleRows(k *libKind, q staleQuery, now time.Time) []staleRow {
 
 		groups := staleGroups(k)
 		for i := range groups {
-			if strings.EqualFold(groups[i].Name, q.Group) {
-				for li := range groups[i].Lists {
-					lists = append(lists, groups[i].Lists[li].Name)
-				}
+			if !strings.EqualFold(groups[i].Name, q.Group) {
+				continue
+			}
+
+			for li := range groups[i].Lists {
+				lists = append(lists, groups[i].Lists[li].Name)
 			}
 		}
 
@@ -128,23 +131,40 @@ func staleRows(k *libKind, q staleQuery, now time.Time) []staleRow {
 			return nil
 		}
 
-		listCond = logger.JoinStrings(" AND e.listname COLLATE NOCASE IN (?", strings.Repeat(",?", len(lists)-1), ")")
+		listCond = logger.JoinStrings(
+			" AND e.listname COLLATE NOCASE IN (?",
+			strings.Repeat(",?", len(lists)-1),
+			")",
+		)
 		for i := range lists {
 			args = append(args, &lists[i])
 		}
 	}
 
 	limit := staleMaxRows
+
 	args = append(args, &limit)
 
 	return database.StructscanT[staleRow](false, 64, logger.JoinStrings(
-		"SELECT e.id, COALESCE(", title, ", '') AS title, COALESCE(e.listname, '') AS listname, COALESCE(e.rootpath, '') AS rootpath, ",
-		"x.added, x.last_play, x.plays, x.files, x.size FROM ", k.From,
-		" INNER JOIN (SELECT f.", k.Media.FilesFK, " AS eid, MAX(f.created_at) AS added, COALESCE(MAX(lp.last), '') AS last_play, ",
-		"COALESCE(SUM(lp.plays), 0) AS plays, COUNT(*) AS files, COALESCE(SUM(f.file_size), 0) AS size FROM ", k.Media.FilesTable, " f ",
+		"SELECT e.id, COALESCE(",
+		title,
+		", '') AS title, COALESCE(e.listname, '') AS listname, COALESCE(e.rootpath, '') AS rootpath, ",
+		"x.added, x.last_play, x.plays, x.files, x.size FROM ",
+		k.From,
+		" INNER JOIN (SELECT f.",
+		k.Media.FilesFK,
+		" AS eid, MAX(f.created_at) AS added, COALESCE(MAX(lp.last), '') AS last_play, ",
+		"COALESCE(SUM(lp.plays), 0) AS plays, COUNT(*) AS files, COALESCE(SUM(f.file_size), 0) AS size FROM ",
+		k.Media.FilesTable,
+		" f ",
 		"LEFT JOIN (SELECT file_id, MAX(updated_at) AS last, SUM(plays) AS plays FROM play_history WHERE kind = ? GROUP BY file_id) lp ",
-		"ON lp.file_id = f.id GROUP BY f.", k.Media.FilesFK, ") x ON x.eid = e.id ",
-		"WHERE x.added < ? AND ", playedCond, listCond, " ORDER BY x.size DESC LIMIT ?",
+		"ON lp.file_id = f.id GROUP BY f.",
+		k.Media.FilesFK,
+		") x ON x.eid = e.id ",
+		"WHERE x.added < ? AND ",
+		playedCond,
+		listCond,
+		" ORDER BY x.size DESC LIMIT ?",
 	), args...)
 }
 
@@ -162,25 +182,41 @@ func StaleMediaPage(c *gin.Context) {
 	rows := staleRows(k, q, time.Now())
 	groups := staleGroups(k)
 
-	archives := map[string]bool{}
+	archives := make(map[string]bool)
 	for i := range groups {
-		if strings.TrimSpace(groups[i].ArchivePath) != "" {
-			for li := range groups[i].Lists {
-				archives[strings.ToLower(groups[i].Lists[li].Name)] = true
-			}
+		if strings.TrimSpace(groups[i].ArchivePath) == "" {
+			continue
+		}
+
+		for li := range groups[i].Lists {
+			archives[strings.ToLower(groups[i].Lists[li].Name)] = true
 		}
 	}
 
 	typeOpts := make([]gomponents.Node, 0, len(staleTypes))
 	for i := range staleTypes {
 		kk := libKindByType(staleTypes[i])
-		typeOpts = append(typeOpts, html.Option(html.Value(staleTypes[i]), gomponents.If(staleTypes[i] == q.Type, html.Selected()), gomponents.Text(kk.Label)))
+
+		typeOpts = append(
+			typeOpts,
+			html.Option(
+				html.Value(staleTypes[i]),
+				gomponents.If(staleTypes[i] == q.Type, html.Selected()),
+				gomponents.Text(kk.Label),
+			),
+		)
 	}
 
 	groupOpts := []gomponents.Node{html.Option(html.Value(""), gomponents.Text("All groups"))}
 	for i := range groups {
-		groupOpts = append(groupOpts, html.Option(html.Value(groups[i].Name),
-			gomponents.If(strings.EqualFold(groups[i].Name, q.Group), html.Selected()), gomponents.Text(groups[i].Name)))
+		groupOpts = append(groupOpts, html.Option(
+			html.Value(groups[i].Name),
+			gomponents.If(
+				strings.EqualFold(groups[i].Name, q.Group),
+				html.Selected(),
+			),
+			gomponents.Text(groups[i].Name),
+		))
 	}
 
 	var total int64
@@ -188,7 +224,9 @@ func StaleMediaPage(c *gin.Context) {
 	trs := make([]gomponents.Node, 0, len(rows))
 	for i := range rows {
 		r := &rows[i]
+
 		total += r.Size
+
 		archive := archives[strings.ToLower(r.Listname)]
 		last := shortTime(r.LastPlay)
 
@@ -197,72 +235,222 @@ func StaleMediaPage(c *gin.Context) {
 		}
 
 		trs = append(trs, html.Tr(
-			html.Td(html.Input(html.Type("checkbox"), html.Class("form-check-input st-pick"),
-				html.Value(strconv.FormatUint(uint64(r.ID), 10)), gomponents.If(archive, html.Data("archive", "1")),
-				gomponents.Attr("aria-label", r.Title))),
+			html.Td(html.Input(
+				html.Type("checkbox"),
+				html.Class("form-check-input st-pick"),
+				html.Value(
+					strconv.FormatUint(uint64(r.ID), 10),
+				),
+				gomponents.If(archive, html.Data("archive", "1")),
+				gomponents.Attr("aria-label", r.Title),
+			)),
 			html.Td(html.Title(r.Rootpath), gomponents.Text(r.Title)),
 			html.Td(html.Class("small"), gomponents.Text(r.Listname), gomponents.If(archive, html.I(
-				html.Class("fa-solid fa-box-archive text-muted ms-1"), html.Title("The group has an archive folder")))),
+				html.Class(
+					"fa-solid fa-box-archive text-muted ms-1",
+				),
+				html.Title("The group has an archive folder"),
+			))),
 			html.Td(html.Class("small text-nowrap"), gomponents.Text(shortTime(r.Added))),
 			html.Td(html.Class("small text-nowrap"), gomponents.Text(last)),
 			html.Td(html.Class("text-end"), gomponents.Text(strconv.Itoa(r.Plays))),
 			html.Td(html.Class("text-end"), gomponents.Text(strconv.Itoa(r.Files))),
-			html.Td(html.Class("text-end text-nowrap"), html.Data("size", strconv.FormatInt(r.Size, 10)), gomponents.Text(formatFileSize(r.Size))),
+			html.Td(
+				html.Class("text-end text-nowrap"),
+				html.Data("size", strconv.FormatInt(r.Size, 10)),
+				gomponents.Text(formatFileSize(r.Size)),
+			),
 		))
 	}
 
 	numberField := func(name, label string, v int, help string) gomponents.Node {
-		return html.Div(html.Class("col-auto"),
-			html.Label(html.Class("form-label small mb-0"), html.For("st-"+name), gomponents.Text(label)),
-			html.Input(html.Type("number"), html.Class("form-control form-control-sm"), html.Style("width:7rem"), html.ID("st-"+name),
-				html.Name(name), html.Min("0"), html.Max("600"), html.Value(strconv.Itoa(v)), html.Title(help)),
+		return html.Div(
+			html.Class("col-auto"),
+			html.Label(
+				html.Class("form-label small mb-0"),
+				html.For("st-"+name),
+				gomponents.Text(label),
+			),
+			html.Input(
+				html.Type("number"),
+				html.Class("form-control form-control-sm"),
+				html.Style("width:7rem"),
+				html.ID("st-"+name),
+				html.Name(
+					name,
+				),
+				html.Min("0"),
+				html.Max("600"),
+				html.Value(strconv.Itoa(v)),
+				html.Title(help),
+			),
 		)
 	}
 
 	body := html.Div(
 		html.Class("config-section-enhanced"),
-		renderEnhancedPageHeader("fa-solid fa-hourglass-end", "Stale Media",
+		renderEnhancedPageHeader(
+			"fa-solid fa-hourglass-end",
+			"Stale Media",
 			"Entries added long ago that nobody has played since (Library player and apps, every account), biggest first. "+
-				"Archive moves an entry's folder to its media group's archive folder (archive_path); Delete removes the files. Both remove the entry from its list."),
-		html.Form(
-			html.Method("get"), html.Action("/admin/stale"), html.Class("row g-2 align-items-end mb-3"),
-			html.Div(html.Class("col-auto"),
-				html.Label(html.Class("form-label small mb-0"), html.For("st-type"), gomponents.Text("Type")),
-				html.Select(html.Class("form-select form-select-sm"), html.ID("st-type"), html.Name("type"), gomponents.Group(typeOpts))),
-			html.Div(html.Class("col-auto"),
-				html.Label(html.Class("form-label small mb-0"), html.For("st-group"), gomponents.Text("Media group")),
-				html.Select(html.Class("form-select form-select-sm"), html.ID("st-group"), html.Name("group"), gomponents.Group(groupOpts))),
-			numberField("added", "Added more than … months ago", q.AddedMonths, "The newest file of the entry is older than this"),
-			numberField("played", "Not played for … months", q.PlayedMonths, "0: never played"),
-			html.Div(html.Class("col-auto"), html.Button(html.Type("submit"), html.Class("btn btn-sm btn-primary"), gomponents.Text("Show"))),
+				"Archive moves an entry's folder to its media group's archive folder (archive_path); Delete removes the files. Both remove the entry from its list.",
 		),
-		html.Div(html.Class("card"), html.Div(html.Class("card-body"),
-			html.Div(html.Class("d-flex flex-wrap align-items-center gap-2 mb-2"),
-				html.Strong(gomponents.Text(fmt.Sprintf("%d entries, %s", len(rows), formatFileSize(total)))),
-				gomponents.If(len(rows) == staleMaxRows, html.Span(html.Class("text-muted small"), gomponents.Text(fmt.Sprintf("(the %d biggest)", staleMaxRows)))),
-				html.Span(html.Class("flex-grow-1")),
-				html.Span(html.ID("stSel"), html.Class("small text-muted"), gomponents.Text("none selected")),
-				html.Div(html.Class("form-check form-check-inline mb-0"),
-					html.Input(html.Type("checkbox"), html.Class("form-check-input"), html.ID("stExclude"), html.Checked()),
-					html.Label(html.Class("form-check-label small"), html.For("stExclude"), gomponents.Text("Keep out of the lists (exclude)"))),
-				html.Button(html.Type("button"), html.Class("btn btn-sm btn-outline-primary"), html.ID("stArchive"), html.Disabled(),
-					gomponents.Attr("onclick", "staleApply('archive')"), html.I(html.Class("fa-solid fa-box-archive me-1")), gomponents.Text("Archive")),
-				html.Button(html.Type("button"), html.Class("btn btn-sm btn-outline-danger"), html.ID("stDelete"), html.Disabled(),
-					gomponents.Attr("onclick", "staleApply('delete')"), html.I(html.Class("fa-solid fa-trash me-1")), gomponents.Text("Delete")),
+		html.Form(
+			html.Method(
+				"get",
 			),
-			gomponents.If(len(rows) == 0, html.P(html.Class("text-muted mb-0"), gomponents.Text("Nothing matches."))),
+			html.Action("/admin/stale"),
+			html.Class("row g-2 align-items-end mb-3"),
+			html.Div(
+				html.Class("col-auto"),
+				html.Label(
+					html.Class("form-label small mb-0"),
+					html.For("st-type"),
+					gomponents.Text("Type"),
+				),
+				html.Select(
+					html.Class("form-select form-select-sm"),
+					html.ID("st-type"),
+					html.Name("type"),
+					gomponents.Group(typeOpts),
+				),
+			),
+			html.Div(
+				html.Class("col-auto"),
+				html.Label(
+					html.Class("form-label small mb-0"),
+					html.For("st-group"),
+					gomponents.Text("Media group"),
+				),
+				html.Select(
+					html.Class("form-select form-select-sm"),
+					html.ID("st-group"),
+					html.Name("group"),
+					gomponents.Group(groupOpts),
+				),
+			),
+			numberField(
+				"added",
+				"Added more than … months ago",
+				q.AddedMonths,
+				"The newest file of the entry is older than this",
+			),
+			numberField("played", "Not played for … months", q.PlayedMonths, "0: never played"),
+			html.Div(
+				html.Class("col-auto"),
+				html.Button(
+					html.Type("submit"),
+					html.Class("btn btn-sm btn-primary"),
+					gomponents.Text("Show"),
+				),
+			),
+		),
+		html.Div(html.Class("card"), html.Div(
+			html.Class("card-body"),
+			html.Div(
+				html.Class("d-flex flex-wrap align-items-center gap-2 mb-2"),
+				html.Strong(
+					gomponents.Text(
+						fmt.Sprintf("%d entries, %s", len(rows), formatFileSize(total)),
+					),
+				),
+				gomponents.If(
+					len(rows) == staleMaxRows,
+					html.Span(
+						html.Class("text-muted small"),
+						gomponents.Text(fmt.Sprintf("(the %d biggest)", staleMaxRows)),
+					),
+				),
+				html.Span(html.Class("flex-grow-1")),
+				html.Span(
+					html.ID("stSel"),
+					html.Class("small text-muted"),
+					gomponents.Text("none selected"),
+				),
+				html.Div(
+					html.Class("form-check form-check-inline mb-0"),
+					html.Input(
+						html.Type("checkbox"),
+						html.Class("form-check-input"),
+						html.ID("stExclude"),
+						html.Checked(),
+					),
+					html.Label(
+						html.Class("form-check-label small"),
+						html.For("stExclude"),
+						gomponents.Text("Keep out of the lists (exclude)"),
+					),
+				),
+				html.Button(
+					html.Type("button"),
+					html.Class("btn btn-sm btn-outline-primary"),
+					html.ID("stArchive"),
+					html.Disabled(),
+					gomponents.Attr(
+						"onclick",
+						"staleApply('archive')",
+					),
+					html.I(html.Class("fa-solid fa-box-archive me-1")),
+					gomponents.Text("Archive"),
+				),
+				html.Button(
+					html.Type("button"),
+					html.Class("btn btn-sm btn-outline-danger"),
+					html.ID("stDelete"),
+					html.Disabled(),
+					gomponents.Attr(
+						"onclick",
+						"staleApply('delete')",
+					),
+					html.I(html.Class("fa-solid fa-trash me-1")),
+					gomponents.Text("Delete"),
+				),
+			),
+			gomponents.If(
+				len(rows) == 0,
+				html.P(html.Class("text-muted mb-0"), gomponents.Text("Nothing matches.")),
+			),
 			gomponents.If(len(rows) > 0, html.Div(html.Class("table-responsive"), html.Table(
 				html.Class("table table-sm table-hover align-middle mb-0"),
 				html.THead(html.Tr(
-					html.Th(html.Input(html.Type("checkbox"), html.Class("form-check-input"), html.ID("stAll"), gomponents.Attr("aria-label", "Select all"))),
-					html.Th(gomponents.Text("Title")), html.Th(gomponents.Text("List")), html.Th(gomponents.Text("Added")),
-					html.Th(gomponents.Text("Last played")), html.Th(html.Class("text-end"), gomponents.Text("Plays")),
-					html.Th(html.Class("text-end"), gomponents.Text("Files")), html.Th(html.Class("text-end"), gomponents.Text("Size")),
+					html.Th(
+						html.Input(
+							html.Type("checkbox"),
+							html.Class("form-check-input"),
+							html.ID("stAll"),
+							gomponents.Attr("aria-label", "Select all"),
+						),
+					),
+					html.Th(
+						gomponents.Text("Title"),
+					),
+					html.Th(gomponents.Text("List")),
+					html.Th(gomponents.Text("Added")),
+					html.Th(
+						gomponents.Text("Last played"),
+					),
+					html.Th(html.Class("text-end"), gomponents.Text("Plays")),
+					html.Th(
+						html.Class("text-end"),
+						gomponents.Text("Files"),
+					),
+					html.Th(html.Class("text-end"), gomponents.Text("Size")),
 				)),
 				html.TBody(gomponents.Group(trs)),
 			))),
 		)),
-		html.Script(gomponents.Raw(logger.JoinStrings("var staleType = ", jsString(k.Type), ", staleCsrf = ", jsString(getCSRFToken(c)), ";\n", staleJS))),
+		html.Script(
+			gomponents.Raw(
+				logger.JoinStrings(
+					"var staleType = ",
+					jsString(k.Type),
+					", staleCsrf = ",
+					jsString(getCSRFToken(c)),
+					";\n",
+					staleJS,
+				),
+			),
+		),
 	)
 
 	renderPageIn(c, "Stale Media", true, body)
@@ -307,7 +495,8 @@ func HandleStaleApply(c *gin.Context) {
 	k := libKindByType(c.PostForm("type"))
 	action := c.PostForm("action")
 
-	if k == nil || k.Media == nil || !slices.Contains(staleTypes, k.Type) || (action != "archive" && action != "delete") {
+	if k == nil || k.Media == nil || !slices.Contains(staleTypes, k.Type) ||
+		(action != "archive" && action != "delete") {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "unknown type or action"})
 
 		return
@@ -328,7 +517,14 @@ func HandleStaleApply(c *gin.Context) {
 	}
 
 	exclude := c.PostForm("exclude") == "1"
-	name := logger.JoinStrings("stale_", action, "_", k.Type, "_", strconv.FormatInt(time.Now().Unix(), 10))
+	name := logger.JoinStrings(
+		"stale_",
+		action,
+		"_",
+		k.Type,
+		"_",
+		strconv.FormatInt(time.Now().Unix(), 10),
+	)
 
 	if err := worker.Dispatch(name, func(_ uint32, ctx context.Context) error {
 		return staleRun(ctx, k, ids, action, exclude)
@@ -354,6 +550,7 @@ func staleRun(ctx context.Context, k *libKind, ids []uint64, action string, excl
 		id := &ids[i]
 
 		var err error
+
 		if action == "archive" {
 			err = staleArchive(k, id)
 		} else {
@@ -371,7 +568,12 @@ func staleRun(ctx context.Context, k *libKind, ids []uint64, action string, excl
 		if err != nil {
 			failed++
 
-			logger.Logtype("error", 0).Err(err).Str("type", k.Type).Uint64(logger.StrID, *id).Str("action", action).Msg("Stale media")
+			logger.Logtype("error", 0).
+				Err(err).
+				Str("type", k.Type).
+				Uint64(logger.StrID, *id).
+				Str("action", action).
+				Msg("Stale media")
 
 			continue
 		}
@@ -379,7 +581,12 @@ func staleRun(ctx context.Context, k *libKind, ids []uint64, action string, excl
 		done++
 	}
 
-	logger.Logtype("info", 0).Str("type", k.Type).Str("action", action).Int("done", done).Int("failed", failed).Msg("Stale media")
+	logger.Logtype("info", 0).
+		Str("type", k.Type).
+		Str("action", action).
+		Int("done", done).
+		Int("failed", failed).
+		Msg("Stale media")
 
 	if failed > 0 {
 		return fmt.Errorf("stale media: %d of %d entries failed", failed, len(ids))
@@ -390,8 +597,18 @@ func staleRun(ctx context.Context, k *libKind, ids []uint64, action string, excl
 
 // staleFiles are the entry's file locations.
 func staleFiles(k *libKind, id *uint64) []string {
-	return database.GetrowsN[string](false, 16,
-		logger.JoinStrings("SELECT location FROM ", k.Media.FilesTable, " WHERE ", k.Media.FilesFK, " = ?"), id)
+	return database.GetrowsN[string](
+		false,
+		16,
+		logger.JoinStrings(
+			"SELECT location FROM ",
+			k.Media.FilesTable,
+			" WHERE ",
+			k.Media.FilesFK,
+			" = ?",
+		),
+		id,
+	)
 }
 
 // staleDelete removes the entry's files (not when its group switches file
@@ -418,8 +635,14 @@ var errNoArchive = errors.New("the media group has no archive folder (archive_pa
 // group's data path; files outside that folder move one by one.
 func staleArchive(k *libKind, id *uint64) error {
 	row, err := database.Structscan[staleRow](
-		logger.JoinStrings("SELECT id, COALESCE(listname, '') AS listname, COALESCE(rootpath, '') AS rootpath FROM ", k.entryTable(), " WHERE id = ?"),
-		false, id)
+		logger.JoinStrings(
+			"SELECT id, COALESCE(listname, '') AS listname, COALESCE(rootpath, '') AS rootpath FROM ",
+			k.entryTable(),
+			" WHERE id = ?",
+		),
+		false,
+		id,
+	)
 	if err != nil {
 		return err
 	}
@@ -451,8 +674,14 @@ func staleArchive(k *libKind, id *uint64) error {
 	if whole {
 		// A folder shared with other entries stays; their files move singly.
 		prefix := logger.JoinStrings(root, string(filepath.Separator), "%")
-		whole = database.Getdatarow[int](false, logger.JoinStrings("SELECT COUNT(*) FROM ", k.Media.FilesTable,
-			" WHERE location LIKE ? AND ", k.Media.FilesFK, " != ?"), &prefix, id) == 0
+
+		whole = database.Getdatarow[int](
+			false,
+			logger.JoinStrings("SELECT COUNT(*) FROM ", k.Media.FilesTable,
+				" WHERE location LIKE ? AND ", k.Media.FilesFK, " != ?"),
+			&prefix,
+			id,
+		) == 0
 	}
 
 	if whole {
@@ -474,7 +703,13 @@ func staleArchive(k *libKind, id *uint64) error {
 			return err
 		}
 
-		if _, err := scanner.MoveFile(locs[i], nil, dir, "", scanner.MoveFileOptions{UseNil: true}); err != nil {
+		if _, err := scanner.MoveFile(
+			locs[i],
+			nil,
+			dir,
+			"",
+			scanner.MoveFileOptions{UseNil: true},
+		); err != nil {
 			return fmt.Errorf("archive %s: %w", locs[i], err)
 		}
 	}
@@ -498,7 +733,11 @@ func staleDataRoots(cfgp *config.MediaTypeConfig) []string {
 // (the folder and the name).
 func staleRel(roots []string, path string) string {
 	for i := range roots {
-		if rel, err := filepath.Rel(roots[i], path); err == nil && rel != "." && !strings.HasPrefix(rel, "..") {
+		if rel, err := filepath.Rel(
+			roots[i],
+			path,
+		); err == nil && rel != "." &&
+			!strings.HasPrefix(rel, "..") {
 			return rel
 		}
 	}

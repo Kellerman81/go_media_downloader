@@ -57,9 +57,9 @@ var (
 		"DBCountFiles":             "select count() from movie_files",
 		"DBCacheFiles":             "select location from movie_files",
 		"CacheUnmatched":           "CacheUnmatchedMovie",
-		"DBCountUnmatched":         "select count() from movie_file_unmatcheds where (last_checked > datetime('now','-'||?||' hours') or last_checked is null)",
-		"DBRemoveUnmatched":        "delete from movie_file_unmatcheds where (last_checked < datetime('now','-'||?||' hours') and last_checked is not null)",
-		"DBCacheUnmatched":         "select filepath from movie_file_unmatcheds where (last_checked > datetime('now','-'||?||' hours') or last_checked is null)",
+		"DBCountUnmatched":         "select count() from movie_file_unmatcheds " + mtstrings.UnmatchedFresh,
+		"DBRemoveUnmatched":        "delete from movie_file_unmatcheds " + mtstrings.UnmatchedOld,
+		"DBCacheUnmatched":         "select filepath from movie_file_unmatcheds " + mtstrings.UnmatchedFresh,
 		"DBCountFilesLocation":     "select count() from movie_files where location = ?",
 		"TableUnmatched":           "movie_file_unmatcheds",
 		"DBCountUnmatchedPath":     "select count() from movie_file_unmatcheds where filepath = ?",
@@ -184,6 +184,7 @@ func (*handler) GetDBIDs(info *database.ParseInfo) error {
 			candidates := imdbPaddingCandidates(info.Imdb)
 			for candidateIndex := range candidates {
 				candidate := candidates[candidateIndex]
+
 				info.Imdb = candidate
 				info.MovieFindDBIDByImdbParser()
 
@@ -218,6 +219,7 @@ func (h *handler) GetDBIDsFull(
 			candidates := imdbPaddingCandidates(m.Imdb)
 			for candidateIndex := range candidates {
 				candidate := candidates[candidateIndex]
+
 				m.Imdb = candidate
 				m.MovieFindDBIDByImdbParser()
 
@@ -806,11 +808,18 @@ func (*handler) GetRefreshFullData(cfgp *config.MediaTypeConfig) any {
 	}
 
 	args := refreshListArgs(cfgp)
-	join := logger.JoinStrings("from dbmovies inner join movies on movies.dbmovie_id = dbmovies.id where movies.listname in (?", cfgp.ListsQu, ")")
+	join := logger.JoinStrings(
+		"from dbmovies inner join movies on movies.dbmovie_id = dbmovies.id where movies.listname in (?",
+		cfgp.ListsQu,
+		")",
+	)
 
 	return database.GetrowsN[string](
 		false,
-		database.Getdatarow[uint](false, logger.JoinStrings("select count(distinct dbmovies.imdb_id) ", join), args...),
+		database.Getdatarow[uint](
+			false,
+			logger.JoinStrings("select count(distinct dbmovies.imdb_id) ", join),
+			args...),
 		logger.JoinStrings("select distinct dbmovies.imdb_id ", join, " group by dbmovies.imdb_id"),
 		args...,
 	)

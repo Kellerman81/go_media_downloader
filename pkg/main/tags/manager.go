@@ -55,6 +55,7 @@ func (m *Manager) RegisterHandler(handler TagHandler) {
 	exts := handler.SupportedFormats()
 	for extIndex := range exts {
 		ext := exts[extIndex]
+
 		m.handlers[strings.ToLower(ext)] = handler
 	}
 }
@@ -118,7 +119,35 @@ func (m *Manager) ReadTags(path string) (tags *AudioTags, err error) {
 		return nil, &ErrUnsupportedFormat{Format: ext}
 	}
 
-	return handler.ReadTags(path)
+	tags, err = handler.ReadTags(path)
+	if tags != nil {
+		cleanTexts(tags)
+	}
+
+	return tags, err
+}
+
+// cleanTexts removes NUL characters from the texts of tags. Some rippers end
+// values with one, and ID3v2.4 separates several values with it (joined with
+// "/" like the genres). It breaks title matching, and metaflac can't be
+// started with one in an argument.
+func cleanTexts(tags *AudioTags) {
+	texts := [...]*string{
+		&tags.Title, &tags.Artist, &tags.Album, &tags.AlbumArtist, &tags.Genre,
+		&tags.Comment, &tags.Composer, &tags.Conductor, &tags.Label,
+		&tags.CatalogNum, &tags.ISRC, &tags.Lyrics, &tags.Copyright,
+		&tags.MBRecordingID, &tags.MBReleaseID, &tags.MBReleaseGroupID,
+		&tags.MBArtistID, &tags.MBAlbumArtistID, &tags.AcoustID,
+	}
+
+	for i := range texts {
+		if strings.IndexByte(*texts[i], 0) < 0 {
+			continue
+		}
+
+		values := strings.FieldsFunc(*texts[i], func(r rune) bool { return r == 0 })
+		*texts[i] = logger.JoinStringsSep(values, "/")
+	}
 }
 
 // WriteTags writes metadata tags to an audio file.
@@ -134,6 +163,8 @@ func (m *Manager) WriteTags(ctx context.Context, path string, tags *AudioTags) e
 	if !ok {
 		return &ErrUnsupportedFormat{Format: ext}
 	}
+
+	cleanTexts(tags)
 
 	return handler.WriteTags(ctx, path, tags)
 }

@@ -59,9 +59,11 @@ func renderNotificationConfigSections(
 	return html.Div(
 		html.Class("accordion"),
 		html.ID(accordionId),
-
 		// Basic Settings
-		renderConfigGroupWithParent("Basic Settings", logger.JoinStrings("basic-notification-", configv.Name), true,
+		renderConfigGroupWithParent(
+			"Basic Settings",
+			logger.JoinStrings("basic-notification-", configv.Name),
+			true,
 			[]FormFieldDefinition{
 				{Name: "", Type: "removebutton", Value: "", Options: nil},
 				{
@@ -88,8 +90,12 @@ func renderNotificationConfigSections(
 						notificationTestFields,
 					),
 				},
-			}, group, comments, displayNames, accordionId),
-
+			},
+			group,
+			comments,
+			displayNames,
+			accordionId,
+		),
 		// Configuration
 		renderConfigGroupWithParent(
 			"Configuration",

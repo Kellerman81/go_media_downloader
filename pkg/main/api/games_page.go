@@ -71,7 +71,7 @@ func GamesPage(c *gin.Context) {
 					getCSRFToken(c),
 				), ", gmGroup = ", jsString(
 					q.Group,
-				), ", gmAdmin = ", strconv.FormatBool(acc.Admin()), ", gmDownload = ", strconv.FormatBool(acc.CanDownload()), ";\n"+ctxMenuJS+gamesJS+gameMenuJS),
+				), ", gmAdmin = ", strconv.FormatBool(acc.Admin()), ", gmDownload = ", strconv.FormatBool(acc.mayDownloadGroup(logger.JoinStrings(config.GamePrefix, q.Group))), ";\n"+ctxMenuJS+gamesJS+gameMenuJS),
 			),
 		),
 	))
@@ -81,6 +81,7 @@ func renderGames(groups []string, q gameQuery, acc *userAccess, csrf string) gom
 	tabs := make([]pageTab, 0, len(groups))
 	for groupIndex := range groups {
 		g := groups[groupIndex]
+
 		tabs = append(tabs, pageTab{
 			icon:   "fa-gamepad",
 			label:  collectionDisplayName(config.GetSettingsGame(g), g),
@@ -89,12 +90,18 @@ func renderGames(groups []string, q gameQuery, acc *userAccess, csrf string) gom
 		})
 	}
 
-	ageOpts := []gomponents.Node{html.Option(html.Value(""), gomponents.Text(t("Any age rating")))}
+	ageOpts := make([]gomponents.Node, 0, 1+len(gameAges))
+
+	ageOpts = append(ageOpts, html.Option(html.Value(""), gomponents.Text(t("Any age rating"))))
+
 	for aIndex := range gameAges {
 		ageOpts = append(
 			ageOpts,
-			html.Option(html.Value(strconv.Itoa(gameAges[aIndex])), gomponents.If(gameAges[aIndex] == q.Age, html.Selected()),
-				gomponents.Text(tf("Up to %d years", gameAges[aIndex]))),
+			html.Option(
+				html.Value(strconv.Itoa(gameAges[aIndex])),
+				gomponents.If(gameAges[aIndex] == q.Age, html.Selected()),
+				gomponents.Text(tf("Up to %d years", gameAges[aIndex])),
+			),
 		)
 	}
 
@@ -231,7 +238,9 @@ func renderGames(groups []string, q gameQuery, acc *userAccess, csrf string) gom
 							html.Type("button"),
 							html.Class("btn btn-sm btn-outline-secondary text-nowrap"),
 							html.Title(
-								t("Clear the search and all filters, and sort by the default again"),
+								t(
+									"Clear the search and all filters, and sort by the default again",
+								),
 							),
 							gomponents.Attr("onclick", "gmResetFilters()"),
 							html.I(html.Class("fa-solid fa-filter-circle-xmark me-1")),
@@ -319,6 +328,7 @@ func renderGames(groups []string, q gameQuery, acc *userAccess, csrf string) gom
 func gameSystemSelect(q gameQuery, oob bool) gomponents.Node {
 	systems := gameSystems(q)
 	items := q.System
+
 	for itemIndex := range items {
 		s := items[itemIndex]
 		if !slices.ContainsFunc(systems, func(f photoFacet) bool { return f.Value == s }) {
@@ -332,6 +342,7 @@ func gameSystemSelect(q gameQuery, oob bool) gomponents.Node {
 	for systemIndex := range systems {
 		s := systems[systemIndex]
 		label := games.SystemByID(s.Value).Title
+
 		if !games.SystemByID(s.Value).Playable() {
 			label = logger.JoinStrings(label, " ⬇")
 		}
@@ -360,6 +371,7 @@ func gameSystemSelect(q gameQuery, oob bool) gomponents.Node {
 func gameGenreSelect(q gameQuery, oob bool) gomponents.Node {
 	genres := gameGenres(q)
 	items := q.Genre
+
 	for itemIndex := range items {
 		g := items[itemIndex]
 		if !slices.ContainsFunc(
@@ -375,6 +387,7 @@ func gameGenreSelect(q gameQuery, oob bool) gomponents.Node {
 
 	for genreIndex := range genres {
 		g := genres[genreIndex]
+
 		opts = append(opts, [2]string{g.Value, g.Value})
 		counts = append(counts, g.Count)
 	}
@@ -505,6 +518,7 @@ func renderGameGrid(q gameQuery) gomponents.Node {
 
 		for optIndex := range opts {
 			o := opts[optIndex]
+
 			plays = append(plays, [2]string{o.Key(), o.PlayerTitle()})
 		}
 
@@ -517,7 +531,10 @@ func renderGameGrid(q gameQuery) gomponents.Node {
 				html.Data("title", g.Title),
 				gomponents.If(g.Favorite, html.Data("fav", "1")),
 				html.Data("play", string(jsonValue(plays))),
-				gomponents.Attr("onclick", logger.JoinStrings("return gmCardClick(this, ", id, ")")),
+				gomponents.Attr(
+					"onclick",
+					logger.JoinStrings("return gmCardClick(this, ", id, ")"),
+				),
 				html.Div(
 					html.Class("gm-art"),
 					art,
@@ -548,7 +565,9 @@ func renderGameGrid(q gameQuery) gomponents.Node {
 				),
 				html.Div(
 					html.Class("gm-meta small text-muted text-truncate"),
-					gomponents.Text(logger.JoinStringsSep(append([]string{sys.Title}, meta...), " · ")),
+					gomponents.Text(
+						logger.JoinStringsSep(append([]string{sys.Title}, meta...), " · "),
+					),
 				),
 			),
 		)
@@ -678,7 +697,10 @@ func HandleGameItem(c *gin.Context) {
 
 		return html.Div(
 			html.Class(
-				logger.JoinStrings("d-flex flex-wrap gap-2 align-items-center py-1", map[bool]string{false: " border-top"}[main]),
+				logger.JoinStrings(
+					"d-flex flex-wrap gap-2 align-items-center py-1",
+					map[bool]string{false: " border-top"}[main],
+				),
 			),
 			html.Div(
 				html.Class("flex-grow-1 small text-break"),
@@ -697,7 +719,7 @@ func HandleGameItem(c *gin.Context) {
 			),
 			gamePlayButton(v, id),
 			gomponents.If(
-				acc.CanDownload(),
+				acc.mayDownloadGroup(logger.JoinStrings(config.GamePrefix, v.MediaGroup)),
 				html.A(
 					html.Class("btn btn-sm btn-outline-secondary"),
 					html.Href(logger.JoinStrings("/games/download/", id)),
@@ -890,7 +912,12 @@ func HandleGameItem(c *gin.Context) {
 									"Asks IGDB or TheGamesDB again for genres, description, release date, age rating and cover",
 								),
 							),
-							hx.Post(logger.JoinStrings("/games/meta/", strconv.FormatUint(uint64(g.ID), 10))),
+							hx.Post(
+								logger.JoinStrings(
+									"/games/meta/",
+									strconv.FormatUint(uint64(g.ID), 10),
+								),
+							),
 							hx.Target("#gmModalBody"),
 							hx.Swap("innerHTML"),
 							html.I(html.Class("fa-solid fa-circle-info me-1")),
@@ -910,7 +937,11 @@ func HandleGameItem(c *gin.Context) {
 							),
 							gomponents.Attr(
 								"onclick",
-								logger.JoinStrings("gmUnpack(", strconv.FormatUint(uint64(g.ID), 10), ")"),
+								logger.JoinStrings(
+									"gmUnpack(",
+									strconv.FormatUint(uint64(g.ID), 10),
+									")",
+								),
 							),
 							html.I(html.Class("fa-solid fa-box-open me-1")),
 							gomponents.Text(t("Unpack")),
@@ -1173,7 +1204,7 @@ func HandleGamePlay(c *gin.Context) {
 
 	// A game started by its collection's commands: DOSBox Pure reads them
 	// from C:\DOSBOX.CONF.
-	forced := map[string]string{}
+	forced := make(map[string]string)
 	if sys.ID == "dos" && games.LaunchOf(g) != nil {
 		forced["dosbox_pure_conf"] = "inside"
 	}
@@ -1222,7 +1253,13 @@ func HandleGamePlay(c *gin.Context) {
 			html.Script(gomponents.Raw(gameDiagJS(id))),
 			html.Script(
 				gomponents.Raw(
-					logger.JoinStrings(logger.JoinStringsSep(vars, "\n"), "\n", gamePlayJS(id), "\n", forceCoreOptionsJS(forced)),
+					logger.JoinStrings(
+						logger.JoinStringsSep(vars, "\n"),
+						"\n",
+						gamePlayJS(id),
+						"\n",
+						forceCoreOptionsJS(forced),
+					),
 				),
 			),
 			html.Script(html.Src("/games/ejs/loader.js")),

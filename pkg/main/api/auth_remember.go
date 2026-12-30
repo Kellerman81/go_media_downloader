@@ -99,7 +99,9 @@ func rememberKeyFor(user string) ([]byte, bool) {
 		return currentRememberKey(), true
 	}
 
-	u, err := database.GetUserByName(&user)
+	name := user
+
+	u, err := database.GetUserByName(&name)
 	if err != nil || u.ID == 0 {
 		return nil, false
 	}
@@ -136,7 +138,13 @@ func newRememberToken(key []byte, user string, expires time.Time) string {
 	u := base64.RawURLEncoding.EncodeToString([]byte(user))
 	exp := strconv.FormatInt(expires.Unix(), 10)
 
-	return logger.JoinStrings(u, ".", exp, ".", hex.EncodeToString(rememberMAC(key, "token", u, exp)))
+	return logger.JoinStrings(
+		u,
+		".",
+		exp,
+		".",
+		hex.EncodeToString(rememberMAC(key, "token", u, exp)),
+	)
 }
 
 // parseRememberToken returns the user of a token that is correctly signed

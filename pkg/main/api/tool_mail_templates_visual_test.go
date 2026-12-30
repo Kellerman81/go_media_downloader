@@ -16,17 +16,45 @@ import (
 // mailVisualData are two sets of fields: everything set, and nothing.
 func mailVisualData() []map[string]any {
 	full := map[string]any{
-		"User": "anna", "Password": "pw<1>", "Hours": 1, "Files": 1, "Item": "The Holiday",
-		"Searched": true, "Title": "Title", "Message": "Line 1\nLine 2", "Link": "https://x.example/l",
-		"Lang": "en", "Answer": "Answer", "Question": "Question", "Name": "Anna", "Email": "a@example.org",
-		"Reason": "Reason", "Note": "Note", "Text": "Text", "Problems": []string{"/a: low", "/b: gone"},
-		"Fine": []string{"/c"}, "Client": "TMDb", "Recovered": true, "Duration": "5m",
-		"Brand": map[string]string{"Name": "Brand"}, "URL": "https://x.example", "LoginURL": "https://x.example/login",
-		"AccountURL": "https://x.example/account", "Push": false,
+		"User":      "anna",
+		"Password":  "pw<1>",
+		"Hours":     1,
+		"Files":     1,
+		"Item":      "The Holiday",
+		"Searched":  true,
+		"Title":     "Title",
+		"Message":   "Line 1\nLine 2",
+		"Link":      "https://x.example/l",
+		"Lang":      "en",
+		"Answer":    "Answer",
+		"Question":  "Question",
+		"Name":      "Anna",
+		"Email":     "a@example.org",
+		"Reason":    "Reason",
+		"Note":      "Note",
+		"Text":      "Text",
+		"Problems":  []string{"/a: low", "/b: gone"},
+		"Fine":      []string{"/c"},
+		"Client":    "TMDb",
+		"Recovered": true,
+		"Duration":  "5m",
+		"Brand": map[string]string{
+			"Name": "Brand",
+		},
+		"URL":        "https://x.example",
+		"LoginURL":   "https://x.example/login",
+		"AccountURL": "https://x.example/account",
+		"Push":       false,
 	}
 	empty := map[string]any{
-		"Hours": 3, "Files": 3, "Searched": false, "Recovered": false, "Problems": []string{}, "Fine": []string{},
-		"Brand": map[string]string{"Name": "Brand"}, "Push": true,
+		"Hours":     3,
+		"Files":     3,
+		"Searched":  false,
+		"Recovered": false,
+		"Problems":  []string{},
+		"Fine":      []string{},
+		"Brand":     map[string]string{"Name": "Brand"},
+		"Push":      true,
 	}
 
 	return []map[string]any{full, empty}
@@ -48,7 +76,10 @@ func mailVisible(t *testing.T, src string, data map[string]any) (string, string)
 		t.Fatal(err)
 	}
 
-	visible := strings.Join(strings.Fields(html.UnescapeString(mailTagsRe.ReplaceAllString(b.String(), " "))), " ")
+	visible := strings.Join(
+		strings.Fields(html.UnescapeString(mailTagsRe.ReplaceAllString(b.String(), " "))),
+		" ",
+	)
 
 	tt, err := texttemplate.New("m").Parse(src)
 	if err != nil {
@@ -130,12 +161,35 @@ func TestMailVisualDefaults(t *testing.T) {
 // texts escaped, and templates that aren't made of blocks refused.
 func TestMailVisualSource(t *testing.T) {
 	m := &mailVisual{
-		Brand:   true,
-		Subject: []mailSpan{{T: "hello "}, {F: "User"}, {If: &mailCond{F: "Files", Op: "notone"}, Kids: []mailSpan{{T: "s"}}}},
+		Brand: true,
+		Subject: []mailSpan{
+			{T: "hello "},
+			{F: "User"},
+			{If: &mailCond{F: "Files", Op: "notone"}, Kids: []mailSpan{{T: "s"}}},
+		},
 		Blocks: []mailBlock{
 			{Type: "badge", Color: "#198754", Spans: []mailSpan{{T: "New"}}},
-			{Type: "text", Spans: []mailSpan{{T: "a <b> {{x}} "}, {B: true, Kids: []mailSpan{{F: "Item"}}}, {BR: true}, {Href: "AccountURL", Kids: []mailSpan{{T: "here"}}}}},
-			{Type: "details", Rows: []mailRow{{Label: []mailSpan{{T: "Mail"}}, Value: []mailSpan{{F: "Email"}}}, {If: &mailCond{F: "Note", Op: "set"}, Label: []mailSpan{{T: "Note"}}, Value: []mailSpan{{F: "Note"}}, Mono: true}}},
+			{
+				Type: "text",
+				Spans: []mailSpan{
+					{T: "a <b> {{x}} "},
+					{B: true, Kids: []mailSpan{{F: "Item"}}},
+					{BR: true},
+					{Href: "AccountURL", Kids: []mailSpan{{T: "here"}}},
+				},
+			},
+			{
+				Type: "details",
+				Rows: []mailRow{
+					{Label: []mailSpan{{T: "Mail"}}, Value: []mailSpan{{F: "Email"}}},
+					{
+						If:    &mailCond{F: "Note", Op: "set"},
+						Label: []mailSpan{{T: "Note"}},
+						Value: []mailSpan{{F: "Note"}},
+						Mono:  true,
+					},
+				},
+			},
 			{Type: "list", Field: "Problems", If: &mailCond{F: "Problems", Op: "set"}},
 			{Type: "button", Field: "Link", Spans: []mailSpan{{T: "Open"}}},
 		},
@@ -157,7 +211,8 @@ func TestMailVisualSource(t *testing.T) {
 		}
 	}
 
-	if !strings.Contains(r.Text, "a <b> {{x}} The Holiday\nhere (") || !strings.Contains(r.Text, "Mail: anna@example.org") {
+	if !strings.Contains(r.Text, "a <b> {{x}} The Holiday\nhere (") ||
+		!strings.Contains(r.Text, "Mail: anna@example.org") {
 		t.Errorf("text %q", r.Text)
 	}
 
@@ -180,7 +235,9 @@ func TestMailVisualSource(t *testing.T) {
 		}
 	}
 
-	if _, err := mailVisualSource(&mailVisual{Blocks: []mailBlock{{Type: "list", Field: "x}}{{evil"}}}); err == nil {
+	if _, err := mailVisualSource(
+		&mailVisual{Blocks: []mailBlock{{Type: "list", Field: "x}}{{evil"}}},
+	); err == nil {
 		t.Error("a bad field name was written")
 	}
 }

@@ -40,7 +40,9 @@ func createAlertWith(content gomponents.Node, alertType string) gomponents.Node 
 
 	// AdminKit's outline alert: the icon in a coloured block on the left.
 	return html.Div(
-		html.Class(logger.JoinStrings("alert alert-", alertType, " alert-outline alert-dismissible")),
+		html.Class(
+			logger.JoinStrings("alert alert-", alertType, " alert-outline alert-dismissible"),
+		),
 		html.Role("alert"),
 		html.Button(
 			html.Type("button"),
@@ -450,8 +452,12 @@ func fieldHelpBody(lines []string) []gomponents.Node {
 			}) {
 			out = append(
 				out,
-				html.P(append([]gomponents.Node{html.Strong(gomponents.Text(logger.JoinStrings(label, ":")))},
-					fieldHelpText(value)...)...),
+				html.P(
+					append(
+						[]gomponents.Node{
+							html.Strong(gomponents.Text(logger.JoinStrings(label, ":"))),
+						},
+						fieldHelpText(value)...)...),
 			)
 
 			continue
@@ -503,6 +509,7 @@ func renderChoiceChips(name string, opts []choiceOption, selected []string) gomp
 	known := make(map[string]bool, len(opts))
 	for optIndex := range opts {
 		o := opts[optIndex]
+
 		known[o.Value] = true
 	}
 
@@ -534,7 +541,10 @@ func renderChoiceChips(name string, opts []choiceOption, selected []string) gomp
 
 			label = append(
 				label,
-				html.Span(html.Class("choice-chip-value"), gomponents.Text(logger.JoinStrings("– ", o.Note))),
+				html.Span(
+					html.Class("choice-chip-value"),
+					gomponents.Text(logger.JoinStrings("– ", o.Note)),
+				),
 			)
 		}
 
@@ -648,7 +658,13 @@ func withHelperTool(tool, fieldName string, input gomponents.Node) gomponents.No
 			gomponents.Attr("aria-label", label),
 			gomponents.Attr(
 				"onclick",
-				logger.JoinStrings("openHelperTool(", jsString(tool), ", ", jsString(fieldName), ")"),
+				logger.JoinStrings(
+					"openHelperTool(",
+					jsString(tool),
+					", ",
+					jsString(fieldName),
+					")",
+				),
 			),
 			html.I(html.Class("fa-solid fa-wand-magic-sparkles")),
 		),
@@ -673,7 +689,15 @@ func helperToolLabel(tool string) string {
 func helperToolRowButton(tool string) string {
 	label := helperToolLabel(tool)
 
-	return logger.JoinStrings(`<button class="btn btn-outline-primary me-2" type="button" title="`, label, `" aria-label="`, label, `" onclick="openHelperTool('`, tool, `', this.parentElement.querySelector('input'))"><i class="fa-solid fa-wand-magic-sparkles"></i></button>`)
+	return logger.JoinStrings(
+		`<button class="btn btn-outline-primary me-2" type="button" title="`,
+		label,
+		`" aria-label="`,
+		label,
+		`" onclick="openHelperTool('`,
+		tool,
+		`', this.parentElement.querySelector('input'))"><i class="fa-solid fa-wand-magic-sparkles"></i></button>`,
+	)
 }
 
 // helperToolScript defines openHelperTool: it shows a helper tool page

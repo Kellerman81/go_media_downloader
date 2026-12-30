@@ -70,3 +70,19 @@ func TestMusicServiceErrors(t *testing.T) {
 		t.Errorf("AcoustID without key: %q", acoustid.Status)
 	}
 }
+
+func TestLyrics(t *testing.T) {
+	m := newTestMock(t)
+
+	var res struct {
+		Lyrics string `json:"lyrics"`
+	}
+	decode(t, call(t, m, http.MethodGet, "https://api.lyrics.ovh/v1/The%20Band/A%20Song", ""), &res)
+	if res.Lyrics != "Mock lyrics of A Song by The Band" {
+		t.Errorf("lyrics = %q", res.Lyrics)
+	}
+
+	if w := call(t, m, http.MethodGet, "https://lrclib.net/api/get?artist_name=x", ""); w.Code != http.StatusNotFound {
+		t.Errorf("LRCLIB: status %d", w.Code)
+	}
+}

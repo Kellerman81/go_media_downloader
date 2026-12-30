@@ -126,13 +126,25 @@ func helpSections(acc *userAccess, base string) []helpSection {
 		helpItem{
 			title: t("Player keys"),
 			text: t(
-				"Space pauses, ← and → jump 10 seconds, N and P go to the next or previous entry, M mutes, F switches to full screen, I shows information about the file. Speed, subtitles, quality and the sleep timer are in the player's buttons.",
+				"Space pauses, ← and → jump 10 seconds (or as set in My Account), N and P go to the next or previous entry, M mutes, F switches to full screen, I shows information about the file. Speed, subtitles, quality and the sleep timer are in the player's buttons.",
 			),
 		},
 		helpItem{
 			title: t("Chromecast and AirPlay"),
 			text: t(
 				"The cast button in the player appears when the browser finds a Chromecast or a TV that can cast in your network: Chrome and Edge find them, Brave and Firefox don't. AirPlay to an Apple TV works in Safari on the Mac, iPhone and iPad. The info button next to them explains what your browser can do.",
+			),
+		},
+		helpItem{
+			title: t("Party screen on the TV"),
+			text: t(
+				"The Chromecast button of the party screen shows it on a TV, with the music, the guests' code, the quiz and the karaoke lyrics. It needs Chrome or Edge on a computer. You can close the party screen meanwhile and go on using the page in the same tab, but don't reload or close it. The button next to it switches the sound between the TV and the computer.",
+			),
+		},
+		helpItem{
+			title: t("Equalizer"),
+			text: t(
+				"For music tracks the sliders button in the player opens the equalizer: choose a sound such as More bass, Rock or Voices, or move the ten sliders to set your own. It is remembered in your account and works in the browser's player; a Chromecast or AirPlay device plays the song without it. On iPhone and iPad it has its own switch, because music may stop there when the screen locks while the equalizer is on.",
 			),
 		},
 		helpItem{
@@ -325,6 +337,7 @@ func helpSections(acc *userAccess, base string) []helpSection {
 		upload := false
 		for groupIndex := range groups {
 			g := groups[groupIndex]
+
 			upload = upload || photoCanUpload(acc, g)
 		}
 
@@ -484,7 +497,7 @@ func helpPhotos(acc *userAccess, upload bool, base string) helpSection {
 			{
 				title: t("Albums and filters"),
 				text: t(
-					"Every folder is an album, and a group's main folders are albums as a whole. Filter by album, year, month, place, person, tag, content and camera, search by file, place, person or tag, and sort by date taken or recently added. The slider sets the picture size.",
+					"Every folder is an album, and a group's main folders are albums as a whole. Filter by album, year, month, place, person, tag, content, camera and resolution, show only favorites or panoramas, search by file, place, person or tag, and sort by date taken or recently added. The slider sets the picture size.",
 				),
 			},
 			{
@@ -509,6 +522,24 @@ func helpPhotos(acc *userAccess, upload bool, base string) helpSection {
 		s.items = append(s.items, helpItem{
 			title: t("Download"),
 			text:  t("Download the original saves the picture as it was taken."),
+		})
+	}
+
+	if !acc.CanSeePhotoInfo() {
+		s.items = append(s.items, helpItem{
+			title: t("Place and camera"),
+			text: t(
+				"Your account doesn't show where and with which camera a picture was taken: these details, the map and the filters for them are left out.",
+			),
+		})
+	}
+
+	if acc.CanEditPhotos() {
+		s.items = append(s.items, helpItem{
+			title: t("Editing pictures"),
+			text: t(
+				"The pen button of an opened picture starts the editor (crop, resize, red eyes); the film button of a live photo saves one of its frames. Both save a new picture next to the original, which stays as it is.",
+			),
 		})
 	}
 
@@ -604,10 +635,12 @@ func helpApps(acc *userAccess, base string) *helpSection {
 
 	// The account's groups by library type ("picture" for photos), as the
 	// pages name them.
-	mine := map[string][]string{}
+	mine := make(map[string][]string)
 	lgs := groupsOf(acc)
+
 	for lgIndex := range lgs {
 		lg := lgs[lgIndex]
+
 		mine[lg.Kind.Type] = append(mine[lg.Kind.Type], helpGroupName(&lg))
 	}
 
@@ -616,9 +649,13 @@ func helpApps(acc *userAccess, base string) *helpSection {
 		items := photoGroups(acc)
 		for itemIndex := range items {
 			n := items[itemIndex]
+
 			mine["picture"] = append(
 				mine["picture"],
-				collectionDisplayName(config.GetSettingsPicture(logger.JoinStrings(config.PicturePrefix, n)), n),
+				collectionDisplayName(
+					config.GetSettingsPicture(logger.JoinStrings(config.PicturePrefix, n)),
+					n,
+				),
 			)
 		}
 	}
@@ -1329,8 +1366,13 @@ func helpDownloads(links [][3]string) gomponents.Node {
 
 		nodes = append(nodes, html.A(
 			html.Class("btn btn-sm btn-outline-secondary py-0 px-2 text-nowrap"),
-			html.Href(l[0]), html.Target("_blank"), html.Rel("noopener noreferrer"),
-			html.I(html.Class(logger.JoinStrings(icon, " me-1")), gomponents.Attr("aria-hidden", "true")),
+			html.Href(l[0]),
+			html.Target("_blank"),
+			html.Rel("noopener noreferrer"),
+			html.I(
+				html.Class(logger.JoinStrings(icon, " me-1")),
+				gomponents.Attr("aria-hidden", "true"),
+			),
 			gomponents.Text(l[1]),
 		))
 	}
@@ -1371,7 +1413,7 @@ func helpGroupName(g *libGroup) string {
 // account's media, then a card per server with its address, what it
 // serves and the apps' steps.
 func renderHelpApps(services []helpService, mine map[string][]string) gomponents.Node {
-	byID := map[string]*helpService{}
+	byID := make(map[string]*helpService)
 	for serviceIndex := range services {
 		byID[services[serviceIndex].id] = &services[serviceIndex]
 	}
@@ -1391,6 +1433,7 @@ func renderHelpApps(services []helpService, mine map[string][]string) gomponents
 		for idIndex := range ids {
 			id := ids[idIndex]
 			sv := byID[id]
+
 			if sv == nil || !slices.Contains(sv.types, o.typ) {
 				continue
 			}
@@ -1435,6 +1478,7 @@ func renderHelpApps(services []helpService, mine map[string][]string) gomponents
 
 		badges := make([]gomponents.Node, 0, len(sv.types))
 		typs := sv.types
+
 		for typIndex := range typs {
 			typ := typs[typIndex]
 			label, icon := helpTypeLabel(typ)
@@ -1448,8 +1492,10 @@ func renderHelpApps(services []helpService, mine map[string][]string) gomponents
 
 		apps := make([]gomponents.Node, 0, 2*len(sv.apps))
 		its := sv.apps
+
 		for itIndex := range its {
 			it := its[itIndex]
+
 			apps = append(
 				apps,
 				html.Dt(html.Class("col-sm-4 fw-semibold"), gomponents.Text(it.title)),
@@ -1553,13 +1599,28 @@ func helpIcon(icon, size string) gomponents.Node {
 			icon = logger.JoinStrings("fa-solid ", icon)
 		}
 
-		return html.I(html.Class(logger.JoinStrings(icon, " fa-fw text-muted me-2")), html.Style(logger.JoinStrings("width:", size)),
-			gomponents.Attr("aria-hidden", "true"))
+		return html.I(
+			html.Class(logger.JoinStrings(icon, " fa-fw text-muted me-2")),
+			html.Style(logger.JoinStrings("width:", size)),
+			gomponents.Attr("aria-hidden", "true"),
+		)
 
 	default:
-		return html.Img(html.Src(icon), html.Alt(""), html.Class("me-2 rounded-1"),
-			html.Style(logger.JoinStrings("width:", size, ";height:", size, ";object-fit:contain;vertical-align:-.2em")),
-			gomponents.Attr("loading", "lazy"))
+		return html.Img(
+			html.Src(icon),
+			html.Alt(""),
+			html.Class("me-2 rounded-1"),
+			html.Style(
+				logger.JoinStrings(
+					"width:",
+					size,
+					";height:",
+					size,
+					";object-fit:contain;vertical-align:-.2em",
+				),
+			),
+			gomponents.Attr("loading", "lazy"),
+		)
 	}
 }
 
@@ -1608,8 +1669,10 @@ func HelpPage(c *gin.Context) {
 		s := sections[sectionIndex]
 		items := make([]gomponents.Node, 0, len(s.items))
 		its := s.items
+
 		for itIndex := range its {
 			it := its[itIndex]
+
 			items = append(
 				items,
 				html.Dt(
@@ -1662,7 +1725,11 @@ func HelpPage(c *gin.Context) {
 				body: gomponents.Group([]gomponents.Node{
 					html.H4(
 						html.Class("tab-title"),
-						html.I(html.Class(logger.JoinStrings("fa-solid ", s.icon, " me-2 text-primary"))),
+						html.I(
+							html.Class(
+								logger.JoinStrings("fa-solid ", s.icon, " me-2 text-primary"),
+							),
+						),
 						gomponents.Text(s.title),
 					),
 					html.P(html.Class("text-muted"), gomponents.Text(s.intro)),

@@ -16,10 +16,10 @@ $a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/movies/job/searchmissi
 $a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/movies/job/searchmissingfulltitle?apikey=mysecure" -Method get
 $a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/movies/job/searchupgradeinctitle?apikey=mysecure" -Method get
 $a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/movies/job/searchupgradefulltitle?apikey=mysecure" -Method get
-$a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/db/clear/movie_file_unmatcheds?apikey=mysecure" -Method get #Clears db table - unmatched files will only be tried to match once every day
+$a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/db/clear/movie_file_unmatcheds?apikey=mysecure" -Method delete #Clears db table - unmatched files will only be tried to match once every day
 $a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/movies/all/refresh?apikey=mysecure" -Method get # Refresh 100 Movie Metadata
 $a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/movies/all/refreshall?apikey=mysecure" -Method get # Refresh all Movie Metadata
-$a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/movies/all/refresh/:id?apikey=mysecure" -Method get # Refresh specific Movie Metadata
+$a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/movies/refresh/:id?apikey=mysecure" -Method get # Refresh specific Movie Metadata
 $a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/movies/unmatched?apikey=mysecure" -Method get #List all unmatched movies
 $a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/movies?apikey=mysecure" -Method get #List all movies
 $a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/movies?apikey=mysecure" -Method post -Body ($obj | ConvertTo-Json) #Update Movie - look into database/movies.go for fields (Struct dbmovies) - not all fields can be updated!
@@ -48,7 +48,7 @@ $a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/series/job/searchmissi
 $a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/series/job/searchmissingfulltitle?apikey=mysecure" -Method get
 $a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/series/job/searchupgradeinctitle?apikey=mysecure" -Method get
 $a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/series/job/searchupgradefulltitle?apikey=mysecure" -Method get
-$a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/db/clear/serie_file_unmatcheds?apikey=mysecure" -Method get #Clears db table - unmatched files will only be tried to match once every day
+$a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/db/clear/serie_file_unmatcheds?apikey=mysecure" -Method delete #Clears db table - unmatched files will only be tried to match once every day
 $a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/series/?apikey=mysecure" -Method get #List all series
 $a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/series/?apikey=mysecure" -Method post -Body ($obj | ConvertTo-Json) #Update Series - look into database/series.go for fields (Struct dbseries) - not all fields can be updated!
 $a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/series/:id?apikey=mysecure" -Method delete #Delete Series
@@ -57,7 +57,7 @@ $a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/series/list/?apikey=my
 $a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/series/list/:id?apikey=mysecure" -Method delete #Delete List Series
 $a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/series/all/refresh?apikey=mysecure" -Method get # Refresh 20 Series Metadata
 $a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/series/all/refreshall?apikey=mysecure" -Method get # Refresh all Series Metadata
-$a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/series/all/refresh/:id?apikey=mysecure" -Method get # Refresh specific Series Metadata
+$a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/series/refresh/:id?apikey=mysecure" -Method get # Refresh specific Series Metadata
 $a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/series/unmatched?apikey=mysecure" -Method get #List all unmatched files
 $a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/series/episodes?apikey=mysecure" -Method get #List all series episodes
 $a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/series/episodes?apikey=mysecure" -Method post -Body ($obj | ConvertTo-Json) #Update Series episode - look into database/series.go for fields (Struct dbserie_episodes) - not all fields can be updated!
@@ -81,14 +81,13 @@ $a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/all/search/upgrade/inc
 
 $a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/fillimdb?apikey=mysecure" -Method get #build local imdb cache
 $a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/db/vacuum?apikey=mysecure" -Method get #vacuum db
-$a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/db/clear/:name?apikey=mysecure" -Method get #clear db table
-$a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/db/close?apikey=mysecure" -Method get #Closes db
+$a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/db/clear/:name?apikey=mysecure" -Method delete #clear db table
 $a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/scheduler/start?apikey=mysecure" -Method get #Starts scheduler
 $a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/scheduler/stop?apikey=mysecure" -Method get #Stops scheduler
-$a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/quality/:name/:config?apikey=mysecure" -Method get #Get Calculated Quality Priorities - name ex: quality_SD - config ex: serie_EN / movie_EN
+$a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/quality/get/:name?apikey=mysecure" -Method get #Get Calculated Quality Priorities - name ex: SD
 
 $a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/config/all?apikey=mysecure" -Method get #Get full config
-$a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/config/clear?apikey=mysecure" -Method get #Clear full config (also writes config.toml!)
+$a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/config/clear?apikey=mysecure" -Method delete #Clear full config (also writes config.toml!)
 $a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/config/delete/:name?apikey=mysecure" -Method delete #Remove block from config (also writes config.toml!)
 $a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/config/update/:name?apikey=mysecure" -Method post -Body ($obj | ConvertTo-Json) #Update block in config (can also add) (also writes config.toml!) (name possibilities: general, imdb, indexer_*, path_*, list_*, regex_*, downloader_*, serie_*, movie_*, quality_*, scheduler_*, notification_*) - look into config.go for fields - skipped fields will be set to default
 $a = Invoke-RestMethod -Uri "http://192.168.1.10:9090/api/config/get/:name?apikey=mysecure" -Method get #Get config block

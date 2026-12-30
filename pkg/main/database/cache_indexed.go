@@ -8,7 +8,6 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/mediatype/mtstrings"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/syncops"
 )
 
@@ -52,7 +51,11 @@ func normalizeKey(s string) string {
 	}
 
 	// Slow path: byte-level loop avoids per-character rune decoding for ASCII.
-	bufPtr := normKeyPool.Get().(*[]byte)
+	bufPtr, ok := normKeyPool.Get().(*[]byte)
+	if !ok {
+		bufPtr = new([]byte)
+	}
+
 	buf := (*bufPtr)[:0]
 
 	for byteOffset := 0; byteOffset < len(s); byteOffset++ {
@@ -92,7 +95,11 @@ func makeCompositeKey(num1 uint, str string) string {
 	normalizedStr := normalizeKey(str)
 
 	// Get buffer from pool
-	bufPtr := compositeKeyPool.Get().(*[]byte)
+	bufPtr, ok := compositeKeyPool.Get().(*[]byte)
+	if !ok {
+		bufPtr = new([]byte)
+	}
+
 	buf := (*bufPtr)[:0]
 
 	// Append number as string
@@ -347,6 +354,7 @@ func hashKey(s string) uint64 {
 
 		n := utf8.EncodeRune(tmp[:], unicode.ToLower(r))
 		bList := tmp[:n]
+
 		for bIndex := range bList {
 			h = (h ^ uint64(bList[bIndex])) * prime64
 		}
@@ -357,17 +365,49 @@ func hashKey(s string) uint64 {
 	return h
 }
 
-// buildIndexStringSet creates a set-based index for fast case-insensitive contains checks.
-func buildIndexStringSet(arr []string) map[uint64]struct{} {
+// buildIndexStringSet turns the cached hashes of a string set into a set
+// for O(1) contains checks.
+func buildIndexStringSet(arr []uint64) map[uint64]struct{} {
 	index := make(map[uint64]struct{}, len(arr))
 
 	for elementIndex := range arr {
-		if arr[elementIndex] != "" {
-			index[hashKey(arr[elementIndex])] = struct{}{}
-		}
+		index[arr[elementIndex]] = struct{}{}
 	}
 
 	return index
+}
+
+// hashExact returns the 64-bit FNV-1a hash of s as it is.
+func hashExact(s string) uint64 {
+	const (
+		offset64 = 14695981039346656037
+		prime64  = 1099511628211
+	)
+
+	h := uint64(offset64)
+	for byteOffset := range len(s) {
+		h = (h ^ uint64(s[byteOffset])) * prime64
+	}
+
+	return h
+}
+
+// exactHashCache reports whether a string cache compares case-sensitively:
+// the file and unmatched caches hold paths, and two files whose names differ
+// only in case are two files.
+func exactHashCache(genericKey string) bool {
+	return genericKey == logger.CacheFiles || genericKey == logger.CacheUnmatched
+}
+
+// cacheHash is the hash a string cache stores for v: the string caches keep
+// only these hashes, not the strings (the album and audiobook file caches
+// hold ~800k paths).
+func cacheHash(mapvar, v string) uint64 {
+	if entry, ok := cacheDispatchMap[mapvar]; ok && exactHashCache(entry.cacheKey) {
+		return hashExact(v)
+	}
+
+	return hashKey(v)
 }
 
 // ========== Fast Lookup Functions with Fallback ==========
@@ -496,34 +536,6 @@ func FindSeriesIDByTitleFast(title string) uint {
 	// Fallback: For main series cache, we'd need to build a title->ID index
 	// For now, fall back to linear search if not found in alternates
 	return 0
-}
-
-// SlicesCacheContainsIFast - O(1) case-insensitive contains check for string arrays
-// Returns true if the string exists in the cache (case-insensitive).
-func SlicesCacheContainsIFast(isType uint, query string, w *string) bool {
-	if !config.GetSettingsGeneral().UseIndexedCache || w == nil || *w == "" {
-		return SlicesCacheContainsI(isType, query, w)
-	}
-
-	key := hashKey(*w)
-
-	var exists, indexed bool
-
-	cache.indexStringSet.ReadInPlace(
-		mtstrings.GetStringsMap(isType, query),
-		func(indexMap map[uint64]struct{}) {
-			if indexMap != nil {
-				indexed = true
-				_, exists = indexMap[key]
-			}
-		},
-	)
-
-	if indexed {
-		return exists
-	}
-
-	return SlicesCacheContainsI(isType, query, w)
 }
 
 // ========== Index Helpers (called from RefreshCached via syncops.QueueFunc) ==========

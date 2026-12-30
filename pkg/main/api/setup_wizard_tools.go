@@ -56,8 +56,10 @@ type wizardTool struct {
 func wizardMediaKinds(state wizardState) map[string]bool {
 	kinds := make(map[string]bool)
 	items := wizardEnabledGroups(state)
+
 	for itemIndex := range items {
 		d := items[itemIndex]
+
 		kinds[d.qualityKind] = true
 	}
 
@@ -65,6 +67,7 @@ func wizardMediaKinds(state wizardState) map[string]bool {
 		values := wizardMediaGroupDefs
 		for valueIndex := range values {
 			d := values[valueIndex]
+
 			kinds[d.qualityKind] = true
 		}
 	}
@@ -414,11 +417,13 @@ func findToolOnSystem(t wizardTool, setting string) string {
 	for patternIndex := range patterns {
 		pattern := patterns[patternIndex]
 		dirs, _ := filepath.Glob(pattern)
+
 		for directoryIndex := range dirs {
 			dir := dirs[directoryIndex]
 			for nameIndex2 := range names {
 				n := names[nameIndex2]
 				p := filepath.Join(dir, wizardExe(n))
+
 				if st, err := os.Stat(
 					p,
 				); err == nil && !st.IsDir() &&
@@ -440,6 +445,7 @@ func wizardToolVersion(ctx context.Context, path string, args []string) string {
 	// Some print their banner with a non-zero exit (unrar without arguments).
 	out, _ := exec.CommandContext(ctx, path, args...).CombinedOutput()
 	lines := strings.Split(string(out), "\n")
+
 	for lineIndex := range lines {
 		line := lines[lineIndex]
 		if line = strings.TrimSpace(line); line != "" {
@@ -486,6 +492,7 @@ func wizardCheckTools(ctx context.Context, values map[string]string) []wizardToo
 
 	out := make([]wizardToolResult, 0, len(wizardTools))
 	entries := wizardTools
+
 	for entryIndex := range entries {
 		t := entries[entryIndex]
 		r := wizardToolResult{tool: t, setting: setting(t)}
@@ -577,17 +584,26 @@ func renderWizardToolTable(
 			gomponents.Text("next to ffprobe, else PATH"),
 		)
 
-		if r.tool.fixed != "" {
+		switch {
+		case r.tool.fixed != "":
 			field = html.Span(
 				html.Class("small text-muted"),
 				gomponents.Text(logger.JoinStrings("in the program's folder: ", r.tool.fixed)),
 			)
-		} else if r.tool.pathOnly {
+
+		case r.tool.pathOnly:
 			field = html.Span(
 				html.Class("small text-muted"),
-				gomponents.Text(logger.JoinStrings("on the PATH (", logger.JoinStringsSep(append([]string{r.tool.bin}, r.tool.alts...), " or "), ")")),
+				gomponents.Text(
+					logger.JoinStrings(
+						"on the PATH (",
+						logger.JoinStringsSep(append([]string{r.tool.bin}, r.tool.alts...), " or "),
+						")",
+					),
+				),
 			)
-		} else if !r.tool.derived {
+
+		case !r.tool.derived:
 			placeholder := logger.JoinStrings(r.tool.bin, " (on the PATH)")
 			switch {
 			case r.tool.fileOK:
@@ -608,7 +624,12 @@ func renderWizardToolTable(
 		rows = append(rows, html.Tr(
 			html.Td(
 				html.Strong(gomponents.Text(r.tool.label)),
-				html.Div(html.Span(html.Class(logger.JoinStrings("badge ", badge)), gomponents.Text(label))),
+				html.Div(
+					html.Span(
+						html.Class(logger.JoinStrings("badge ", badge)),
+						gomponents.Text(label),
+					),
+				),
 			),
 			html.Td(html.Class("small"), gomponents.Text(why)),
 			html.Td(status),
@@ -775,6 +796,7 @@ func renderWizardStepTools(
 func wizardToolValues(c *gin.Context) map[string]string {
 	values := make(map[string]string)
 	items := wizardTools
+
 	for itemIndex := range items {
 		t := items[itemIndex]
 		if t.derived || t.pathOnly {
@@ -831,7 +853,10 @@ func wizardSaveToolsStep(c *gin.Context) string {
 	}
 
 	if err := config.UpdateCfgEntryAny(&updated); err != nil {
-		return renderAlert(logger.JoinStrings("Failed to save the tool settings: ", err.Error()), "danger")
+		return renderAlert(
+			logger.JoinStrings("Failed to save the tool settings: ", err.Error()),
+			"danger",
+		)
 	}
 
 	return renderAlert("Tool settings saved.", "success")

@@ -1,12 +1,13 @@
 package base
 
 import (
-	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"strings"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // MockServerEnv names the environment variable with the address of a mock

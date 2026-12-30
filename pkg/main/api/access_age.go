@@ -96,12 +96,20 @@ func renderUserAgeLimit(u *database.User) gomponents.Node {
 		current = database.UserMaxAge(&u.Username)
 	}
 
-	opts := []gomponents.Node{html.Option(html.Value("-1"), gomponents.Text("No age limit"))}
+	opts := make([]gomponents.Node, 0, 1+len(ageLimitAges))
+
+	opts = append(opts, html.Option(html.Value("-1"), gomponents.Text("No age limit")))
+
 	for aIndex := range ageLimitAges {
 		opts = append(
 			opts,
-			html.Option(html.Value(strconv.Itoa(ageLimitAges[aIndex])), gomponents.If(ageLimitAges[aIndex] == current, html.Selected()),
-				gomponents.Text(logger.JoinStrings("Up to ", strconv.Itoa(ageLimitAges[aIndex]), " years"))),
+			html.Option(
+				html.Value(strconv.Itoa(ageLimitAges[aIndex])),
+				gomponents.If(ageLimitAges[aIndex] == current, html.Selected()),
+				gomponents.Text(
+					logger.JoinStrings("Up to ", strconv.Itoa(ageLimitAges[aIndex]), " years"),
+				),
+			),
 		)
 	}
 

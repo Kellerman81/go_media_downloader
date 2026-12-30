@@ -68,15 +68,22 @@ func Radarr(ctx context.Context, serverURL, apiKey string) ([]Item, error) {
 		ImdbID string `json:"imdbId"`
 	}
 
-	if err := getJSON(ctx, client("radarr"), logger.JoinStrings(strings.TrimSuffix(serverURL, "/"), "/api/v3/movie"),
-		map[string]string{"X-Api-Key": apiKey}, &movies); err != nil {
+	if err := getJSON(
+		ctx,
+		client("radarr"),
+		logger.JoinStrings(strings.TrimSuffix(serverURL, "/"), "/api/v3/movie"),
+		map[string]string{"X-Api-Key": apiKey},
+		&movies,
+	); err != nil {
 		return nil, err
 	}
 
 	out := make([]Item, 0, len(movies))
 	items := movies
+
 	for itemIndex := range items {
 		m := items[itemIndex]
+
 		out = append(out, Item{Title: m.Title, ImdbID: m.ImdbID})
 	}
 
@@ -95,15 +102,22 @@ func Sonarr(ctx context.Context, serverURL, apiKey string) ([]Item, error) {
 		ImdbID string `json:"imdbId"`
 	}
 
-	if err := getJSON(ctx, client("sonarr"), logger.JoinStrings(strings.TrimSuffix(serverURL, "/"), "/api/v3/series"),
-		map[string]string{"X-Api-Key": apiKey}, &series); err != nil {
+	if err := getJSON(
+		ctx,
+		client("sonarr"),
+		logger.JoinStrings(strings.TrimSuffix(serverURL, "/"), "/api/v3/series"),
+		map[string]string{"X-Api-Key": apiKey},
+		&series,
+	); err != nil {
 		return nil, err
 	}
 
 	out := make([]Item, 0, len(series))
 	items := series
+
 	for itemIndex := range items {
 		s := items[itemIndex]
+
 		out = append(out, Item{Title: s.Title, TvdbID: s.TvdbID, ImdbID: s.ImdbID})
 	}
 
@@ -112,36 +126,60 @@ func Sonarr(ctx context.Context, serverURL, apiKey string) ([]Item, error) {
 
 // kitsuDoc is a JSON:API page of Kitsu.
 type kitsuDoc struct {
-	Data []struct {
-		ID            string `json:"id"`
-		Type          string `json:"type"`
-		Relationships struct {
-			Anime struct {
-				Data *struct {
-					ID string `json:"id"`
-				} `json:"data"`
-			} `json:"anime"`
-		} `json:"relationships"`
-	} `json:"data"`
-	Included []struct {
-		ID         string `json:"id"`
-		Type       string `json:"type"`
-		Attributes struct {
-			CanonicalTitle string `json:"canonicalTitle"`
-			ExternalSite   string `json:"externalSite"`
-			ExternalID     string `json:"externalId"`
-		} `json:"attributes"`
-		Relationships struct {
-			Mappings struct {
-				Data []struct {
-					ID string `json:"id"`
-				} `json:"data"`
-			} `json:"mappings"`
-		} `json:"relationships"`
-	} `json:"included"`
-	Links struct {
-		Next string `json:"next"`
-	} `json:"links"`
+	Data     []kitsuDocData     `json:"data"`
+	Included []kitsuDocIncluded `json:"included"`
+	Links    kitsuDocLinks      `json:"links"`
+}
+
+type kitsuDocIncluded struct {
+	ID            string                        `json:"id"`
+	Type          string                        `json:"type"`
+	Attributes    kitsuDocIncludedAttributes    `json:"attributes"`
+	Relationships kitsuDocIncludedRelationships `json:"relationships"`
+}
+
+type kitsuDocData struct {
+	ID            string                    `json:"id"`
+	Type          string                    `json:"type"`
+	Relationships kitsuDocDataRelationships `json:"relationships"`
+}
+
+type kitsuDocIncludedRelationships struct {
+	Mappings kitsuDocIncludedRelationshipsMappings `json:"mappings"`
+}
+
+type kitsuDocDataRelationships struct {
+	Anime kitsuDocDataRelationshipsAnime `json:"anime"`
+}
+
+type kitsuDocIncludedRelationshipsMappings struct {
+	Data []kitsuDocIncludedRelationshipsMappingsData `json:"data"`
+}
+
+type kitsuDocDataRelationshipsAnime struct {
+	Data *kitsuDocDataRelationshipsAnimeData `json:"data"`
+}
+
+type kitsuDocLinks struct {
+	Next string `json:"next"`
+}
+
+type kitsuDocIncludedRelationshipsMappingsData struct {
+	ID string `json:"id"`
+}
+
+type kitsuDocIncludedAttributes struct {
+	CanonicalTitle string `json:"canonicalTitle"`
+	ExternalSite   string `json:"externalSite"`
+	ExternalID     string `json:"externalId"`
+}
+
+type kitsuDocDataRelationshipsAnimeData struct {
+	ID string `json:"id"`
+}
+
+type kitsuUsersData struct {
+	ID string `json:"id"`
 }
 
 // Kitsu is the anime a Kitsu user watches or plans to watch, with the TVDB
@@ -155,9 +193,7 @@ func Kitsu(ctx context.Context, user string) ([]Item, error) {
 	headers := map[string]string{"Accept": "application/vnd.api+json"}
 
 	var users struct {
-		Data []struct {
-			ID string `json:"id"`
-		} `json:"data"`
+		Data []kitsuUsersData `json:"data"`
 	}
 
 	if err := getJSON(
@@ -174,7 +210,12 @@ func Kitsu(ctx context.Context, user string) ([]Item, error) {
 		return nil, errors.New(logger.JoinStrings("kitsu: no user ", user))
 	}
 
-	next := logger.JoinStrings(KitsuURL, "/library-entries?filter[userId]=", users.Data[0].ID, "&filter[kind]=anime&filter[status]=current,planned&include=anime,anime.mappings&page[limit]=20")
+	next := logger.JoinStrings(
+		KitsuURL,
+		"/library-entries?filter[userId]=",
+		users.Data[0].ID,
+		"&filter[kind]=anime&filter[status]=current,planned&include=anime,anime.mappings&page[limit]=20",
+	)
 
 	var out []Item
 
@@ -187,7 +228,10 @@ func Kitsu(ctx context.Context, user string) ([]Item, error) {
 
 		// The anime name their mappings; the mappings (anywhere in the
 		// page) hold the TVDB ids.
-		titles, animeMaps, tvdbOf, tvdb := map[string]string{}, map[string][]string{}, map[string]int{}, map[string]int{}
+		titles := make(map[string]string)
+		animeMaps := make(map[string][]string)
+		tvdbOf := make(map[string]int)
+		tvdb := make(map[string]int)
 
 		incs := doc.Included
 		for incIndex := range incs {
@@ -195,20 +239,25 @@ func Kitsu(ctx context.Context, user string) ([]Item, error) {
 			switch inc.Type {
 			case "anime":
 				titles[inc.ID] = inc.Attributes.CanonicalTitle
+
 				items := inc.Relationships.Mappings.Data
+
 				for itemIndex := range items {
 					m := items[itemIndex]
+
 					animeMaps[inc.ID] = append(animeMaps[inc.ID], m.ID)
 				}
 
 			case "mappings":
-				if strings.HasPrefix(inc.Attributes.ExternalSite, "thetvdb") {
-					// "thetvdb/season" ids read "81797/1": the series is before the slash.
-					if id, _ := strconv.Atoi(
-						strings.SplitN(inc.Attributes.ExternalID, "/", 2)[0],
-					); id > 0 {
-						tvdbOf[inc.ID] = id
-					}
+				if !strings.HasPrefix(inc.Attributes.ExternalSite, "thetvdb") {
+					break
+				}
+
+				// "thetvdb/season" ids read "81797/1": the series is before the slash.
+				if id, _ := strconv.Atoi(
+					strings.SplitN(inc.Attributes.ExternalID, "/", 2)[0],
+				); id > 0 {
+					tvdbOf[inc.ID] = id
 				}
 			}
 		}
@@ -242,6 +291,18 @@ func Kitsu(ctx context.Context, user string) ([]Item, error) {
 	return out, nil
 }
 
+type myAnimeListRPaging struct {
+	Next string `json:"next"`
+}
+
+type myAnimeListRDataNode struct {
+	Title string `json:"title"`
+}
+
+type myAnimeListRData struct {
+	Node myAnimeListRDataNode `json:"node"`
+}
+
 // MyAnimeList is the anime a MyAnimeList user watches or plans to watch
 // (clientID: an API client of myanimelist.net); by title, MAL has no TVDB ids.
 func MyAnimeList(ctx context.Context, clientID, user string) ([]Item, error) {
@@ -263,14 +324,8 @@ func MyAnimeList(ctx context.Context, clientID, user string) ([]Item, error) {
 
 		for page := 0; next != "" && page < 20; page++ {
 			var r struct {
-				Data []struct {
-					Node struct {
-						Title string `json:"title"`
-					} `json:"node"`
-				} `json:"data"`
-				Paging struct {
-					Next string `json:"next"`
-				} `json:"paging"`
+				Data   []myAnimeListRData `json:"data"`
+				Paging myAnimeListRPaging `json:"paging"`
 			}
 
 			if err := getJSON(ctx, c, next, headers, &r); err != nil {
@@ -280,6 +335,7 @@ func MyAnimeList(ctx context.Context, clientID, user string) ([]Item, error) {
 			values := r.Data
 			for valueIndex := range values {
 				d := values[valueIndex]
+
 				out = append(out, Item{Title: d.Node.Title})
 			}
 
@@ -288,6 +344,14 @@ func MyAnimeList(ctx context.Context, clientID, user string) ([]Item, error) {
 	}
 
 	return out, nil
+}
+
+type tvdbFavoritesFavsData struct {
+	Series []int `json:"series"`
+}
+
+type tvdbFavoritesLoginData struct {
+	Token string `json:"token"`
 }
 
 // TVDBFavorites is the favorite series of a TheTVDB subscriber (the v4
@@ -301,12 +365,13 @@ func TVDBFavorites(ctx context.Context, apiKey, pin string) ([]Item, error) {
 
 	c := client("tvdbfavorites")
 
-	body, _ := json.Marshal(map[string]string{"apikey": apiKey, "pin": pin})
+	body, err := json.Marshal(map[string]string{"apikey": apiKey, "pin": pin})
+	if err != nil {
+		return nil, err
+	}
 
 	var login struct {
-		Data struct {
-			Token string `json:"token"`
-		} `json:"data"`
+		Data tvdbFavoritesLoginData `json:"data"`
 	}
 
 	if err := c.MakeRequestWithHeaders(
@@ -322,9 +387,7 @@ func TVDBFavorites(ctx context.Context, apiKey, pin string) ([]Item, error) {
 	}
 
 	var favs struct {
-		Data struct {
-			Series []int `json:"series"`
-		} `json:"data"`
+		Data tvdbFavoritesFavsData `json:"data"`
 	}
 
 	if err := getJSON(

@@ -101,7 +101,13 @@ func TestConversionConfig(t *testing.T) {
 	}
 
 	page := do("GET", "/admin/config/conversion", nil)
-	wants := []string{"Conversion Templates", "Built-in templates", "changed above", "from=audio:flac", `value="-c:v libx265 -crf 18"`}
+	wants := []string{
+		"Conversion Templates",
+		"Built-in templates",
+		"changed above",
+		"from=audio:flac",
+		`value="-c:v libx265 -crf 18"`,
+	}
 	for wantIndex := range wants {
 		want := wants[wantIndex]
 		if !strings.Contains(page, want) {

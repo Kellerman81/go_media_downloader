@@ -1,6 +1,7 @@
 package importfeed
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -551,6 +552,20 @@ func JobImportMovies(
 		)
 	}
 
+	// The list's vote, rating and genre filters apply to a movie another
+	// list already brought into dbmovies as well, unless it's in this list.
+	if checkdbmovie && addnew && listid != -1 &&
+		database.Getdatarow[uint](
+			false,
+			"select count() from movies where dbmovie_id = ? and listname = ? COLLATE NOCASE",
+			&dbmovie.ID,
+			&cfgp.Lists[listid].Name,
+		) == 0 {
+		if _, err := AllowMovieImport(&dbmovie.ImdbID, cfgp.Lists[listid].CfgList); err != nil {
+			return 0, err
+		}
+	}
+
 	if !checkdbmovie && addnew {
 		if listid == -1 {
 			return 0, logger.ErrCfgpNotFound
@@ -703,7 +718,13 @@ func trackedIDInConfigList(
 	if cfgp == nil || cfgp.ListsLen == 0 {
 		return database.Getdatarow[uint](
 			false,
-			logger.JoinStrings("select id from ", table, " where ", idCol, " = ? and listname = ? COLLATE NOCASE"),
+			logger.JoinStrings(
+				"select id from ",
+				table,
+				" where ",
+				idCol,
+				" = ? and listname = ? COLLATE NOCASE",
+			),
 			dbid,
 			preferList,
 		)
@@ -976,11 +997,14 @@ func Checkaddmovieentry(
 			Str(logger.StrImdb, imdb).
 			Msg("Insert Movie for")
 
+		// An empty list template means the group's, as for series.
+		quality := cmp.Or(cfgplist.TemplateQuality, cfgp.TemplateQuality)
+
 		movieid, err := database.ExecNid(
 			"Insert into movies (missing, listname, dbmovie_id, quality_profile) values (1, ?, ?, ?)",
 			&cfgplist.Name,
 			dbid,
-			&cfgplist.TemplateQuality,
+			&quality,
 		)
 		if err != nil {
 			return err
@@ -1010,6 +1034,10 @@ func Checkaddmovieentry(
 func AllowMovieImport(imdb *string, listcfg *config.ListsConfig) (bool, error) {
 	if imdb == nil || *imdb == "" {
 		return false, errIgnoredMovie
+	}
+
+	if listcfg == nil {
+		return true, nil
 	}
 
 	if listcfg.MinVotes != 0 {
@@ -1050,7 +1078,9 @@ func AllowMovieImport(imdb *string, listcfg *config.ListsConfig) (bool, error) {
 
 	for excludegenreIndex := range listcfg.Excludegenre {
 		if logger.SlicesContainsI(genrearr, listcfg.Excludegenre[excludegenreIndex]) {
-			return false, errors.New((logger.JoinStrings("excluded by ", listcfg.Excludegenre[excludegenreIndex])))
+			return false, errors.New(
+				logger.JoinStrings("excluded by ", listcfg.Excludegenre[excludegenreIndex]),
+			)
 		}
 	}
 
@@ -1485,11 +1515,17 @@ func jobImportDBSeries(
 						&dbserie.ImdbID,
 					)
 					for elementIndex := range arr {
-						if database.GetDBStaticOneStringOneIntIdx(titles, arr[elementIndex].Str1) != -1 {
+						if database.GetDBStaticOneStringOneIntIdx(
+							titles,
+							arr[elementIndex].Str1,
+						) != -1 {
 							continue
 						}
 
-						if logger.SlicesContainsI(serieconfig.DisallowedName, arr[elementIndex].Str1) {
+						if logger.SlicesContainsI(
+							serieconfig.DisallowedName,
+							arr[elementIndex].Str1,
+						) {
 							continue
 						}
 
@@ -1501,7 +1537,11 @@ func jobImportDBSeries(
 									Str: arr[elementIndex].Str1,
 								},
 							)
-							addalternateserietitle(&dbserie.ID, &arr[elementIndex].Str1, &arr[elementIndex].Str2)
+							addalternateserietitle(
+								&dbserie.ID,
+								&arr[elementIndex].Str1,
+								&arr[elementIndex].Str2,
+							)
 						}
 					}
 				}
@@ -1510,7 +1550,10 @@ func jobImportDBSeries(
 					(dbserie.TraktID != 0 || dbserie.ImdbID != "") {
 					tbl := providers.TraktSerieAliases(context.Background(), dbserie.TraktID)
 					for tblIndex := range tbl {
-						if database.GetDBStaticOneStringOneIntIdx(titles, tbl[tblIndex].Title) != -1 {
+						if database.GetDBStaticOneStringOneIntIdx(
+							titles,
+							tbl[tblIndex].Title,
+						) != -1 {
 							continue
 						}
 

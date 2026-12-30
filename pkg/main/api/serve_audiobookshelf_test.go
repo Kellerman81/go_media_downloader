@@ -109,8 +109,10 @@ func TestAudiobookshelfPlayback(t *testing.T) {
 			&reply,
 		)
 		if reply.User.Token == "" || reply.User.CreatedAt == 0 || reply.User.IsLocked == nil || *reply.User.IsLocked ||
-			reply.User.SeriesHideFromContinueListening == nil || reply.User.MediaProgress == nil ||
-			!reply.User.Permissions.AccessAllTags || !reply.User.Permissions.AccessExplicitContent ||
+			reply.User.SeriesHideFromContinueListening == nil ||
+			reply.User.MediaProgress == nil ||
+			!reply.User.Permissions.AccessAllTags ||
+			!reply.User.Permissions.AccessExplicitContent ||
 			reply.ServerSettings.ID == "" ||
 			reply.ServerSettings.ChromecastEnabled == nil ||
 			len(reply.ServerSettings.AuthActiveAuthMethods) != 1 ||
@@ -179,7 +181,13 @@ func TestAudiobookshelfPlayback(t *testing.T) {
 		http.StatusUnauthorized,
 		nil,
 	)
-	tampered := issued.User.AccessToken[:len(issued.User.AccessToken)-2] + "AA"
+	// The first character of the signature, changed for certain.
+	at := strings.LastIndex(issued.User.AccessToken, ".") + 1
+	other := "A"
+	if issued.User.AccessToken[at] == 'A' {
+		other = "B"
+	}
+	tampered := issued.User.AccessToken[:at] + other + issued.User.AccessToken[at+1:]
 	request(http.MethodGet, "/api/libraries", "", bearer(tampered), http.StatusUnauthorized, nil)
 	var auth authResponse
 	request(http.MethodPost, "/api/authorize", "", h, http.StatusOK, &auth)
@@ -655,7 +663,8 @@ func TestAudiobookshelfAppRequests(t *testing.T) {
 		http.StatusOK,
 		&session,
 	)
-	if session.ID == "" || session.MediaPlayer != "exo-player" || session.DeviceInfo["clientName"] != "Abs Android" ||
+	if session.ID == "" || session.MediaPlayer != "exo-player" ||
+		session.DeviceInfo["clientName"] != "Abs Android" ||
 		session.DeviceInfo["deviceId"] != "a1b2c3" ||
 		session.DeviceInfo["serverVersion"] != absVersion ||
 		len(session.AudioTracks) != 1 ||

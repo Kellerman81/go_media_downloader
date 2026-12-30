@@ -58,8 +58,14 @@ func TestCachePlayerVersions(test *testing.T) {
 		{cacheVersion{configured: "10.11.11", upstream: "v12.4"}, "Newer release available"},
 		{cacheVersion{configured: "10.11.11", upstream: "v10.11.9"}, "Configured release is newer"},
 		{cacheVersion{configured: "4.2.3", upstream: "v4.2.3"}, "Up to date"},
-		{cacheVersion{buildID: true, cached: "0123456789ab", upstream: "ab0123456789"}, "Different upstream build available"},
-		{cacheVersion{buildID: true, cached: "0123456789ab", upstream: "0123456789ab"}, "Up to date"},
+		{
+			cacheVersion{buildID: true, cached: "0123456789ab", upstream: "ab0123456789"},
+			"Different upstream build available",
+		},
+		{
+			cacheVersion{buildID: true, cached: "0123456789ab", upstream: "0123456789ab"},
+			"Up to date",
+		},
 		{cacheVersion{err: fmt.Errorf("unavailable")}, "Version check failed"},
 	}
 	for tcIndex := range tcs {
@@ -117,7 +123,7 @@ func TestLatestBrowserRelease(t *testing.T) {
 			_, _ = fmt.Fprint(w, `[
 				{"tag_name":"26R4","prerelease":true,"assets":[{"name":"BoxedwineWeb.zip"}]},
 				{"tag_name":"26R3","assets":[{"name":"BoxedwineWindows.zip"}]},
-				{"tag_name":"26R2","assets":[{"name":"Boxedwine26R2Web.zip","browser_download_url":"https://github.com/danoon2/Boxedwine/releases/download/26R2/Boxedwine26R2Web.zip"}]}
+				{"tag_name":"26R2","assets":[{"name":"TinyCore15Wine11.0-web.zip","browser_download_url":"https://github.com/danoon2/Boxedwine/releases/download/26R2/TinyCore15Wine11.0-web.zip"},{"name":"Boxedwine26R2Web.zip","browser_download_url":"https://github.com/danoon2/Boxedwine/releases/download/26R2/Boxedwine26R2Web.zip"}]}
 			]`)
 		default:
 			w.WriteHeader(http.StatusTooManyRequests)

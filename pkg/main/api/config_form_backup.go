@@ -1,11 +1,11 @@
 package api
 
 import (
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/cloudbackup"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
@@ -45,7 +45,11 @@ func renderBackupForm(idx int, configv *config.BackupTargetConfig) gomponents.No
 	return renderOptimizedArrayItemForm("backup", configv.Name, "Backup", configv, html.Div(
 		html.Class("accordion"),
 		html.ID(accordionID),
-		renderConfigGroupWithParent("Target", logger.JoinStrings("basic-backup-", strconv.Itoa(idx)), true,
+		oldNameInput(group, configv.Name, false),
+		renderConfigGroupWithParent(
+			"Target",
+			logger.JoinStrings("basic-backup-", strconv.Itoa(idx)),
+			true,
 			[]FormFieldDefinition{
 				{Name: "", Type: "removebutton"},
 				{Name: "Name", Type: "text", Value: configv.Name},
@@ -58,14 +62,27 @@ func renderBackupForm(idx int, configv *config.BackupTargetConfig) gomponents.No
 					Options: backupGroupOptions(),
 				},
 				{Name: "BwLimit", Type: "text", Value: configv.BwLimit},
-			}, group, comments, displayNames, accordionID),
-		renderConfigGroupWithParent("When", logger.JoinStrings("when-backup-", strconv.Itoa(idx)), false,
+			},
+			group,
+			comments,
+			displayNames,
+			accordionID,
+		),
+		renderConfigGroupWithParent(
+			"When",
+			logger.JoinStrings("when-backup-", strconv.Itoa(idx)),
+			false,
 			[]FormFieldDefinition{
 				{Name: "CopyAfterDays", Type: "number", Value: configv.CopyAfterDays},
 				{Name: "BackupExisting", Type: "checkbox", Value: configv.BackupExisting},
 				{Name: "RemoveLocal", Type: "checkbox", Value: configv.RemoveLocal},
 				{Name: "RemoveLocalAfterDays", Type: "number", Value: configv.RemoveLocalAfterDays},
-			}, group, comments, displayNames, accordionID),
+			},
+			group,
+			comments,
+			displayNames,
+			accordionID,
+		),
 	))
 }
 
@@ -107,7 +124,7 @@ func renderBackupConfig(configv []config.BackupTargetConfig, csrfToken string) g
 func createBackupConfig(index string, c *gin.Context) (config.BackupTargetConfig, error) {
 	var cfg config.BackupTargetConfig
 
-	builder := NewConfigBuilder(c, fmt.Sprintf("backup_%s", index), "")
+	builder := NewConfigBuilder(c, "backup_"+index, "")
 
 	builder.
 		SetStringRequired(&cfg.Name, "Name").
@@ -127,16 +144,50 @@ func createBackupConfig(index string, c *gin.Context) (config.BackupTargetConfig
 func HandleBackupConfigUpdate(c *gin.Context) {
 	configs, err := parseConfigFromForm(c, "backup", createBackupConfig)
 	if err != nil {
-		c.String(200, renderAlert(logger.JoinStrings("Failed to parse backup configuration: ", err.Error()), "danger"))
+		c.String(
+			200,
+			renderAlert(
+				logger.JoinStrings("Failed to parse backup configuration: ", err.Error()),
+				"danger",
+			),
+		)
 
 		return
 	}
+
+	saved := config.GetSettingsBackupAll()
+	renamed := renamedRows(c, "backup_", func(name string) bool {
+		return slices.ContainsFunc(
+			saved,
+			func(t config.BackupTargetConfig) bool { return t.Name == name },
+		)
+	})
 
 	if err := saveConfig(configs); err != nil {
-		c.String(200, renderAlert(logger.JoinStrings("Failed to save backup configuration: ", err.Error()), "danger"))
+		c.String(
+			200,
+			renderAlert(
+				logger.JoinStrings("Failed to save backup configuration: ", err.Error()),
+				"danger",
+			),
+		)
 
 		return
 	}
 
-	c.String(200, renderAlert("Backup configuration updated successfully!", "success"))
+	names := oldNameUpdates(c, "backup_")
+
+	if err := cloudbackup.RenameTargets(renamed); err != nil {
+		c.String(200, logger.JoinStrings(renderAlert(logger.JoinStrings(
+			"Backup configuration saved, but the records of the renamed targets keep the old name: ",
+			err.Error(),
+		), "warning"), names))
+
+		return
+	}
+
+	c.String(200, logger.JoinStrings(
+		renderAlert("Backup configuration updated successfully!", "success"),
+		names,
+	))
 }

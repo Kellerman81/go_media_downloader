@@ -66,7 +66,7 @@ type MovieData struct {
 	ReleaseDate string
 }
 
-const reMovieIMDbID = `tt\d{7,}`
+const reMovieIMDbID = `\btt\d{7,9}\b`
 
 // NewMovieScraper creates a new HTML/XPath movie scraper instance.
 func NewMovieScraper(cfg *MovieConfig) (*MovieScraper, error) {
@@ -181,7 +181,7 @@ func (s *MovieScraper) Scrape(ctx context.Context, maxPages int) ([]string, erro
 		}
 
 		for movyIndex := range movies {
-			imdbIDs = s.appendMovieImdbID(imdbIDs, seenIDs, &movies[movyIndex])
+			imdbIDs = s.appendMovieImdbID(ctx, imdbIDs, seenIDs, &movies[movyIndex])
 		}
 
 		// Per-page spacing is enforced per site in scrapePage (sitethrottle).
@@ -197,6 +197,7 @@ func (s *MovieScraper) Scrape(ctx context.Context, maxPages int) ([]string, erro
 // appendMovieImdbID appends the movie's IMDb id - taken directly, or found via
 // a TMDB title/year search when the item carries none - unless already seen.
 func (s *MovieScraper) appendMovieImdbID(
+	ctx context.Context,
 	imdbIDs []string,
 	seenIDs map[string]bool,
 	movie *MovieData,
@@ -214,7 +215,7 @@ func (s *MovieScraper) appendMovieImdbID(
 		return imdbIDs
 	}
 
-	imdbID, err := s.searchIMDBID(movie.Title, movie.Year)
+	imdbID, err := s.searchIMDBID(ctx, movie.Title, movie.Year)
 	if err != nil || imdbID == "" {
 		logger.Logtype("debug", 1).
 			Str("title", movie.Title).
@@ -277,6 +278,7 @@ func (s *MovieScraper) scrapePage(ctx context.Context, url string) ([]MovieData,
 	for movieNodeIndex := range movieNodes {
 		node := movieNodes[movieNodeIndex]
 		movie := s.extractMovieData(node)
+
 		if movie.Title != "" {
 			movies = append(movies, movie)
 		}
@@ -359,6 +361,7 @@ func (s *MovieScraper) extractMovieData(node *html.Node) MovieData {
 		for genreNodeIndex := range genreNodes {
 			gNode := genreNodes[genreNodeIndex]
 			genre := strings.TrimSpace(htmlquery.InnerText(gNode))
+
 			if genre != "" {
 				genres = append(genres, genre)
 			}
@@ -390,7 +393,10 @@ func (s *MovieScraper) extractMovieData(node *html.Node) MovieData {
 						"2006",
 					}
 					for formatIndex := range formats {
-						if t, err := time.Parse(formats[formatIndex], movie.ReleaseDate); err == nil {
+						if t, err := time.Parse(
+							formats[formatIndex],
+							movie.ReleaseDate,
+						); err == nil {
 							movie.Year = t.Year()
 							break
 						}
@@ -413,13 +419,13 @@ func (s *MovieScraper) getPageNumber(pageIndex int) int {
 }
 
 // searchIMDBID searches for an IMDB ID using title and year via TMDB.
-func (*MovieScraper) searchIMDBID(title string, year int) (string, error) {
+func (*MovieScraper) searchIMDBID(ctx context.Context, title string, year int) (string, error) {
 	logger.Logtype("debug", 1).
 		Str("title", title).
 		Int("year", year).
 		Msg("Searching for IMDB ID via TMDB")
 
-	imdbID, err := providers.TMDBMovieIMDbID(context.Background(), title, year)
+	imdbID, err := providers.TMDBMovieIMDbID(ctx, title, year)
 	if err != nil {
 		return "", err
 	}

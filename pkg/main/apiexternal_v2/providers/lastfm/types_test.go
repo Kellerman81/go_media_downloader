@@ -70,7 +70,10 @@ func TestLastFMLenientJSON(t *testing.T) {
 	}
 
 	// Last.fm sends "" for an empty tag list and durations as string or number.
-	ins := []string{`{"tags":"","duration":"327"}`, `{"tags":{"tag":[{"name":"rock"}]},"duration":327}`}
+	ins := []string{
+		`{"tags":"","duration":"327"}`,
+		`{"tags":{"tag":[{"name":"rock"}]},"duration":327}`,
+	}
 	for inIndex := range ins {
 		in := ins[inIndex]
 		v.Tags, v.Duration = lfmTagList{}, 0

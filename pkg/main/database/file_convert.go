@@ -32,9 +32,17 @@ func UpdateConvertedVideoFile(table string, old, path *string, m *ParseInfo) err
 		size := fi.Size()
 
 		return ExecNErr(
-			logger.JoinStrings("UPDATE ", table, ` SET location = ?, filename = ?, extension = ?, file_size = ?,
-				updated_at = current_timestamp WHERE location = ?`),
-			path, &filename, &ext, &size, old,
+			logger.JoinStrings(
+				"UPDATE ",
+				table,
+				` SET location = ?, filename = ?, extension = ?, file_size = ?,
+				updated_at = current_timestamp WHERE location = ?`,
+			),
+			path,
+			&filename,
+			&ext,
+			&size,
+			old,
 		)
 	}
 
@@ -70,9 +78,52 @@ func UpdateConvertedAudioFile(table string, id *uint, path *string) error {
 
 	// Bytes * 8 / milliseconds is kbit/s.
 	return ExecNErr(
-		logger.JoinStrings("UPDATE ", table, ` SET location = ?, filename = ?, extension = ?, format = ?,
+		logger.JoinStrings(
+			"UPDATE ",
+			table,
+			` SET location = ?, filename = ?, extension = ?, format = ?,
 			file_size = ?, bitrate = CASE WHEN runtime_ms > 0 THEN ? * 8 / runtime_ms ELSE bitrate END,
-			updated_at = current_timestamp WHERE id = ?`),
-		path, &filename, &ext, &format, &size, &size, id,
+			updated_at = current_timestamp WHERE id = ?`,
+		),
+		path,
+		&filename,
+		&ext,
+		&format,
+		&size,
+		&size,
+		id,
+	)
+}
+
+// UpdateRetaggedFile stores the size an album_files or audiobook_files row's
+// file has after its tags were written. The song's sound is the same, so its
+// analysis (track_analysis) stays valid.
+func UpdateRetaggedFile(table string, id *uint, path *string) error {
+	if table != "album_files" && table != "audiobook_files" {
+		return errFileTable
+	}
+
+	fi, err := os.Stat(*path)
+	if err != nil {
+		return err
+	}
+
+	size := fi.Size()
+
+	if table == "album_files" {
+		if err := ExecNErr(
+			`UPDATE track_analysis SET file_size = ? WHERE file_id = ? AND
+			file_size = (SELECT COALESCE(file_size, 0) FROM album_files WHERE id = ?)`,
+			&size, id, id,
+		); err != nil {
+			return err
+		}
+	}
+
+	return ExecNErr(
+		logger.JoinStrings(
+			"UPDATE ", table, " SET file_size = ?, updated_at = current_timestamp WHERE id = ?",
+		),
+		&size, id,
 	)
 }

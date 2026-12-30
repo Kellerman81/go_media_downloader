@@ -55,7 +55,12 @@ var jobs struct {
 // done is called. The returned context ends when ctx ends or the
 // conversion is cancelled; File reports its progress through it. A
 // conversion cancelled while waiting returns ErrCanceled.
-func Turn(ctx context.Context, path string, t *Template, source string) (context.Context, func(), error) {
+func Turn(
+	ctx context.Context,
+	path string,
+	t *Template,
+	source string,
+) (context.Context, func(), error) {
 	cctx, cancel := context.WithCancelCause(ctx)
 
 	e := &jobEntry{cancel: cancel, Job: Job{Added: time.Now(), Path: path, Source: source}}
@@ -64,13 +69,16 @@ func Turn(ctx context.Context, path string, t *Template, source string) (context
 	}
 
 	jobs.mu.Lock()
+
 	jobs.next++
+
 	e.ID = jobs.next
 	jobs.list = append(jobs.list, e)
 	jobs.mu.Unlock()
 
 	remove := func() {
 		jobs.mu.Lock()
+
 		jobs.list = slices.DeleteFunc(jobs.list, func(x *jobEntry) bool { return x == e })
 		jobs.mu.Unlock()
 		cancel(nil)
@@ -83,18 +91,22 @@ func Turn(ctx context.Context, path string, t *Template, source string) (context
 			<-sem
 
 			err := Cause(cctx)
+
 			remove()
 
 			return nil, nil, err
 		}
+
 	case <-cctx.Done():
 		err := Cause(cctx)
+
 		remove()
 
 		return nil, nil, err
 	}
 
 	jobs.mu.Lock()
+
 	e.Started = time.Now()
 	jobs.mu.Unlock()
 
@@ -118,10 +130,12 @@ func Cause(ctx context.Context) error {
 // ones in the order they came.
 func Jobs() []Job {
 	jobs.mu.Lock()
+
 	out := make([]Job, 0, len(jobs.list))
 	for i := range jobs.list {
 		out = append(out, jobs.list[i].Job)
 	}
+
 	jobs.mu.Unlock()
 
 	slices.SortStableFunc(out, func(a, b Job) int {
@@ -144,17 +158,19 @@ func Cancel(id uint64) bool {
 	defer jobs.mu.Unlock()
 
 	for i := range jobs.list {
-		if jobs.list[i].ID == id {
-			jobs.list[i].cancel(ErrCanceled)
-
-			// A waiting one leaves the list now, not when its caller wakes
-			// up; a running one stays until ffmpeg has stopped.
-			if !jobs.list[i].Running() {
-				jobs.list = slices.Delete(jobs.list, i, i+1)
-			}
-
-			return true
+		if jobs.list[i].ID != id {
+			continue
 		}
+
+		jobs.list[i].cancel(ErrCanceled)
+
+		// A waiting one leaves the list now, not when its caller wakes
+		// up; a running one stays until ffmpeg has stopped.
+		if !jobs.list[i].Running() {
+			jobs.list = slices.Delete(jobs.list, i, i+1)
+		}
+
+		return true
 	}
 
 	return false
@@ -168,6 +184,7 @@ func setProgress(ctx context.Context, duration, position time.Duration) {
 	}
 
 	jobs.mu.Lock()
+
 	if duration > 0 {
 		e.Duration = duration
 	}

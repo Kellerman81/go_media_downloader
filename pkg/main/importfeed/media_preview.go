@@ -257,6 +257,7 @@ func FindMediaCandidates(
 	if len(col.out) > previewMaxCandidates {
 		kept := col.out[:previewMaxCandidates]
 		values := col.out[previewMaxCandidates:]
+
 		for valueIndex := range values {
 			c := values[valueIndex]
 			if c.Matcher {
@@ -468,7 +469,7 @@ func (col *mediaCollector) addDBRows(query string, args ...any) {
 // ── Movies ───────────────────────────────────────────────────────────────────
 
 func movieDBIDByImdb(imdb string) uint {
-	return MovieFindDBIDByImdb(&imdb)
+	return MovieFindDBIDByImdb(new(imdb))
 }
 
 func (col *mediaCollector) movieCandidates() {
@@ -511,6 +512,7 @@ func (col *mediaCollector) movieCandidates() {
 	items := getsearchprovider(false)
 	for itemIndex3 := range items {
 		provider := items[itemIndex3]
+
 		var search func() []mediaExt
 
 		switch provider {
@@ -531,6 +533,7 @@ func (col *mediaCollector) movieCandidates() {
 				out := make([]mediaExt, 0, len(rows))
 				for rowIndex := range rows {
 					r := rows[rowIndex]
+
 					out = append(out, mediaExt{id: r.Str1, title: r.Str2, year: r.Num})
 				}
 
@@ -564,6 +567,7 @@ func (col *mediaCollector) movieCandidates() {
 						"select imdb_id from dbmovies where moviedb_id = ?",
 						&r.ID,
 					)
+
 					if imdb == "" {
 						ext, err := tmdbp.GetMovieExternalIDs(ctx, r.ID)
 						if err != nil || ext == nil {
@@ -603,8 +607,10 @@ func (col *mediaCollector) movieCandidates() {
 
 				out := make([]mediaExt, 0, mediaProviderLimit)
 				items := results[:min(len(results), mediaProviderLimit)]
+
 				for itemIndex2 := range items {
 					r := items[itemIndex2]
+
 					out = append(
 						out,
 						mediaExt{id: r.ImdbID, title: r.Title, year: logger.StringToInt(r.Year)},
@@ -721,6 +727,8 @@ func (col *mediaCollector) serieCandidates() {
 // dbid, and to their list entries of serieID. With dbid 0 (a series not yet
 // in the database) only the parsed identifiers are returned.
 func serieEpisodes(q *MediaQuery, dbid uint, serieID *uint) []MediaEpisode {
+	serieDBID := dbid // the queries take its address once, not per episode
+
 	var out []MediaEpisode
 
 	lookup := func(ident, query string, args ...any) {
@@ -758,7 +766,7 @@ func serieEpisodes(q *MediaQuery, dbid uint, serieID *uint) []MediaEpisode {
 			lookup(
 				ident,
 				"select coalesce(title, ''), id from dbserie_episodes where dbserie_id = ? and ((season = ? and episode = ?) or identifier = ? COLLATE NOCASE) limit 1",
-				&dbid,
+				&serieDBID,
 				&q.Season,
 				&episode,
 				&ident,
@@ -772,7 +780,7 @@ func serieEpisodes(q *MediaQuery, dbid uint, serieID *uint) []MediaEpisode {
 		lookup(
 			q.Identifier,
 			"select coalesce(title, ''), id from dbserie_episodes where dbserie_id = ?1 and (identifier = ?2 COLLATE NOCASE or identifier = replace(?2, '.', ' ') COLLATE NOCASE or identifier = replace(?2, '.', '-') COLLATE NOCASE or identifier = replace(?2, ' ', '-') COLLATE NOCASE) limit 1",
-			&dbid,
+			&serieDBID,
 			&q.Identifier,
 		)
 	}
@@ -828,7 +836,7 @@ func mediaListEntry(cfgp *config.MediaTypeConfig, dbid *uint) (uint, string) {
 // ── Books ────────────────────────────────────────────────────────────────────
 
 func bookDBIDByISBN(isbn string) uint {
-	return BookFindDBIDByISBN(&isbn)
+	return BookFindDBIDByISBN(new(isbn))
 }
 
 func firstOf(values []string) string {
@@ -848,17 +856,22 @@ func (col *mediaCollector) bookCandidates() {
 		if dbid := bookDBIDByISBN(q.ISBN); dbid != 0 {
 			col.addDB(dbid, PreviewSourceDatabase)
 		} else if ol != nil {
-			col.addSearch(MediaSourceOpenLibrary, logger.JoinStrings("isbn:", q.ISBN), func() []mediaExt {
-				d, err := ol.SearchByISBN(ctx, q.ISBN)
-				if err != nil || d == nil {
-					return nil
-				}
+			col.addSearch(
+				MediaSourceOpenLibrary,
+				logger.JoinStrings("isbn:", q.ISBN),
+				func() []mediaExt {
+					d, err := ol.SearchByISBN(ctx, q.ISBN)
+					if err != nil || d == nil {
+						return nil
+					}
 
-				return []mediaExt{{
-					id: coalesceStr(d.ISBN13, d.ISBN10, q.ISBN), title: d.Title,
-					year: d.PublishYear, author: firstOf(d.Authors),
-				}}
-			}, bookDBIDByISBN)
+					return []mediaExt{{
+						id: coalesceStr(d.ISBN13, d.ISBN10, q.ISBN), title: d.Title,
+						year: d.PublishYear, author: firstOf(d.Authors),
+					}}
+				},
+				bookDBIDByISBN,
+			)
 		}
 	}
 
@@ -877,29 +890,36 @@ func (col *mediaCollector) bookCandidates() {
 		return
 	}
 
-	col.addSearch(MediaSourceOpenLibrary, logger.JoinStrings(q.Author, "|", q.Title), func() []mediaExt {
-		results, err := ol.SearchBooks(ctx, q.Title, q.Author, mediaProviderLimit)
-		if err != nil {
-			logger.Logtype("debug", 1).
-				Err(err).
-				Str(logger.StrTitle, q.Title).
-				Msg("match preview: openlibrary search failed")
+	col.addSearch(
+		MediaSourceOpenLibrary,
+		logger.JoinStrings(q.Author, "|", q.Title),
+		func() []mediaExt {
+			results, err := ol.SearchBooks(ctx, q.Title, q.Author, mediaProviderLimit)
+			if err != nil {
+				logger.Logtype("debug", 1).
+					Err(err).
+					Str(logger.StrTitle, q.Title).
+					Msg("match preview: openlibrary search failed")
 
-			return nil
-		}
+				return nil
+			}
 
-		out := make([]mediaExt, 0, len(results))
-		items := results[:min(len(results), mediaProviderLimit)]
-		for itemIndex := range items {
-			r := items[itemIndex]
-			out = append(out, mediaExt{
-				id: coalesceStr(r.ISBN13, r.ISBN10), title: r.Title,
-				year: r.PublishYear, author: firstOf(r.Authors),
-			})
-		}
+			out := make([]mediaExt, 0, len(results))
+			items := results[:min(len(results), mediaProviderLimit)]
 
-		return out
-	}, bookDBIDByISBN)
+			for itemIndex := range items {
+				r := items[itemIndex]
+
+				out = append(out, mediaExt{
+					id: coalesceStr(r.ISBN13, r.ISBN10), title: r.Title,
+					year: r.PublishYear, author: firstOf(r.Authors),
+				})
+			}
+
+			return out
+		},
+		bookDBIDByISBN,
+	)
 }
 
 // ── Comics ───────────────────────────────────────────────────────────────────
@@ -1028,12 +1048,17 @@ func scoreMediaCandidate(q *MediaQuery, c *MediaCandidate) {
 
 	titleDist, matched := 1.0, c.Title
 	tList := append([]string{c.Title}, c.altTitles...)
+
 	for elementIndex := range tList {
 		if tList[elementIndex] == "" {
 			continue
 		}
 
-		if dist := stringDist(q.Title, tList[elementIndex]); dist < titleDist || elementIndex == 0 && dist == titleDist {
+		if dist := stringDist(
+			q.Title,
+			tList[elementIndex],
+		); dist < titleDist ||
+			elementIndex == 0 && dist == titleDist {
 			titleDist, matched = dist, tList[elementIndex]
 		}
 	}

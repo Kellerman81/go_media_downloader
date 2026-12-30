@@ -123,7 +123,15 @@ func runWithMockServer(t *testing.T) {
 
 	mockURL := waitForMockServer(t, readyFile, serverLog.Name(), done)
 	run := testFilter(t.Name())
-	test := exec.CommandContext(ctx, os.Args[0], "-test.run", run, "-test.v", "-test.parallel=1")
+	//nolint:gosec // reruns the test binary itself
+	test := exec.CommandContext(
+		ctx,
+		os.Args[0],
+		"-test.run",
+		run,
+		"-test.v",
+		"-test.parallel=1",
+	)
 
 	test.Env = append(os.Environ(), logger.JoinStrings(base.MockServerEnv+"=", mockURL))
 

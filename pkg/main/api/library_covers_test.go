@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
@@ -199,7 +201,10 @@ func TestLibraryCoverFromFiles(t *testing.T) {
 
 	values := []string{
 		"insert into dbalbums (id, title, cover_url) values (1, 'One', ''), (2, 'Two', 'https://127.0.0.1:1/dead.jpg'), (3, 'Three', '')",
-		"insert into album_files (id, location, dbalbum_id, track_number) values (1, '" + filepath.Join(withFolder, "01.mp3") + "', 1, 1), (2, '" + tagged + "', 2, 1)",
+		"insert into album_files (id, location, dbalbum_id, track_number) values (1, '" + filepath.Join(
+			withFolder,
+			"01.mp3",
+		) + "', 1, 1), (2, '" + tagged + "', 2, 1)",
 	}
 	for valueIndex := range values {
 		q := values[valueIndex]
@@ -218,6 +223,59 @@ func TestLibraryCoverFromFiles(t *testing.T) {
 
 	if w := coverRequest(t, "album", "3"); !strings.Contains(w.Body.String(), "<svg") {
 		t.Error("album without files: no placeholder")
+	}
+}
+
+// TestLocalCoverFailedRemembered: a file without a usable cover isn't read
+// again until a cover image is added to its folder.
+func TestLocalCoverFailedRemembered(t *testing.T) {
+	libraryTestData(t)
+	t.Chdir(t.TempDir())
+
+	dir := filepath.Join(t.TempDir(), "a")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	track := filepath.Join(dir, "01.mp3")
+	os.WriteFile(track, []byte("not really audio"), 0o644)
+
+	if err := database.ExecNErr(
+		"insert into dbalbums (id, title, cover_url) values (9, 'Nine', '')",
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := database.ExecNErr(
+		"insert into album_files (id, location, dbalbum_id, track_number) values (9, ?, 9, 1)",
+		&track,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { localCoverFailed.Delete(track) })
+
+	if _, err := localCover("album", new(uint64(9))); !errors.Is(err, errNoCover) {
+		t.Fatalf("no cover: %v", err)
+	}
+
+	if failed, ok := localCoverFailed.Load(
+		track,
+	); !ok ||
+		failed.(string) != localCoverState(track) {
+		t.Fatalf("failure not remembered: %v", failed)
+	}
+
+	// A cover image added to the folder changes it: tried again (the
+	// hourly failure memory of the cache is cleared for the test).
+	coverFailures.Range(func(k, _ any) bool { coverFailures.Delete(k); return true })
+
+	later := time.Now().Add(2 * time.Second)
+	os.WriteFile(filepath.Join(dir, "cover.png"), []byte("cover image"), 0o644)
+	os.Chtimes(dir, later, later)
+
+	if path, err := localCover("album", new(uint64(9))); err != nil || path == "" {
+		t.Fatalf("cover added to the folder not taken: %q %v", path, err)
 	}
 }
 

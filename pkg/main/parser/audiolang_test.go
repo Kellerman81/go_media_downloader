@@ -15,17 +15,20 @@ import (
 func TestPickLanguage(t *testing.T) {
 	tests := []struct {
 		votes map[string]int
+		need  int
 		want  string
 	}{
-		{map[string]int{"de": 3}, "de"},
-		{map[string]int{"de": 2, "en": 1}, "de"},
-		{map[string]int{"de": 1}, ""},          // one confident clip is not enough
-		{map[string]int{"de": 1, "en": 1}, ""}, // tie
-		{map[string]int{}, ""},
+		{map[string]int{"de": 3}, langMinVotes, "de"},
+		{map[string]int{"de": 2, "en": 1}, langMinVotes, "de"},
+		{map[string]int{"de": 1}, langMinVotes, ""},          // one confident clip of several is not enough
+		{map[string]int{"de": 1}, 1, "de"},                   // a short file's only clip
+		{map[string]int{"de": 1, "en": 1}, langMinVotes, ""}, // tie
+		{map[string]int{}, langMinVotes, ""},
+		{map[string]int{}, 0, ""},
 	}
 	for testIndex := range tests {
 		tt := tests[testIndex]
-		if got := pickLanguage(tt.votes); got != tt.want {
+		if got := pickLanguage(tt.votes, tt.need); got != tt.want {
 			t.Errorf("pickLanguage(%v) = %q, want %q", tt.votes, got, tt.want)
 		}
 	}

@@ -81,7 +81,7 @@ func audnexChaptersToDbTracks(
 			Dbtrack: database.Dbtrack{
 				Title:       ch.Title,
 				RuntimeMs:   runtimeMs,
-				TrackNumber: uint16(num), //nolint:gosec // safe: value within target type range
+				TrackNumber: uint16(num), // safe: value within target type range
 				DiscNumber:  1,
 			},
 		}
@@ -231,10 +231,18 @@ func resolveTracksForMatching(
 		}
 
 		if dg := providers.GetDiscogs(); dg != nil {
-			if results, err := dg.SearchReleases(ctx, logger.JoinStrings(artist, " ", albumTitle), 3); err == nil {
+			if results, err := dg.SearchReleases(
+				ctx,
+				logger.JoinStrings(artist, " ", albumTitle),
+				3,
+			); err == nil {
 				for resultIndex := range results {
-					if release, err := dg.GetReleaseByID(ctx, results[resultIndex].DiscogsID); err == nil &&
-						release != nil && len(release.Tracks) > 0 {
+					if release, err := dg.GetReleaseByID(
+						ctx,
+						results[resultIndex].DiscogsID,
+					); err == nil &&
+						release != nil &&
+						len(release.Tracks) > 0 {
 						return mbTracksToDbTracks(release.Tracks)
 					}
 				}
@@ -242,10 +250,18 @@ func resolveTracksForMatching(
 		}
 
 		if dz := providers.GetDeezer(); dz != nil {
-			if results, err := dz.SearchAlbums(ctx, logger.JoinStrings(artist, " ", albumTitle), 3); err == nil {
+			if results, err := dz.SearchAlbums(
+				ctx,
+				logger.JoinStrings(artist, " ", albumTitle),
+				3,
+			); err == nil {
 				for resultIndex2 := range results {
-					if release, err := dz.GetAlbumByID(ctx, results[resultIndex2].DeezerID); err == nil &&
-						release != nil && len(release.Tracks) > 0 {
+					if release, err := dz.GetAlbumByID(
+						ctx,
+						results[resultIndex2].DeezerID,
+					); err == nil &&
+						release != nil &&
+						len(release.Tracks) > 0 {
 						return mbTracksToDbTracks(release.Tracks)
 					}
 				}
@@ -428,8 +444,14 @@ func findASINByTitleAuthor(
 						continue
 					}
 
-					if logger.ContainsI(entry.results[resultIndex].Authors[authorIndex], authorLower) ||
-						logger.ContainsI(authorLower, entry.results[resultIndex].Authors[authorIndex]) {
+					if logger.ContainsI(
+						entry.results[resultIndex].Authors[authorIndex],
+						authorLower,
+					) ||
+						logger.ContainsI(
+							authorLower,
+							entry.results[resultIndex].Authors[authorIndex],
+						) {
 						authorMatched = true
 						break
 					}
@@ -447,14 +469,20 @@ func findASINByTitleAuthor(
 						}
 
 						for authorIndex2 := range entry.results[resultIndex].Authors {
-							if logger.ContainsI(entry.results[resultIndex].Authors[authorIndex2], word) {
+							if logger.ContainsI(
+								entry.results[resultIndex].Authors[authorIndex2],
+								word,
+							) {
 								authorMatched = true
 								break
 							}
 						}
 
 						if !authorMatched {
-							items := []string{entry.results[resultIndex].SeriesName, entry.results[resultIndex].Series}
+							items := []string{
+								entry.results[resultIndex].SeriesName,
+								entry.results[resultIndex].Series,
+							}
 							for itemIndex := range items {
 								series := items[itemIndex]
 								if logger.ContainsI(series, word) {
@@ -655,7 +683,11 @@ func addAudiobookFilesToDatabase(
 
 		// Step 6b: Tag file if added (add to cache)
 		if config.GetSettingsGeneral().UseFileCache {
-			database.AppendCacheMap(cfgp.IsType, logger.CacheFiles, album.Tracks[trackIndex].Filepath)
+			database.AppendCacheMap(
+				cfgp.IsType,
+				logger.CacheFiles,
+				album.Tracks[trackIndex].Filepath,
+			)
 		}
 	}
 
@@ -774,6 +806,7 @@ func addAlbumFilesToDatabase(
 			Extension:      album.Tracks[trackIndex].Extension,
 			Format:         album.Tracks[trackIndex].Format,
 			QualityProfile: album.Tracks[trackIndex].QualityProfile,
+			Artist:         strings.TrimSpace(album.Tracks[trackIndex].Artist),
 			FileSize:       album.Tracks[trackIndex].FileSize,
 			Bitrate:        album.Tracks[trackIndex].Bitrate,
 			SampleRate:     album.Tracks[trackIndex].SampleRate,
@@ -801,7 +834,11 @@ func addAlbumFilesToDatabase(
 
 		// Step 6b: Tag file if added (add to cache)
 		if config.GetSettingsGeneral().UseFileCache {
-			database.AppendCacheMap(cfgp.IsType, logger.CacheFiles, album.Tracks[trackIndex].Filepath)
+			database.AppendCacheMap(
+				cfgp.IsType,
+				logger.CacheFiles,
+				album.Tracks[trackIndex].Filepath,
+			)
 		}
 	}
 

@@ -137,7 +137,7 @@ func AddMediaRequest(r *MediaRequest) error {
 		&r.AddForm,
 	)
 	if err == nil {
-		r.ID = uint(id) //nolint:gosec // row ids are positive
+		r.ID = uint(id) // row ids are positive
 	}
 
 	return err
@@ -248,7 +248,11 @@ func NewEntryIDs(kind string, afterID *uint, listname *string) []uint {
 	return GetrowsN[uint](
 		false,
 		10,
-		logger.JoinStrings("select id from ", table, " where id > ? and listname = ? collate nocase order by id"),
+		logger.JoinStrings(
+			"select id from ",
+			table,
+			" where id > ? and listname = ? collate nocase order by id",
+		),
 		afterID,
 		listname,
 	)

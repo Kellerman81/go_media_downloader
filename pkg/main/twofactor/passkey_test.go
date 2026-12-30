@@ -21,7 +21,9 @@ const (
 )
 
 func testClientData(typ string, challenge []byte, origin string) []byte {
-	b, _ := json.Marshal(clientData{Type: typ, Challenge: B64.EncodeToString(challenge), Origin: origin})
+	b, _ := json.Marshal(
+		clientData{Type: typ, Challenge: B64.EncodeToString(challenge), Origin: origin},
+	)
 
 	return b
 }
@@ -94,8 +96,16 @@ func TestVerifyRegistration(t *testing.T) {
 	id := []byte("credential-1")
 	s := testSigners(t)[0]
 
-	p, err := VerifyRegistration(testRP, testOrigin, ch, testClientData("webauthn.create", ch, testOrigin),
-		testAuthData(testRP, flagUserPresent|flagAttestedData, 3, id), id, s.pub, s.alg)
+	p, err := VerifyRegistration(
+		testRP,
+		testOrigin,
+		ch,
+		testClientData("webauthn.create", ch, testOrigin),
+		testAuthData(testRP, flagUserPresent|flagAttestedData, 3, id),
+		id,
+		s.pub,
+		s.alg,
+	)
 	if err != nil || p.SignCount != 3 || string(p.ID) != "credential-1" {
 		t.Fatalf("registration: %+v %v", p, err)
 	}
@@ -106,18 +116,94 @@ func TestVerifyRegistration(t *testing.T) {
 		alg               int
 		want              error
 	}{
-		{"other challenge", testClientData("webauthn.create", NewChallenge(), testOrigin), testAuthData(testRP, 0x41, 0, id), id, s.pub, s.alg, ErrPasskeyClientData},
-		{"other origin", testClientData("webauthn.create", ch, "https://evil.example"), testAuthData(testRP, 0x41, 0, id), id, s.pub, s.alg, ErrPasskeyClientData},
-		{"login data", testClientData("webauthn.get", ch, testOrigin), testAuthData(testRP, 0x41, 0, id), id, s.pub, s.alg, ErrPasskeyClientData},
-		{"other rp", testClientData("webauthn.create", ch, testOrigin), testAuthData("evil.example", 0x41, 0, id), id, s.pub, s.alg, ErrPasskeyAuthData},
-		{"no user", testClientData("webauthn.create", ch, testOrigin), testAuthData(testRP, 0x40, 0, id), id, s.pub, s.alg, ErrPasskeyAuthData},
-		{"other id", testClientData("webauthn.create", ch, testOrigin), testAuthData(testRP, 0x41, 0, id), []byte("x"), s.pub, s.alg, ErrPasskeyAuthData},
-		{"wrong alg", testClientData("webauthn.create", ch, testOrigin), testAuthData(testRP, 0x41, 0, id), id, s.pub, AlgEdDSA, ErrPasskeyKey},
-		{"no key", testClientData("webauthn.create", ch, testOrigin), testAuthData(testRP, 0x41, 0, id), id, []byte("junk"), s.alg, ErrPasskeyKey},
+		{
+			"other challenge",
+			testClientData("webauthn.create", NewChallenge(), testOrigin),
+			testAuthData(testRP, 0x41, 0, id),
+			id,
+			s.pub,
+			s.alg,
+			ErrPasskeyClientData,
+		},
+		{
+			"other origin",
+			testClientData("webauthn.create", ch, "https://evil.example"),
+			testAuthData(testRP, 0x41, 0, id),
+			id,
+			s.pub,
+			s.alg,
+			ErrPasskeyClientData,
+		},
+		{
+			"login data",
+			testClientData("webauthn.get", ch, testOrigin),
+			testAuthData(testRP, 0x41, 0, id),
+			id,
+			s.pub,
+			s.alg,
+			ErrPasskeyClientData,
+		},
+		{
+			"other rp",
+			testClientData("webauthn.create", ch, testOrigin),
+			testAuthData("evil.example", 0x41, 0, id),
+			id,
+			s.pub,
+			s.alg,
+			ErrPasskeyAuthData,
+		},
+		{
+			"no user",
+			testClientData("webauthn.create", ch, testOrigin),
+			testAuthData(testRP, 0x40, 0, id),
+			id,
+			s.pub,
+			s.alg,
+			ErrPasskeyAuthData,
+		},
+		{
+			"other id",
+			testClientData("webauthn.create", ch, testOrigin),
+			testAuthData(testRP, 0x41, 0, id),
+			[]byte("x"),
+			s.pub,
+			s.alg,
+			ErrPasskeyAuthData,
+		},
+		{
+			"wrong alg",
+			testClientData("webauthn.create", ch, testOrigin),
+			testAuthData(testRP, 0x41, 0, id),
+			id,
+			s.pub,
+			AlgEdDSA,
+			ErrPasskeyKey,
+		},
+		{
+			"no key",
+			testClientData("webauthn.create", ch, testOrigin),
+			testAuthData(testRP, 0x41, 0, id),
+			id,
+			[]byte("junk"),
+			s.alg,
+			ErrPasskeyKey,
+		},
 	}
 	for i := range bad {
 		c := &bad[i]
-		if _, err := VerifyRegistration(testRP, testOrigin, ch, c.cd, c.auth, c.id, c.pub, c.alg); !errors.Is(err, c.want) {
+		if _, err := VerifyRegistration(
+			testRP,
+			testOrigin,
+			ch,
+			c.cd,
+			c.auth,
+			c.id,
+			c.pub,
+			c.alg,
+		); !errors.Is(
+			err,
+			c.want,
+		) {
 			t.Errorf("%s: %v, want %v", c.name, err, c.want)
 		}
 	}
@@ -139,7 +225,18 @@ func TestVerifyLogin(t *testing.T) {
 		}
 
 		sig[len(sig)/2] ^= 0xff
-		if _, err := VerifyLogin(testRP, testOrigin, ch, p, cd, auth, sig); !errors.Is(err, ErrPasskeySignature) {
+		if _, err := VerifyLogin(
+			testRP,
+			testOrigin,
+			ch,
+			p,
+			cd,
+			auth,
+			sig,
+		); !errors.Is(
+			err,
+			ErrPasskeySignature,
+		) {
 			t.Errorf("alg %d with a broken signature: %v", s.alg, err)
 		}
 	}
@@ -156,16 +253,46 @@ func TestVerifyLogin(t *testing.T) {
 	}
 
 	cd, auth, sig, ch := sign(5)
-	if _, err := VerifyLogin(testRP, testOrigin, ch, &Passkey{PublicKey: s.pub, Alg: s.alg, SignCount: 5}, cd, auth, sig); !errors.Is(err, ErrPasskeyCounter) {
+	if _, err := VerifyLogin(
+		testRP,
+		testOrigin,
+		ch,
+		&Passkey{PublicKey: s.pub, Alg: s.alg, SignCount: 5},
+		cd,
+		auth,
+		sig,
+	); !errors.Is(
+		err,
+		ErrPasskeyCounter,
+	) {
 		t.Errorf("same counter: %v", err)
 	}
 
 	cd, auth, sig, ch = sign(0)
-	if _, err := VerifyLogin(testRP, testOrigin, ch, &Passkey{PublicKey: s.pub, Alg: s.alg}, cd, auth, sig); err != nil {
+	if _, err := VerifyLogin(
+		testRP,
+		testOrigin,
+		ch,
+		&Passkey{PublicKey: s.pub, Alg: s.alg},
+		cd,
+		auth,
+		sig,
+	); err != nil {
 		t.Errorf("synced key with counter 0: %v", err)
 	}
 
-	if _, err := VerifyLogin(testRP, testOrigin, NewChallenge(), &Passkey{PublicKey: s.pub, Alg: s.alg}, cd, auth, sig); !errors.Is(err, ErrPasskeyClientData) {
+	if _, err := VerifyLogin(
+		testRP,
+		testOrigin,
+		NewChallenge(),
+		&Passkey{PublicKey: s.pub, Alg: s.alg},
+		cd,
+		auth,
+		sig,
+	); !errors.Is(
+		err,
+		ErrPasskeyClientData,
+	) {
 		t.Errorf("other challenge: %v", err)
 	}
 }

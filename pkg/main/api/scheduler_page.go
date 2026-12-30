@@ -68,7 +68,10 @@ func scheduleActionButton(id any, job, action, label, icon, class string) gompon
 		html.Data("action", action),
 		html.Data("job", job),
 		gomponents.Attr("aria-label", logger.JoinStrings(label, ": ", job)),
-		html.I(html.Class(logger.JoinStrings(icon, " me-1")), gomponents.Attr("aria-hidden", "true")),
+		html.I(
+			html.Class(logger.JoinStrings(icon, " me-1")),
+			gomponents.Attr("aria-hidden", "true"),
+		),
 		gomponents.Text(label),
 	)
 }
@@ -182,7 +185,11 @@ func renderSchedulerGrid(csrfToken string) gomponents.Node {
 			),
 			html.Td(
 				html.Style("padding: 1rem; vertical-align: middle; text-align: center;"),
-				scheduleActionButtons(schedulerData[itemIndex]["id"], fmt.Sprintf("%v", schedulerData[itemIndex]["job"]), paused),
+				scheduleActionButtons(
+					schedulerData[itemIndex]["id"],
+					fmt.Sprintf("%v", schedulerData[itemIndex]["job"]),
+					paused,
+				),
 			),
 		))
 	}
@@ -206,6 +213,7 @@ func renderSchedulerGrid(csrfToken string) gomponents.Node {
 			"Scheduler Monitor",
 			"Overview of scheduled jobs, their status and execution times",
 		),
+		renderMusicAnalysis(),
 		html.Div(
 			html.Class("row"),
 			html.Div(

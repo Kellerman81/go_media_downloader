@@ -73,7 +73,12 @@ func TestWorkAuthorTypeLoose(t *testing.T) {
 	wantList := []string{"/type/author_role", "/type/author_role", ""}
 	for elementIndex := range wantList {
 		if w.Authors[elementIndex].Type.Key != wantList[elementIndex] {
-			t.Errorf("author %d type = %q, want %q", elementIndex, w.Authors[elementIndex].Type.Key, wantList[elementIndex])
+			t.Errorf(
+				"author %d type = %q, want %q",
+				elementIndex,
+				w.Authors[elementIndex].Type.Key,
+				wantList[elementIndex],
+			)
 		}
 	}
 

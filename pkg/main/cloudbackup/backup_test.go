@@ -96,8 +96,16 @@ func TestRun(t *testing.T) {
 		"insert into dbmovies (id) values (1), (2), (3)",
 		"insert into movies (id, dbmovie_id, listname, quality_profile) values (1, 1, 'x', 'Q'), (2, 2, 'x', 'Q'), (3, 3, 'x', 'Q')",
 		"insert into movie_files (location, movie_id) values ('" + newFile + "', 1)",
-		"insert into movie_files (location, movie_id, created_at) values ('" + filepath.Join(lib, "Old (2001)", "old.mkv") + "', 2, '2000-01-01 00:00:00')",
-		"insert into movie_files (location, movie_id) values ('" + filepath.Join(lib, "Gone", "gone.mkv") + "', 3)",
+		"insert into movie_files (location, movie_id, created_at) values ('" + filepath.Join(
+			lib,
+			"Old (2001)",
+			"old.mkv",
+		) + "', 2, '2000-01-01 00:00:00')",
+		"insert into movie_files (location, movie_id) values ('" + filepath.Join(
+			lib,
+			"Gone",
+			"gone.mkv",
+		) + "', 3)",
 	}
 	for itemIndex := range items {
 		q := items[itemIndex]
@@ -135,11 +143,17 @@ func TestRun(t *testing.T) {
 		false,
 		"select count(*) from movie_files where movie_id = 1",
 	) != 0 ||
-		database.Getdatarow[int](false, "select dont_search + dont_upgrade from movies where id = 1") != 2 {
+		database.Getdatarow[int](
+			false,
+			"select dont_search + dont_upgrade from movies where id = 1",
+		) != 2 {
 		t.Error("library record not dropped or movie not marked")
 	}
 
-	if n := database.BackupCountsOf(new(string("cloud"))); n.Uploaded != 1 || n.Removed != 1 || n.Pending != 0 {
+	if n := database.BackupCountsOf(
+		new(string("cloud")),
+	); n.Uploaded != 1 || n.Removed != 1 ||
+		n.Pending != 0 {
 		t.Errorf("counts %+v", n)
 	}
 }
@@ -187,5 +201,50 @@ func TestRunFailure(t *testing.T) {
 
 	if _, err := os.Stat(f); err != nil {
 		t.Error("local file touched")
+	}
+}
+
+// TestRemoveLocalUnreadable: a file that can't be checked right now (here a
+// folder without permission) keeps its record; only a missing file drops it.
+func TestRemoveLocalUnreadable(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads every folder")
+	}
+
+	dir := filepath.Join(t.TempDir(), "locked")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	file := filepath.Join(dir, "movie.mkv")
+	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Chmod(dir, 0); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+
+	if err := removeLocal(t.Context(), nil, groupOf{}, database.BackupFile{Location: file}); err == nil {
+		t.Error("unreadable file: no error, the record would be dropped")
+	}
+}
+
+// TestCompanionsSkipOtherMedia: a subtitle beside the movie is a
+// companion, another movie file of the same stem is not.
+func TestCompanionsSkipOtherMedia(t *testing.T) {
+	dir := t.TempDir()
+
+	for _, n := range []string{"Movie.mkv", "Movie.de.srt", "Movie.Extended.mkv", "Other.srt"} {
+		if err := os.WriteFile(filepath.Join(dir, n), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got := companions(filepath.Join(dir, "Movie.mkv"))
+	if len(got) != 2 || filepath.Base(got[1]) != "Movie.de.srt" {
+		t.Errorf("companions = %v", got)
 	}
 }

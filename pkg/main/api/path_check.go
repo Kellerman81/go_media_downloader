@@ -80,7 +80,10 @@ func HandlePathCheck(c *gin.Context) {
 			return
 		}
 
-		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Cannot access path: ", err.Error()), "danger"))
+		c.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("Cannot access path: ", err.Error()), "danger"),
+		)
 
 		return
 	}
@@ -211,6 +214,130 @@ func HandlePathBrowse(c *gin.Context) {
 	c.JSON(http.StatusOK, res)
 }
 
+// fileBrowseRoot is a configured path, a starting point of the file browser.
+type fileBrowseRoot struct {
+	Name string `json:"name"`
+	Path string `json:"path"`
+}
+
+// fileBrowseResult is a folder's subfolders and files for the file browser.
+type fileBrowseResult struct {
+	Path   string           `json:"path"`   // "": the list of the configured paths
+	Parent string           `json:"parent"` // "": the list of the configured paths
+	Roots  []fileBrowseRoot `json:"roots,omitempty"`
+	Dirs   []string         `json:"dirs"`
+	Files  []string         `json:"files"`
+	More   bool             `json:"more"` // more than pathBrowseMax entries
+	Note   string           `json:"note,omitempty"`
+}
+
+// HandleFileBrowse lists the folders and files of a folder in the configured
+// paths (/admin/paths/files?path=&q=), those whose name contains q. A file
+// shows its folder, a path that isn't in a configured one (or doesn't exist)
+// the list of the configured paths.
+func HandleFileBrowse(c *gin.Context) {
+	res := fileBrowseResult{Dirs: make([]string, 0), Files: make([]string, 0)}
+	roots := fileBrowseRoots()
+	rootPaths := make([]string, len(roots))
+
+	for i := range roots {
+		rootPaths[i] = roots[i].Path
+	}
+
+	p := strings.TrimSpace(c.Query("path"))
+	if p != "" {
+		p = filepath.Clean(p)
+	}
+
+	// Up to the nearest folder that exists, within the configured paths.
+	for p != "" {
+		if !pathWithinAny(p, rootPaths) {
+			p = ""
+			break
+		}
+
+		if info, err := os.Stat(p); err == nil && info.IsDir() {
+			break
+		}
+
+		p = filepath.Dir(p)
+	}
+
+	if p == "" {
+		res.Roots = roots
+		if len(roots) == 0 {
+			res.Note = "No paths are configured (Configuration → Paths)."
+		}
+
+		c.JSON(http.StatusOK, res)
+
+		return
+	}
+
+	res.Path = p
+	if parent := filepath.Dir(p); parent != p && pathWithinAny(parent, rootPaths) {
+		res.Parent = parent
+	}
+
+	entries, err := os.ReadDir(p)
+	if err != nil {
+		res.Note = logger.JoinStrings("Can't read this folder: ", err.Error())
+	}
+
+	search := strings.TrimSpace(c.Query("q"))
+
+	for i := range entries {
+		name := entries[i].Name()
+		if search != "" && !logger.ContainsI(name, search) {
+			continue
+		}
+
+		if len(res.Dirs)+len(res.Files) == pathBrowseMax {
+			res.More = true
+			break
+		}
+
+		dir := entries[i].IsDir()
+		if !dir && entries[i].Type()&os.ModeSymlink != 0 {
+			info, err := os.Stat(filepath.Join(p, name))
+			dir = err == nil && info.IsDir()
+		}
+
+		if dir {
+			res.Dirs = append(res.Dirs, name)
+		} else {
+			res.Files = append(res.Files, name)
+		}
+	}
+
+	byName := func(a, b string) int {
+		return strings.Compare(strings.ToLower(a), strings.ToLower(b))
+	}
+
+	slices.SortFunc(res.Dirs, byName)
+	slices.SortFunc(res.Files, byName)
+
+	c.JSON(http.StatusOK, res)
+}
+
+// fileBrowseRoots are the configured paths, by name.
+func fileBrowseRoots() []fileBrowseRoot {
+	pcs := config.GetSettingsPathAll()
+	roots := make([]fileBrowseRoot, 0, len(pcs))
+
+	for i := range pcs {
+		if p := filepath.Clean(pcs[i].Path); pcs[i].Path != "" && filepath.IsAbs(p) {
+			roots = append(roots, fileBrowseRoot{Name: pcs[i].Name, Path: p})
+		}
+	}
+
+	slices.SortFunc(roots, func(a, b fileBrowseRoot) int {
+		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	})
+
+	return roots
+}
+
 // pathBrowsePlaces are the top folders of the configured paths (/data,
 // /downloads, ...), the browser's starting points.
 func pathBrowsePlaces() []string {
@@ -220,6 +347,7 @@ func pathBrowsePlaces() []string {
 	for pcIndex := range pcs {
 		pc := pcs[pcIndex]
 		p := filepath.Clean(pc.Path)
+
 		if pc.Path == "" || !filepath.IsAbs(p) {
 			continue
 		}
@@ -263,9 +391,13 @@ func renderPathCheckControl(csrfToken, fieldName string) gomponents.Node {
 			hx.Swap("innerHTML"),
 			hx.Post("/admin/paths/check"),
 			hx.Vals(
-				logger.JoinStrings(`js:{path: (document.querySelector('[name=' + CSS.escape(`, string(
-					fieldNameJSON,
-				), `) + ']')||{}).value || ""}`),
+				logger.JoinStrings(
+					`js:{path: (document.querySelector('[name=' + CSS.escape(`,
+					string(
+						fieldNameJSON,
+					),
+					`) + ']')||{}).value || ""}`,
+				),
 			),
 			hx.Headers(wizardCSRFHeader(csrfToken)),
 		),

@@ -64,11 +64,7 @@ func searchEpisodesConcurrently(
 	for idxepisode := range episodes {
 		episodeID := episodes[idxepisode]
 
-		wg.Add()
-
-		go func() {
-			defer wg.Done()
-
+		wg.Go(func() {
 			results := searcher.NewSearcher(media, nil, "", nil)
 			defer results.Close()
 
@@ -93,7 +89,7 @@ func searchEpisodesConcurrently(
 			} else if download && len(results.Accepted) >= 1 {
 				results.Download()
 			}
-		}()
+		})
 	}
 
 	wg.Wait()
@@ -853,9 +849,13 @@ func apirefreshSerie(c *gin.Context) {
 		return
 	}
 
-	if err := worker.Dispatch(logger.JoinStrings("Refresh Single Serie_", id), func(_ uint32, _ context.Context) error {
-		return utils.RefreshSerie(cfgp, &id)
-	}, "Feeds"); err != nil {
+	if err := worker.Dispatch(
+		logger.JoinStrings("Refresh Single Serie_", id),
+		func(_ uint32, _ context.Context) error {
+			return utils.RefreshSerie(cfgp, &id)
+		},
+		"Feeds",
+	); err != nil {
 		sendDispatchError(c, err)
 
 		return
@@ -1161,9 +1161,9 @@ func apiSeriesSearchRSS(c *gin.Context) {
 // @Param        id      path      int     true  "series (list entry) ID"
 // @Param        apikey query     string    true  "API key: the webapikey setting from [general] in config.toml"
 // @Success      200  {object}  Jsonresults  "Releases the indexers returned, split into accepted and denied with the reason"
-// @Success      204  "Nothing Done - no media group or nothing to search (no body)"
+// @Success      204  "Nothing Done - no media group or nothing found (no body)"
 // @Failure      401  {object}  Jsonunauthorized  "Missing or wrong apikey"
-// @Failure      404  {object}  Jsonnotfound  "Series not found"
+// @Failure      404  {object}  Jsonnotfound  "Series not found, or the search failed"
 // @Router       /api/series/searchrss/list/id/{id} [get].
 func apiSeriesSearchRSSList(c *gin.Context) {
 	serie, _ := database.GetSeries(
@@ -1198,17 +1198,18 @@ func apiSeriesSearchRSSList(c *gin.Context) {
 				false,
 				media,
 			)
+			// A 204 has no body: the failure would not reach the caller.
 			if err != nil {
-				c.JSON(http.StatusNoContent, "Failed")
+				sendNotFound(c, logger.JoinStrings("failed with ", err.Error()))
 
 				return err
 			}
 			defer searchresults.Close()
 
 			if len(searchresults.Raw.Arr) == 0 {
-				c.JSON(http.StatusNoContent, "Failed")
+				c.Status(http.StatusNoContent)
 
-				return err
+				return nil
 			}
 
 			c.JSON(
@@ -1407,7 +1408,12 @@ func apiSeriesEpisodeSearch(c *gin.Context) {
 			}
 
 			if err := worker.Dispatch(
-				logger.JoinStrings("searchseriesepisode_series_", media.Name, "_", strconv.Itoa(id)),
+				logger.JoinStrings(
+					"searchseriesepisode_series_",
+					media.Name,
+					"_",
+					strconv.Itoa(id),
+				),
 				func(_ uint32, ctx context.Context) error {
 					results := searcher.NewSearcher(media, nil, "", nil)
 
@@ -1730,7 +1736,8 @@ func apiSeriesClearHistoryID(c *gin.Context) {
 // @Param        update    query  string  false  "Save to DB: 1"
 // @Param        apikey    query  string  true   "API key: the webapikey setting from [general] in config.toml"
 // @Success      200  {object}  Jsondata{data=database.Dbserie}  "Series metadata from the configured providers (not saved)"
-// @Failure      400  {object}  Jsonbadrequest  "invalid tvdb id"
+// @Failure      400  {object}  Jsonbadrequest  "invalid tvdb id or unknown provider"
+// @Failure      404  {object}  Jsonnotfound  "update=1 and no metadata found"
 // @Failure      401  {object}  Jsonunauthorized  "Missing or wrong apikey"
 // @Router       /api/series/metadata/{tvdb} [get].
 func apiSeriesMetadataGet(ctx *gin.Context) {
@@ -1753,6 +1760,10 @@ func apiSeriesMetadataGet(ctx *gin.Context) {
 			querytmdb = true
 		case "trakt":
 			querytrakt = true
+		default:
+			sendBadRequest(ctx, "provider must be tmdb or trakt")
+
+			return
 		}
 	} else {
 		querytmdb = config.GetSettingsGeneral().SerieMetaSourceTmdb
@@ -1762,6 +1773,13 @@ func apiSeriesMetadataGet(ctx *gin.Context) {
 	metadata.SerieGetMetadata(&dbserie, "", "", querytmdb, querytrakt, true, nil)
 
 	if queryParam, ok := ctx.GetQuery("update"); ok && queryParam == "1" {
+		// Nothing found: saving would blank the stored series.
+		if dbserie.Seriename == "" {
+			sendNotFound(ctx, "no metadata found")
+
+			return
+		}
+
 		database.Scanrowsdyn(false, database.QueryDbseriesGetIDByTvdb, &dbserie.ID, &tvdbID)
 
 		if dbserie.ID == 0 {

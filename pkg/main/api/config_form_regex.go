@@ -34,14 +34,20 @@ func renderRegexConfigSections(
 	return html.Div(
 		html.Class("accordion"),
 		html.ID(accordionId),
-
 		// Basic Settings
-		renderConfigGroupWithParent("Basic Settings", logger.JoinStrings("basic-regex-", configv.Name), true,
+		renderConfigGroupWithParent(
+			"Basic Settings",
+			logger.JoinStrings("basic-regex-", configv.Name),
+			true,
 			[]FormFieldDefinition{
 				{Name: "", Type: "removebutton", Value: "", Options: nil},
 				{Name: "Name", Type: "text", Value: configv.Name, Options: nil},
-			}, group, comments, displayNames, accordionId),
-
+			},
+			group,
+			comments,
+			displayNames,
+			accordionId,
+		),
 		// Pattern Rules
 		renderConfigGroupWithParent(
 			"Pattern Rules",

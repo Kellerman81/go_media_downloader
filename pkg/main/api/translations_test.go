@@ -31,10 +31,38 @@ func TestMetadataTranslationsShown(t *testing.T) {
 	loadTestLanguages(t)
 	libraryTestData(t)
 
-	database.SetTranslation(new("dbmovie"), new(uint(1)), new("title"), new("de"), new("Film 01"), "Movie 01")
-	database.SetTranslation(new("dbmovie"), new(uint(1)), new("overview"), new("de"), new("Handlung 1"), "Plot 1")
-	database.SetTranslation(new("dbserie"), new(uint(1)), new("title"), new("de"), new("Die Show"), "Site Show")
-	database.SetTranslation(new("dbserie_episode"), new(uint(1)), new("title"), new("de"), new("Pilotfolge"), "Pilot")
+	database.SetTranslation(
+		new("dbmovie"),
+		new(uint(1)),
+		new("title"),
+		new("de"),
+		new("Film 01"),
+		"Movie 01",
+	)
+	database.SetTranslation(
+		new("dbmovie"),
+		new(uint(1)),
+		new("overview"),
+		new("de"),
+		new("Handlung 1"),
+		"Plot 1",
+	)
+	database.SetTranslation(
+		new("dbserie"),
+		new(uint(1)),
+		new("title"),
+		new("de"),
+		new("Die Show"),
+		"Site Show",
+	)
+	database.SetTranslation(
+		new("dbserie_episode"),
+		new(uint(1)),
+		new("title"),
+		new("de"),
+		new("Pilotfolge"),
+		"Pilot",
+	)
 
 	if out := libGetLang(
 		t,

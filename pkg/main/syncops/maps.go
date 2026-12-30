@@ -431,16 +431,16 @@ func (s *SyncMapUint[T]) Exists(predicate func(uint32, T) bool) bool {
 	return false
 }
 
-// AtomicAppendToStringSlice safely appends a string to a string slice stored in a SyncMap.
+// AtomicAppendToHashSlice safely appends a hash to a hash slice stored in a SyncMap.
 // Creates a new slice if the key doesn't exist, and checks for duplicates before appending.
 // This operation is NOT thread-safe and should only be called from the SyncOpsManager single writer goroutine.
-func AtomicAppendToStringSlice(sm *SyncMap[[]string], key, value string) {
+func AtomicAppendToHashSlice(sm *SyncMap[[]uint64], key string, value uint64) {
 	sm.mu.Lock()
 	defer sm.mu.Unlock()
 
 	e, exists := sm.m[key]
 	if !exists {
-		sm.m[key] = smEntry[[]string]{value: []string{value}}
+		sm.m[key] = smEntry[[]uint64]{value: []uint64{value}}
 		return
 	}
 
@@ -453,10 +453,10 @@ func AtomicAppendToStringSlice(sm *SyncMap[[]string], key, value string) {
 	sm.m[key] = e
 }
 
-// AtomicRemoveFromStringSlice safely removes a string from a string slice stored in a SyncMap.
+// AtomicRemoveFromHashSlice safely removes a hash from a hash slice stored in a SyncMap.
 // Does nothing if the key doesn't exist or the value is not found in the slice.
 // This operation is NOT thread-safe and should only be called from the SyncOpsManager single writer goroutine.
-func AtomicRemoveFromStringSlice(sm *SyncMap[[]string], key, value string) {
+func AtomicRemoveFromHashSlice(sm *SyncMap[[]uint64], key string, value uint64) {
 	sm.mu.Lock()
 	defer sm.mu.Unlock()
 
@@ -469,7 +469,7 @@ func AtomicRemoveFromStringSlice(sm *SyncMap[[]string], key, value string) {
 		return
 	}
 
-	newSlice := make([]string, 0, len(e.value))
+	newSlice := make([]uint64, 0, len(e.value))
 	for valueIndex := range e.value {
 		if e.value[valueIndex] != value {
 			newSlice = append(newSlice, e.value[valueIndex])

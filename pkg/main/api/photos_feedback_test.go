@@ -96,6 +96,21 @@ func TestPhotoFeedbackPage(t *testing.T) {
 		t.Error("notes: search by author")
 	}
 
+	// Private notes are listed without their text and not found by it.
+	database.ExecN(
+		"insert into picture_notes (media_group, kind, ref, username, text, private) values ('Bilder', 'day', '2025-07-12', 'carl', 'Geheimnis', 1)",
+	)
+
+	if body := get(adminAccess, "tab=notes").Body.String(); strings.Contains(body, "Geheimnis") ||
+		!strings.Contains(body, "carl") || !strings.Contains(body, "Only its author reads") ||
+		!strings.Contains(body, "Am See") {
+		t.Error("notes: a private note shows its text to admins or isn't listed")
+	}
+
+	if body := get(adminAccess, "tab=notes&q=Geheim").Body.String(); strings.Contains(body, "carl") {
+		t.Error("notes: the search finds a private note by its text")
+	}
+
 	// An admin deletes a note whose folder has no pictures any more.
 	database.ExecN(
 		"insert into picture_notes (id, media_group, kind, ref, username, text) values (99, 'Bilder', 'folder', 'Gone', 'anna', 'old')",

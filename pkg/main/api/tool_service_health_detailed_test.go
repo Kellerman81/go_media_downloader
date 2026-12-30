@@ -40,7 +40,12 @@ func TestIndexerDetailedChecks(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	wants := []string{"Server: Mock Indexer", "Searches: search, tv-search", "Categories: 2", `Search "test": 2 results`}
+	wants := []string{
+		"Server: Mock Indexer",
+		"Searches: search, tv-search",
+		"Categories: 2",
+		`Search "test": 2 results`,
+	}
 	for wantIndex := range wants {
 		want := wants[wantIndex]
 		if !slices.Contains(s.Checks, want) {

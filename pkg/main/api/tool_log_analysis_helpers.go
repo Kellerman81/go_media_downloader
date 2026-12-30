@@ -315,8 +315,10 @@ func topCounted(
 
 	out := make([]CountedItem, 0, min(n, len(items)))
 	its := items[:min(n, len(items))]
+
 	for itIndex := range its {
 		it := its[itIndex]
+
 		out = append(out, *it)
 	}
 

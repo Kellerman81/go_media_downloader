@@ -7,10 +7,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // Timeout is the HTTP client timeout for a request through Chrome, which

@@ -56,6 +56,7 @@ func UpdateImage(field *string, newValue string, overwrite bool) bool {
 	if newValue == "" || *field == newValue {
 		return false
 	}
+
 	if overwrite || *field == "" || !strings.HasPrefix(*field, "http") {
 		*field = newValue
 		return true
@@ -177,7 +178,7 @@ func ExtractYearFromDate(date sql.NullTime) uint16 {
 		return 0
 	}
 
-	return uint16(date.Time.Year()) //nolint:gosec // safe: value within target type range
+	return uint16(date.Time.Year()) // safe: value within target type range
 }
 
 // ExtractYearFromTime extracts the year from a time.Time.
@@ -186,7 +187,7 @@ func ExtractYearFromTime(t time.Time) uint16 {
 		return 0
 	}
 
-	return uint16(t.Year()) //nolint:gosec // safe: value within target type range
+	return uint16(t.Year()) // safe: value within target type range
 }
 
 // GenerateSlug creates a URL-friendly slug from a title.
@@ -613,6 +614,7 @@ func audiobookUpdateFromAudible(
 // audiobookFirstAuthor returns the name of the audiobook's first author.
 func audiobookFirstAuthor(id *uint) string {
 	var name string
+
 	if *id == 0 {
 		return name
 	}
@@ -648,6 +650,7 @@ func AudiobookDescription(ctx context.Context, s *AudiobookDescriptionSources) s
 	sources := config.AudiobookMetaSources()
 	for sourceIndex := range sources {
 		source := sources[sourceIndex]
+
 		var d string
 
 		switch source {
@@ -662,6 +665,7 @@ func AudiobookDescription(ctx context.Context, s *AudiobookDescriptionSources) s
 			}
 
 			d = audiobookDetailsDescription(s.Audnex)
+
 		case "openlibrary":
 			d = OpenLibraryDescription(ctx, s.Title, s.Author)
 		}
@@ -693,7 +697,10 @@ func OpenLibraryDescription(ctx context.Context, title, author string) string {
 
 	results, err := p.SearchBooks(ctx, olTitleKey(title), author, 5)
 	if err != nil {
-		logger.Logtype("debug", 1).Err(err).Str(logger.StrTitle, title).Msg("Open Library search failed")
+		logger.Logtype("debug", 1).
+			Err(err).
+			Str(logger.StrTitle, title).
+			Msg("Open Library search failed")
 
 		return ""
 	}
@@ -729,6 +736,24 @@ func openLibraryMatch(
 	results []apiexternal_v2.BookSearchResult,
 	title, author string,
 ) *apiexternal_v2.BookSearchResult {
+	accept := bookResultFilter(title, author)
+	if accept == nil {
+		return nil
+	}
+
+	for resultIndex := range results {
+		if accept(&results[resultIndex]) {
+			return &results[resultIndex]
+		}
+	}
+
+	return nil
+}
+
+// bookResultFilter returns a check that accepts a search result whose title
+// is within a few edits of title and, when author is known, that names the
+// author's last name. It returns nil when title is empty.
+func bookResultFilter(title, author string) func(*apiexternal_v2.BookSearchResult) bool {
 	want := olTitleKey(title)
 	if want == "" {
 		return nil
@@ -737,25 +762,21 @@ func openLibraryMatch(
 	maxDist := max(2, len(want)/10)
 
 	var lastName string
+
 	if f := strings.Fields(metaUnicodeReplacer.Replace(strings.ToLower(author))); len(f) > 0 {
 		lastName = f[len(f)-1]
 	}
 
-	for resultIndex := range results {
-		if levenshteinDistance(want, olTitleKey(results[resultIndex].Title)) > maxDist {
-			continue
+	return func(r *apiexternal_v2.BookSearchResult) bool {
+		if levenshteinDistance(want, olTitleKey(r.Title)) > maxDist {
+			return false
 		}
 
-		if lastName != "" && !slices.ContainsFunc(results[resultIndex].Authors, func(a string) bool {
-			return strings.Contains(metaUnicodeReplacer.Replace(strings.ToLower(a)), lastName)
-		}) {
-			continue
-		}
-
-		return &results[resultIndex]
+		return lastName == "" ||
+			slices.ContainsFunc(r.Authors, func(a string) bool {
+				return strings.Contains(metaUnicodeReplacer.Replace(strings.ToLower(a)), lastName)
+			})
 	}
-
-	return nil
 }
 
 // audiobookSupplementFromGoodreads supplements audiobook metadata using Goodreads API.
@@ -843,7 +864,8 @@ func goodreadsFindBestMatch(
 	results []apiexternal_v2.BookSearchResult,
 	title, author string,
 ) *apiexternal_v2.BookSearchResult {
-	if len(results) == 0 {
+	accept := bookResultFilter(title, author)
+	if len(results) == 0 || accept == nil {
 		return nil
 	}
 
@@ -861,6 +883,11 @@ func goodreadsFindBestMatch(
 
 	for resultIndex := range results {
 		result := &results[resultIndex]
+
+		// The closest of ten unrelated books is still a different book.
+		if !accept(result) {
+			continue
+		}
 
 		// Clean and normalize result title (remove series info after parentheses)
 		resultTitle := metaUnicodeReplacer.Replace(
@@ -929,7 +956,11 @@ func levenshteinDistance(s1, s2 string) int {
 	}
 
 	// Get buffers from pool
-	bufs := levenshteinPool.Get().(*levenshteinBuffers)
+	bufs, ok := levenshteinPool.Get().(*levenshteinBuffers)
+	if !ok {
+		bufs = &levenshteinBuffers{}
+	}
+
 	defer levenshteinPool.Put(bufs)
 
 	// Ensure capacity and reset length
@@ -1097,6 +1128,7 @@ func applyAudiobookDetails(
 		idList := database.GetrowsN[uint](false, 0,
 			"SELECT dbauthor_id FROM dbaudiobook_authors WHERE dbaudiobook_id = ?",
 			&audiobook.ID)
+
 		for idIndex := range idList {
 			linked[idList[idIndex]] = struct{}{}
 		}
@@ -1130,6 +1162,7 @@ func applyAudiobookDetails(
 		idList2 := database.GetrowsN[uint](false, 0,
 			"SELECT dbnarrator_id FROM dbaudiobook_narrators WHERE dbaudiobook_id = ?",
 			&audiobook.ID)
+
 		for idIndex2 := range idList2 {
 			linked[idList2[idIndex2]] = struct{}{}
 		}
@@ -1164,6 +1197,7 @@ func applyAudiobookDetails(
 		numList := database.GetrowsN[int](false, 0,
 			"SELECT chapter_number FROM dbaudiobook_chapters WHERE dbaudiobook_id = ?",
 			&audiobook.ID)
+
 		for numIndex := range numList {
 			existing[numList[numIndex]] = struct{}{}
 		}
@@ -1549,6 +1583,7 @@ func applyAlbumDetails(
 		idList := database.GetrowsN[uint](false, 0,
 			"SELECT dbartist_id FROM dbalbum_artists WHERE dbalbum_id = ?",
 			&album.ID)
+
 		for idIndex := range idList {
 			linked[idList[idIndex]] = struct{}{}
 		}
@@ -1604,18 +1639,25 @@ func applyAlbumDetails(
 	trs := database.StructscanT[trackRow](false, 0,
 		"SELECT id, disc_number, track_number FROM dbtracks WHERE dbalbum_id = ?",
 		&album.ID)
+
 	for trIndex := range trs {
 		tr := trs[trIndex]
+
 		existingTracks[[2]int{tr.DiscNumber, tr.TrackNumber}] = tr.ID
 	}
 
 	// Existing track-artist relations for the album in one query.
 	linkedTrackArtists := make(map[[2]uint]struct{})
-	rels := database.GetrowsN[database.DbstaticTwoUint](false, 0,
+	rels := database.GetrowsN[database.DbstaticTwoUint](
+		false,
+		0,
 		"SELECT ta.dbtrack_id, ta.dbartist_id FROM dbtrack_artists ta INNER JOIN dbtracks t ON t.id = ta.dbtrack_id WHERE t.dbalbum_id = ?",
-		&album.ID)
+		&album.ID,
+	)
+
 	for relIndex := range rels {
 		rel := rels[relIndex]
+
 		linkedTrackArtists[[2]uint{rel.Num1, rel.Num2}] = struct{}{}
 	}
 

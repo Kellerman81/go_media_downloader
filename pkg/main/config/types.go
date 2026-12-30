@@ -439,6 +439,12 @@ type ServerSettings struct {
 	// job Find Suggestions daily) - default: false
 	SuggestionsEnabled bool `comment:"Suggest movies and series to add, from what the database has." displayname:"Suggest Titles To Add" longcomment:"Look for movies and series to add that fit what the database has: its genres, decades, cast and studios,\nmore for titles with files, played often or rated well. Candidates come from the TMDB recommendations\nsaved with the metadata, the local IMDb database and TMDB Discover. The job Find Suggestions runs daily;\nthe results are on the Suggestions page (Library Tasks). Default: false" toml:"suggestions_enabled"`
 
+	// MusicAnalysis has the job Analyze Music listen to the songs - default: false
+	MusicAnalysis bool `comment:"Analyse how the songs sound (tempo, energy, key) for DJ playlists and similar songs.\nNeeds ffmpeg; the first run over a large library takes days." displayname:"Analyse Music" longcomment:"Have the job Analyze Music listen to a minute of every song with ffmpeg and store its tempo (BPM), energy,\nmusical key and sound profile, with the genre and artist from its tags. DJ playlists and 'similar songs'\nchoose from the analysed songs. Everything is computed on this server. A song takes about half a second:\nthe first run over a large library takes days (in the background); later only new files are analysed.\nDefault: false" toml:"music_analysis"`
+
+	// MusicAnalysisWorkers is how many songs are analysed at once - default: 2
+	MusicAnalysisWorkers int `comment:"How many songs the job Analyze Music analyses at once (music_analysis).\n0 uses 2" displayname:"Analyse Music Workers" longcomment:"How many songs the job Analyze Music analyses at once (music_analysis): more is faster and uses more CPU and disk.\nDefault: 0 (2 songs)" toml:"music_analysis_workers"`
+
 	// RegistrationEnabled offers "Request an account" on the login page - default: false
 	RegistrationEnabled bool `comment:"Offer \"Request an account\" on the login page.\nNeeds user_mail_notification: the login goes out by mail once an admin approves." displayname:"Account Requests On The Login Page" longcomment:"Offer \"Request an account\" on the login page: a visitor enters a user name, a mail address and why,\nthe request waits in the Inbox, and an approved account gets its login by mail.\nNeeds user_mail_notification (a mail notification). Default: false" toml:"registration_enabled"`
 
@@ -463,7 +469,7 @@ type ServerSettings struct {
 
 	// ConfigSkipComments and ConfigSkipEmpty make the saved config.toml
 	// shorter (see compactConfig).
-	ConfigSkipComments bool `comment:"Write config.toml without the description comments." displayname:"Config File Without Comments" longcomment:"When the program saves config.toml (settings pages, setup wizard), it writes a description above every setting. With this on it leaves them out: the file gets much shorter, the descriptions stay on the settings pages and in the wiki.\nApplies from the next save.\nDefault: false" toml:"config_skip_comments"`
+	ConfigSkipComments bool `comment:"Write config.toml without the description comments."                                        displayname:"Config File Without Comments"       longcomment:"When the program saves config.toml (settings pages, setup wizard), it writes a description above every setting. With this on it leaves them out: the file gets much shorter, the descriptions stay on the settings pages and in the wiki.\nApplies from the next save.\nDefault: false"                                                                                                                                                                                                                          toml:"config_skip_comments"`
 	ConfigSkipEmpty    bool `comment:"Write config.toml and the Series Config files without settings that are empty, 0 or false." displayname:"Config File Without Empty Settings" longcomment:"When the program saves config.toml, settings whose value is empty ('', [], {}), 0 or false are left out (with their description). A setting that is missing reads the same as one with that value, so nothing changes; their defaults still apply. Add a setting back by hand or on the settings pages.\nThe Series Config page saves its files (series, books, audiobooks, music, comics) the same way; an empty value that overrides a [global] default is kept.\nApplies from the next save.\nDefault: false" toml:"config_skip_empty"`
 }
 
@@ -1130,7 +1136,7 @@ type FileHandling struct {
 	MinFreeSpaceGB uint16 `comment:"Free space in GB to keep on the library drives (0 = no check)" displayname:"Minimum Free Space (GB)" longcomment:"Free space in GB the library drives keep: no release is sent to the download client while the first data path of its media group has less, and no file is copied into the library when less would remain.\nMoves on the same drive need no space and always run.\nDefault: 0 (no check)" toml:"min_free_space_gb"`
 
 	// StorageLowSpacePercent and StorageCriticalSpacePercent are the alert thresholds
-	StorageLowSpacePercent      int `comment:"Free space in percent below which a folder gets a low-space alert.\nDefault: 10" displayname:"Low Space Alert (%)"      longcomment:"The scheduled storage check (interval_storage_check of the Default scheduler) and the Storage Health page warn when a folder's drive has less free space than this, in percent of its size.\nA [[paths]] entry can set its own limit (storage_low_space_percent there).\nDefault: 10"                toml:"storage_low_space_percent"`
+	StorageLowSpacePercent      int `comment:"Free space in percent below which a folder gets a low-space alert.\nDefault: 10" displayname:"Low Space Alert (%)"      longcomment:"The scheduled storage check (interval_storage_check of the Default scheduler) and the Storage Health page warn when a folder's drive has less free space than this, in percent of its size.\nA [[paths]] entry can set its own limit (storage_low_space_percent there).\nDefault: 10"                     toml:"storage_low_space_percent"`
 	StorageCriticalSpacePercent int `comment:"Free space in percent below which a folder gets a critical alert.\nDefault: 5"   displayname:"Critical Space Alert (%)" longcomment:"The scheduled storage check (interval_storage_check of the Default scheduler) and the Storage Health page report a folder as critical when its drive has less free space than this, in percent of its size.\nA [[paths]] entry can set its own limit (storage_critical_space_percent there).\nDefault: 5" toml:"storage_critical_space_percent"`
 }
 
@@ -1171,9 +1177,9 @@ type MediaConfig struct {
 	// Books, AudioBooks and Music are the book, audiobook and music groups.
 	// Files written before these tags read [[media.Books]] etc.; the decoder
 	// matches keys case-insensitively, so those still load.
-	Books      []MediaTypeConfig `comment:"Book groups: lists, quality, search, download and naming of e-books" displayname:"Book Groups" toml:"books"`
+	Books      []MediaTypeConfig `comment:"Book groups: lists, quality, search, download and naming of e-books"         displayname:"Book Groups"      toml:"books"`
 	AudioBooks []MediaTypeConfig `comment:"Audiobook groups: lists, quality, search, download and naming of audiobooks" displayname:"Audiobook Groups" toml:"audiobooks"`
-	Music      []MediaTypeConfig `comment:"Music groups: artist and album lists, quality, search, download and tagging" displayname:"Music Groups" toml:"music"`
+	Music      []MediaTypeConfig `comment:"Music groups: artist and album lists, quality, search, download and tagging" displayname:"Music Groups"     toml:"music"`
 	// Pictures are folders of pictures for the Photos page; they are not
 	// downloaded, only scanned (not media groups of the download jobs).
 	Pictures []MediaTypeConfig `comment:"Picture groups for the Photos page: data are the picture folders ([[paths]]), scanned with their subfolders.\nNothing is downloaded" displayname:"Picture Groups" longcomment:"Picture groups for the Photos page; accounts see a group when picture_<name> is among their media groups.\ndata: the [[paths]] with the pictures (JPEG, PNG, GIF, WebP, AVIF, HEIC/HEIF, TIFF, BMP), scanned with all their subfolders, which are the albums. Files are only read, never changed.\nOf the path, blocked skips folders and files whose path contains one of its words, min_size skips smaller files (MB).\nQuality, scheduler, lists and naming are not used." toml:"pictures"`
@@ -1194,7 +1200,7 @@ type MediaTypeConfig struct {
 	// Precache selects the caches the scheduled precache job builds for this group.
 	// DisableDownload, DisableShare and DisableFileDelete switch these off for
 	// every account (admins too); an account's own rights still apply.
-	DisableDownload   bool `comment:"Nobody downloads files of this group (Library, share links, apps). Default: false" displayname:"Disable Downloads"     longcomment:"Switches downloading off for this group, for every account including admins: the Library's Download, download share links, and the downloads of the Jellyfin, Subsonic and Audiobookshelf apps. Playing in the browser and apps stays. An account without the download right can't download in any group.\nDefault: false" toml:"disable_download"`
+	DisableDownload   bool `comment:"Nobody downloads files of this group (Library, Photos, Games, share links, apps). Default: false" displayname:"Disable Downloads"     longcomment:"Switches downloading off for this group, for every account including admins: the Library's Download, the downloads of Photos and Games, download share links, the originals of picture share links and galleries, WebDAV's picture folders, and the downloads of the Jellyfin, Subsonic and Audiobookshelf apps. Playing and viewing stay. An account without the download right can't download in any group.\nDefault: false" toml:"disable_download"`
 	DisableShare      bool `comment:"Nobody creates share links of this group. Default: false"                          displayname:"Disable Sharing"       longcomment:"Switches share links off for this group, for every account including admins. Existing links keep working until they expire (delete them under Shared Links). An account without the share right can't share in any group.\nDefault: false"                                                                                 toml:"disable_share"`
 	DisableFileDelete bool `comment:"Nobody deletes files of this group from the Library. Default: false"               displayname:"Disable File Deletion" longcomment:"Switches the Library's 'Delete with the files' (entries, episodes and files) off for this group, for admins too; removing entries from the lists keeps working and the files stay on disk.\nDefault: false"                                                                                                                toml:"disable_file_delete"`
 
@@ -2012,8 +2018,8 @@ type PathsConfig struct {
 	MinFreeSpaceGB uint16 `comment:"Free space in GB to keep on this drive. 0 uses the General setting."                                               displayname:"Minimum Free Space (GB)" longcomment:"Overrides the General minimum free space for this path. Set to 0 to use the General setting. The reserve applies before sending downloads to the first library path and when copying files to this path across drives."                                                                                                toml:"min_free_space_gb"`
 	// StorageLowSpacePercent and StorageCriticalSpacePercent override the
 	// General storage alert thresholds for this folder.
-	StorageLowSpacePercent      int `comment:"Free space in percent below which this folder gets a low-space alert. 0 uses the General setting, -1 = no space alerts for this folder." displayname:"Low Space Alert (%)" longcomment:"Overrides storage_low_space_percent of [general] for this folder: the scheduled storage check (interval_storage_check of the Default scheduler, Storage alert and Incidents) and the Storage Health page warn when the folder's drive has less free space than this, in percent of its size.\nUseful for a big drive that is meant to stay nearly full: e.g. 2 on a 20 TB drive still leaves 400 GB.\n-1 switches the space alerts of this folder off (an unreachable folder is still reported).\nDefault: 0 (the General setting)" toml:"storage_low_space_percent"`
-	StorageCriticalSpacePercent int `comment:"Free space in percent below which this folder gets a critical alert. 0 uses the General setting, -1 = no critical alert for this folder." displayname:"Critical Space Alert (%)" longcomment:"Overrides storage_critical_space_percent of [general] for this folder: below this free space the storage check reports the folder as critical.\nMust not be above the folder's low space limit.\n-1: never critical (only the low-space alert).\nDefault: 0 (the General setting)" toml:"storage_critical_space_percent"`
+	StorageLowSpacePercent      int `comment:"Free space in percent below which this folder gets a low-space alert. 0 uses the General setting, -1 = no space alerts for this folder."  displayname:"Low Space Alert (%)"      longcomment:"Overrides storage_low_space_percent of [general] for this folder: the scheduled storage check (interval_storage_check of the Default scheduler, Storage alert and Incidents) and the Storage Health page warn when the folder's drive has less free space than this, in percent of its size.\nUseful for a big drive that is meant to stay nearly full: e.g. 2 on a 20 TB drive still leaves 400 GB.\n-1 switches the space alerts of this folder off (an unreachable folder is still reported).\nDefault: 0 (the General setting)" toml:"storage_low_space_percent"`
+	StorageCriticalSpacePercent int `comment:"Free space in percent below which this folder gets a critical alert. 0 uses the General setting, -1 = no critical alert for this folder." displayname:"Critical Space Alert (%)" longcomment:"Overrides storage_critical_space_percent of [general] for this folder: below this free space the storage check reports the folder as critical.\nMust not be above the folder's low space limit.\n-1: never critical (only the low-space alert).\nDefault: 0 (the General setting)"                                                                                                                                                                                                                                                  toml:"storage_critical_space_percent"`
 	// AllowedVideoExtensions lists the allowed video file extensions
 	AllowedVideoExtensions []string `comment:"List of video file extensions that will be processed and renamed.\nThese files are considered main" displayname:"Video File Extensions" longcomment:"List of video file extensions that will be processed and renamed.\nThese files are considered main media files and will be renamed according to your naming scheme.\nInclude the dot (.) prefix for each extension.\nCommon video formats: .mkv, .mp4, .avi, .m4v, .wmv, .mov\nExample: ['.mkv', '.mp4', '.avi', '.m4v']" multiline:"true" toml:"allowed_video_extensions"`
 	// AllowedVideoExtensionsLen is the number of allowed video extensions
@@ -2362,7 +2368,13 @@ const (
 )
 
 // IndexerSearchModes are the valid search_mode values ("" = all).
-var IndexerSearchModes = []string{"", IndexerSearchAll, IndexerSearchManual, IndexerSearchAutomatic, IndexerSearchOff}
+var IndexerSearchModes = []string{
+	"",
+	IndexerSearchAll,
+	IndexerSearchManual,
+	IndexerSearchAutomatic,
+	IndexerSearchOff,
+}
 
 // UsedBy reports whether the indexer takes part in a search; scheduled is
 // true for searches the scheduler started.
@@ -2635,6 +2647,12 @@ type SchedulerConfig struct {
 	// CronSuggestions is the cron schedule of the Find Suggestions job
 	CronSuggestions string `comment:"Cron schedule of finding suggestions (suggestions_enabled) (alternative to interval)" displayname:"Find Suggestions Cron Schedule" longcomment:"Cron schedule of the scheduled job Find Suggestions (alternative to interval).\nExample: '0 4 * * *' for daily at 4 AM" toml:"cron_suggestions"`
 
+	// IntervalMusicAnalysis is the interval of the Analyze Music job
+	IntervalMusicAnalysis string `comment:"Time interval of analysing new songs (music_analysis).\nEmpty with an empty cron uses 30m; off switches it off" displayname:"Analyze Music Interval" longcomment:"Time interval of the scheduled job Analyze Music: analysing how the songs sound (music_analysis).\nRuns only with music_analysis. A run works for up to 29 minutes (beside the other jobs), the next one goes on with the rest.\nEmpty (with an empty cron) uses the default of 30m; 'off' switches the job off.\nExample: '30m'" toml:"interval_music_analysis"`
+
+	// CronMusicAnalysis is the cron schedule of the Analyze Music job
+	CronMusicAnalysis string `comment:"Cron schedule of analysing new songs (music_analysis) (alternative to interval)" displayname:"Analyze Music Cron Schedule" longcomment:"Cron schedule of the scheduled job Analyze Music (alternative to interval).\nExample: '*/30 0-6 * * *' for only at night" toml:"cron_music_analysis"`
+
 	// CronCacheRefresh is the cron schedule for cache refreshes
 	CronCacheRefresh string `comment:"Cron schedule for automatic cache refresh operations (alternative to interval).\nUse cron format for precise timing" displayname:"Cache Refresh Cron Schedule" longcomment:"Cron schedule for automatic cache refresh operations (alternative to interval).\nUse cron format for precise timing control instead of simple intervals.\nStandard cron format: 'minute hour day month weekday'\nCommon examples:\n- '0 */6 * * *': Every 6 hours\n- '0 2,8,14,20 * * *': 4 times daily at 2 AM, 8 AM, 2 PM, 8 PM\n- '0 3 * * *': Daily at 3 AM\nCache refreshes rebuild in-memory data from database for consistency.\nSchedule during lower usage periods to minimize performance impact.\nExample: '0 */6 * * *' for every 6 hours cache refresh" toml:"cron_cache_refresh"`
 }
@@ -2647,7 +2665,6 @@ type Conf struct {
 	Data any
 }
 
-// GetMediaListsEntryListID returns the index position of the list with the given
 // TitleRegionAllowed reports whether alternate titles of the region (IMDb
 // or Trakt country code) are wanted: metadata_title_languages lists it, or
 // is empty. UK stands for GB, which IMDb and Trakt write.
@@ -2668,6 +2685,7 @@ func (cfgp *MediaTypeConfig) TitleRegionAllowed(region string) bool {
 	return false
 }
 
+// GetMediaListsEntryListID returns the index position of the list with the given
 // name in the MediaTypeConfig. Returns -1 if no match is found.
 func (cfgp *MediaTypeConfig) GetMediaListsEntryListID(listname string) int {
 	if listname == "" {
@@ -2686,7 +2704,8 @@ func (cfgp *MediaTypeConfig) GetMediaListsEntryListID(listname string) int {
 	}
 
 	for listIndex := range cfgp.Lists {
-		if cfgp.Lists[listIndex].Name == listname || strings.EqualFold(cfgp.Lists[listIndex].Name, listname) {
+		if cfgp.Lists[listIndex].Name == listname ||
+			strings.EqualFold(cfgp.Lists[listIndex].Name, listname) {
 			return listIndex
 		}
 	}
@@ -2722,7 +2741,7 @@ func (l *ListsConfig) GetTmdbPages() int {
 // Otherwise returns empty string.
 func (list *MediaListsConfig) Getlistnamefilterignore() string {
 	if list.IgnoreMapListsLen >= 1 {
-		return (logger.JoinStrings("listname in (?", list.IgnoreMapListsQu, ") and "))
+		return logger.JoinStrings("listname in (?", list.IgnoreMapListsQu, ") and ")
 	}
 
 	return ""
@@ -2827,7 +2846,7 @@ func (ind *IndexersConfig) Getlistbyindexer() *ListsConfig {
 // are copied with rclone to a remote, and optionally removed locally later.
 type BackupTargetConfig struct {
 	// Name is the target's name.
-	Name string `comment:"Name of the backup target" displayname:"Name" longcomment:"Name of the backup target, shown on the Backups page.\nRenaming it starts the target anew: files are copied again." toml:"name"`
+	Name string `comment:"Name of the backup target" displayname:"Name" longcomment:"Name of the backup target, shown on the Backups page.\nRenamed on the Backup configuration page, its records move along; renamed in config.toml, the target starts anew." toml:"name"`
 
 	// Enabled switches the target on.
 	Enabled bool `comment:"Copy files to this target" displayname:"Enabled" longcomment:"Only enabled targets copy and remove files.\nDefault: false" toml:"enabled"`

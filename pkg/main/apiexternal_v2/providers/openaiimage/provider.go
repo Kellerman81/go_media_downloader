@@ -46,20 +46,28 @@ func NewProvider(baseURL, apiKey, userAgent string) *Provider {
 }
 
 type editResponse struct {
-	Data []struct {
-		B64  string `json:"b64_json"`
-		URL  string `json:"url"`
-		Text string `json:"revised_prompt"`
-	} `json:"data"`
-	Error *struct {
-		Message string `json:"message"`
-	} `json:"error"`
+	Data  []editResponseData `json:"data"`
+	Error *editResponseError `json:"error"`
+}
+
+type editResponseError struct {
+	Message string `json:"message"`
+}
+
+type editResponseData struct {
+	B64  string `json:"b64_json"`
+	URL  string `json:"url"`
+	Text string `json:"revised_prompt"`
 }
 
 // Edit sends a picture (PNG, JPEG or WebP; mime is its type) with the
 // prompt and returns the edited picture as the API sends it (PNG for
 // OpenAI).
-func (p *Provider) Edit(ctx context.Context, img []byte, mime, prompt, model string) ([]byte, error) {
+func (p *Provider) Edit(
+	ctx context.Context,
+	img []byte,
+	mime, prompt, model string,
+) ([]byte, error) {
 	var buf bytes.Buffer
 
 	mw := multipart.NewWriter(&buf)
@@ -104,7 +112,16 @@ func (p *Provider) Edit(ctx context.Context, img []byte, mime, prompt, model str
 	}
 
 	var res editResponse
-	if err := p.MakeRequestWithHeaders(ctx, http.MethodPost, "/images/edits", &buf, &res, nil, headers); err != nil {
+
+	if err := p.MakeRequestWithHeaders(
+		ctx,
+		http.MethodPost,
+		"/images/edits",
+		&buf,
+		&res,
+		nil,
+		headers,
+	); err != nil {
 		return nil, err
 	}
 

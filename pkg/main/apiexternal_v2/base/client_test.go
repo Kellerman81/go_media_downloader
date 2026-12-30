@@ -330,7 +330,14 @@ func TestRetriesTakeRateLimitSlots(t *testing.T) {
 		CircuitBreakerThreshold: 100,
 	})
 
-	if err := bc.MakeRequest(context.Background(), http.MethodGet, "/get", nil, nil, nil); err != nil {
+	if err := bc.MakeRequest(
+		context.Background(),
+		http.MethodGet,
+		"/get",
+		nil,
+		nil,
+		nil,
+	); err != nil {
 		t.Fatal(err)
 	}
 

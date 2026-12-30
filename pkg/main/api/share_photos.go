@@ -27,10 +27,15 @@ import (
 const shareKindPictures = "pictures"
 
 // shareSelection reads a link's selection; false for a broken one.
+//
+// Where the group has downloads switched off, a link doesn't hand out the
+// originals either.
 func shareSelection(s *database.ShareLink) (photoShareSelection, bool) {
 	var sel photoShareSelection
 
 	err := json.Unmarshal([]byte(s.Selection), &sel)
+
+	sel.Allowed = sel.Allowed && !groupNameDisables(pictureAccessName(sel.Group), groupDownload)
 
 	return sel, err == nil && sel.Group != ""
 }
@@ -62,7 +67,11 @@ func sharedPhotoOf(c *gin.Context) (*database.Picture, photoShareSelection, bool
 
 	if !database.Getdatarow[bool](
 		false,
-		logger.JoinStrings("select exists(select 1 from pictures p where ", where, " and p.id = ?)"),
+		logger.JoinStrings(
+			"select exists(select 1 from pictures p where ",
+			where,
+			" and p.id = ?)",
+		),
 		args...) {
 		c.AbortWithStatus(http.StatusNotFound)
 
@@ -86,6 +95,7 @@ func sharedDiary(c *gin.Context, q photoQuery, base string, d *photoDiaryShare) 
 
 	page, _ := strconv.Atoi(c.Query("page"))
 	pages := max(1, (len(days)+photoDiaryDays-1)/photoDiaryDays)
+
 	page = min(max(page, 0), pages-1)
 	days = days[min(page*photoDiaryDays, len(days)):min((page+1)*photoDiaryDays, len(days))]
 
@@ -138,7 +148,16 @@ func sharePhotosPage(c *gin.Context, s *database.ShareLink) {
 				html.H1(html.Class("h4 mb-1"), gomponents.Text(s.Title)),
 				html.Div(
 					html.Class("text-muted small"),
-					gomponents.Text(logger.JoinStrings(tf("%d pictures", total), " · ", tf("Available until %s", s.Expires().Local().Format("2006-01-02 15:04")))),
+					gomponents.Text(
+						logger.JoinStrings(
+							tf("%d pictures", total),
+							" · ",
+							tf(
+								"Available until %s",
+								s.Expires().Local().Format("2006-01-02 15:04"),
+							),
+						),
+					),
 				),
 			),
 			html.Input(
@@ -212,7 +231,7 @@ func HandleSharePhotoThumb(c *gin.Context) {
 
 func HandleSharePhotoView(c *gin.Context) {
 	if p, _, ok := sharedPhotoOf(c); ok {
-		servePhotoView(c, p)
+		servePhotoMade(c, p)
 	}
 }
 
@@ -234,6 +253,13 @@ func HandleSharePhotoOriginal(c *gin.Context) {
 	play := c.Query("play") == "1" && photos.IsVideo(p.Location)
 	if !sel.Allowed && !play || !photoFileExists(p) {
 		c.AbortWithStatus(http.StatusNotFound)
+
+		return
+	}
+
+	// Who may download gets the file anyway: no copy.
+	if !sel.Allowed {
+		servePhotoVideo(c, p)
 
 		return
 	}
@@ -276,7 +302,10 @@ func writePhotoZip(c *gin.Context, q photoQuery, title string) {
 		args...)
 
 	c.Header("Content-Type", "application/zip")
-	c.Header("Content-Disposition", attachment(logger.JoinStrings(logger.StringToSlug(title), ".zip")))
+	c.Header(
+		"Content-Disposition",
+		attachment(logger.JoinStrings(logger.StringToSlug(title), ".zip")),
+	)
 	c.Status(http.StatusOK)
 
 	zw := zip.NewWriter(c.Writer)
@@ -291,13 +320,27 @@ func writePhotoZip(c *gin.Context, q photoQuery, title string) {
 		for n := 2; used[strings.ToLower(name)]; n++ {
 			ext := filepath.Ext(name)
 
-			name = logger.JoinStrings(strings.TrimSuffix(name, ext), " (", strconv.Itoa(n), ")", ext)
+			name = logger.JoinStrings(
+				strings.TrimSuffix(name, ext),
+				" (",
+				strconv.Itoa(n),
+				")",
+				ext,
+			)
 		}
 
 		used[strings.ToLower(name)] = true
 
 		if err := zipFile(zw, rows[rowIndex].Location, name); err != nil {
-			logger.Logtype("warn", 0).Err(err).Str("file", rows[rowIndex].Location).Msg("Share link: ZIP")
+			// The download was cancelled.
+			if c.Request.Context().Err() != nil {
+				return
+			}
+
+			logger.Logtype("warn", 0).
+				Err(err).
+				Str("file", rows[rowIndex].Location).
+				Msg("Photos: ZIP")
 
 			continue
 		}

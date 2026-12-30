@@ -36,7 +36,10 @@ func renderTmdbDiscoverPage(value, media string) gomponents.Node {
 	card := func(title string, body ...gomponents.Node) gomponents.Node {
 		return html.Div(
 			html.Class("card mb-3"),
-			html.Div(html.Class("card-header py-2"), html.H6(html.Class("mb-0"), gomponents.Text(title))),
+			html.Div(
+				html.Class("card-header py-2"),
+				html.H6(html.Class("mb-0"), gomponents.Text(title)),
+			),
 			html.Div(append([]gomponents.Node{html.Class("card-body")}, body...)...),
 		)
 	}
@@ -69,7 +72,10 @@ func renderTmdbDiscoverPage(value, media string) gomponents.Node {
 			gomponents.Attr("data-td-set", key),
 			html.Div(
 				html.Class("d-flex align-items-center gap-2 mb-1"),
-				html.Label(html.Class("form-label fw-semibold mb-0 me-auto"), gomponents.Text(label)),
+				html.Label(
+					html.Class("form-label fw-semibold mb-0 me-auto"),
+					gomponents.Text(label),
+				),
 				mode,
 			),
 			html.Div(
@@ -110,16 +116,24 @@ func renderTmdbDiscoverPage(value, media string) gomponents.Node {
 	check := func(label, id string) gomponents.Node {
 		return html.Div(
 			html.Class("form-check form-check-inline"),
-			html.Input(html.Class("form-check-input"), html.Type("checkbox"), html.ID(id), gomponents.Attr("data-td-field", "")),
+			html.Input(
+				html.Class("form-check-input"),
+				html.Type("checkbox"),
+				html.ID(id),
+				gomponents.Attr("data-td-field", ""),
+			),
 			html.Label(html.Class("form-check-label"), html.For(id), gomponents.Text(label)),
 		)
 	}
 
 	var warning gomponents.Node
+
 	if tmdbDiscoverProvider() == nil {
 		warning = html.Div(
 			html.Class("alert alert-warning"),
-			gomponents.Text("No TMDb API key (themoviedb_apikey in General): genres, searching by name and the preview don't work; the parameters can still be edited."),
+			gomponents.Text(
+				"No TMDb API key (themoviedb_apikey in General): genres, searching by name and the preview don't work; the parameters can still be edited.",
+			),
 		)
 	}
 
@@ -134,26 +148,60 @@ func renderTmdbDiscoverPage(value, media string) gomponents.Node {
 			html.Class("row"),
 			html.Div(
 				html.Class("col-xl-7"),
-				card("What",
+				card(
+					"What",
 					html.Div(
 						html.Class("d-flex flex-wrap align-items-center gap-3 mb-3"),
 						html.Div(
 							html.Class("btn-group btn-group-sm"),
 							gomponents.Attr("role", "group"),
-							html.Input(html.Type("radio"), html.Class("btn-check"), html.Name("tdType"), html.ID("tdTypeMovie"), html.Value("movie"), gomponents.If(media == "movie", html.Checked())),
-							html.Label(html.Class("btn btn-outline-primary"), html.For("tdTypeMovie"), gomponents.Text("Movies")),
-							html.Input(html.Type("radio"), html.Class("btn-check"), html.Name("tdType"), html.ID("tdTypeTv"), html.Value("tv"), gomponents.If(media == "tv", html.Checked())),
-							html.Label(html.Class("btn btn-outline-primary"), html.For("tdTypeTv"), gomponents.Text("Series")),
+							html.Input(
+								html.Type("radio"),
+								html.Class("btn-check"),
+								html.Name("tdType"),
+								html.ID("tdTypeMovie"),
+								html.Value("movie"),
+								gomponents.If(media == "movie", html.Checked()),
+							),
+							html.Label(
+								html.Class("btn btn-outline-primary"),
+								html.For("tdTypeMovie"),
+								gomponents.Text("Movies"),
+							),
+							html.Input(
+								html.Type("radio"),
+								html.Class("btn-check"),
+								html.Name("tdType"),
+								html.ID("tdTypeTv"),
+								html.Value("tv"),
+								gomponents.If(media == "tv", html.Checked()),
+							),
+							html.Label(
+								html.Class("btn btn-outline-primary"),
+								html.For("tdTypeTv"),
+								gomponents.Text("Series"),
+							),
 						),
 						html.Div(
 							html.Class("d-flex align-items-center gap-2"),
-							html.Label(html.Class("small"), html.For("tdSort"), gomponents.Text("Sort by")),
-							html.Select(html.Class("form-select form-select-sm w-auto"), html.ID("tdSort"), gomponents.Attr("data-td-field", "")),
+							html.Label(
+								html.Class("small"),
+								html.For("tdSort"),
+								gomponents.Text("Sort by"),
+							),
+							html.Select(
+								html.Class("form-select form-select-sm w-auto"),
+								html.ID("tdSort"),
+								gomponents.Attr("data-td-field", ""),
+							),
 						),
 					),
 					html.Div(
 						html.Class("mb-1 d-flex align-items-center gap-2"),
-						html.Label(html.Class("form-label fw-semibold mb-0 me-auto"), gomponents.Text("Genres")),
+						html.Label(
+							html.Class("form-label fw-semibold mb-0 me-auto"),
+							gomponents.Text("Genres"),
+						),
 						html.Select(
 							html.Class("form-select form-select-sm w-auto"),
 							gomponents.Attr("data-td-mode", "genres"),
@@ -162,18 +210,50 @@ func renderTmdbDiscoverPage(value, media string) gomponents.Node {
 						),
 					),
 					html.Div(html.Class("d-flex flex-wrap gap-1 mb-1"), html.ID("tdGenres")),
-					html.Div(html.Class("form-text mb-3"), gomponents.Text("Click once to require a genre (with_genres), twice to exclude it (without_genres), a third time to clear it.")),
-					idSet("companies", "Companies (with_companies)", "Studios and production companies, e.g. Pixar, A24.", true),
+					html.Div(
+						html.Class("form-text mb-3"),
+						gomponents.Text(
+							"Click once to require a genre (with_genres), twice to exclude it (without_genres), a third time to clear it.",
+						),
+					),
+					idSet(
+						"companies",
+						"Companies (with_companies)",
+						"Studios and production companies, e.g. Pixar, A24.",
+						true,
+					),
 					html.Div(
 						gomponents.Attr("data-td-only", "movie"),
-						idSet("people", "People (with_people)", "Actors or crew: movies with any of them in the cast or crew. Movies only.", true),
+						idSet(
+							"people",
+							"People (with_people)",
+							"Actors or crew: movies with any of them in the cast or crew. Movies only.",
+							true,
+						),
 					),
 					html.Div(
 						gomponents.Attr("data-td-only", "tv"),
-						idSet("networks", "Networks (with_networks)", "TV networks by ID (TMDb has no network search: the ID is in the network's TMDb address, e.g. 213 = Netflix). Series only.", false, "or"),
+						idSet(
+							"networks",
+							"Networks (with_networks)",
+							"TV networks by ID (TMDb has no network search: the ID is in the network's TMDb address, e.g. 213 = Netflix). Series only.",
+							false,
+							"or",
+						),
 					),
-					idSet("keywords", "Keywords (with_keywords)", "TMDb keywords, e.g. christmas, based on novel or book.", true, "or"),
-					idSet("nokeywords", "Exclude keywords (without_keywords)", "Titles with any of these keywords are left out.", true),
+					idSet(
+						"keywords",
+						"Keywords (with_keywords)",
+						"TMDb keywords, e.g. christmas, based on novel or book.",
+						true,
+						"or",
+					),
+					idSet(
+						"nokeywords",
+						"Exclude keywords (without_keywords)",
+						"Titles with any of these keywords are left out.",
+						true,
+					),
 				),
 				card("Filters",
 					html.Div(
@@ -183,26 +263,50 @@ func renderTmdbDiscoverPage(value, media string) gomponents.Node {
 						field("Original language (e.g. en, de, ja)", "tdLang", "text", "en"),
 						field("Rating at least (0-10)", "tdVoteAvg", "number", "7"),
 						field("Votes at least", "tdVoteCount", "number", "100"),
-						html.Div(gomponents.Attr("data-td-only", "movie"), html.Class("col-sm-6 col-lg-4 mb-2 p-0"), field("Region (release dates of, e.g. US)", "tdRegion", "text", "")),
+						html.Div(
+							gomponents.Attr("data-td-only", "movie"),
+							html.Class("col-sm-6 col-lg-4 mb-2 p-0"),
+							field("Region (release dates of, e.g. US)", "tdRegion", "text", ""),
+						),
 						field("Runtime at least (min)", "tdRuntimeMin", "number", ""),
 						field("Runtime at most (min)", "tdRuntimeMax", "number", ""),
 					),
 					html.Div(
 						html.Class("mt-2"),
 						check("Include adult titles (include_adult)", "tdAdult"),
-						html.Span(gomponents.Attr("data-td-only", "movie"), check("Include videos (include_video)", "tdVideo")),
+						html.Span(
+							gomponents.Attr("data-td-only", "movie"),
+							check("Include videos (include_video)", "tdVideo"),
+						),
 					),
 					html.Div(
 						html.Class("mt-3"),
-						html.Label(html.Class("form-label small mb-0"), html.For("tdExtra"), gomponents.Text("Other parameters (kept as they are)")),
-						html.Input(html.Class("form-control form-control-sm font-monospace"), html.ID("tdExtra"), html.Type("text"), gomponents.Attr("data-td-field", ""), html.Placeholder("with_watch_providers=8&watch_region=US")),
+						html.Label(
+							html.Class("form-label small mb-0"),
+							html.For("tdExtra"),
+							gomponents.Text("Other parameters (kept as they are)"),
+						),
+						html.Input(
+							html.Class("form-control form-control-sm font-monospace"),
+							html.ID("tdExtra"),
+							html.Type("text"),
+							gomponents.Attr("data-td-field", ""),
+							html.Placeholder("with_watch_providers=8&watch_region=US"),
+						),
 					),
 				),
 			),
 			html.Div(
 				html.Class("col-xl-5"),
-				card("Parameters",
-					html.Label(html.Class("form-label small"), html.For("tdParams"), gomponents.Text("The value for tmdb_discover (editable: a change here fills the form)")),
+				card(
+					"Parameters",
+					html.Label(
+						html.Class("form-label small"),
+						html.For("tdParams"),
+						gomponents.Text(
+							"The value for tmdb_discover (editable: a change here fills the form)",
+						),
+					),
 					html.Textarea(
 						html.Class("form-control font-monospace mb-2"),
 						html.ID("tdParams"),
@@ -211,12 +315,26 @@ func renderTmdbDiscoverPage(value, media string) gomponents.Node {
 					),
 					html.Div(
 						html.Class("d-flex gap-2"),
-						html.Button(html.Type("button"), html.Class("btn btn-sm btn-primary"), html.ID("tdPreview"),
-							html.I(html.Class("fa-solid fa-eye me-1")), gomponents.Text("Preview")),
-						html.Button(html.Type("button"), html.Class("btn btn-sm btn-outline-secondary"), html.ID("tdCopy"),
-							html.I(html.Class("fa-solid fa-copy me-1")), gomponents.Text("Copy")),
-						html.Button(html.Type("button"), html.Class("btn btn-sm btn-outline-danger ms-auto"), html.ID("tdReset"),
-							gomponents.Text("Clear")),
+						html.Button(
+							html.Type("button"),
+							html.Class("btn btn-sm btn-primary"),
+							html.ID("tdPreview"),
+							html.I(html.Class("fa-solid fa-eye me-1")),
+							gomponents.Text("Preview"),
+						),
+						html.Button(
+							html.Type("button"),
+							html.Class("btn btn-sm btn-outline-secondary"),
+							html.ID("tdCopy"),
+							html.I(html.Class("fa-solid fa-copy me-1")),
+							gomponents.Text("Copy"),
+						),
+						html.Button(
+							html.Type("button"),
+							html.Class("btn btn-sm btn-outline-danger ms-auto"),
+							html.ID("tdReset"),
+							gomponents.Text("Clear"),
+						),
 					),
 					html.Div(html.Class("mt-3 small"), html.ID("tdPreviewOut")),
 				),
@@ -347,9 +465,12 @@ func HandleTmdbDiscoverPreview(c *gin.Context) {
 		}
 
 		total = res.TotalResults
+
 		items := res.Results
+
 		for itemIndex := range items {
 			r := items[itemIndex]
+
 			titles = append(titles, tmdbDiscoverTitle{Title: r.Name, Year: r.FirstAirDate.Year()})
 		}
 	} else {
@@ -361,10 +482,13 @@ func HandleTmdbDiscoverPreview(c *gin.Context) {
 		}
 
 		total = res.TotalResults
+
 		values := res.Results
+
 		for valueIndex := range values {
 			r := values[valueIndex]
 			year := r.Year
+
 			if year == 0 && !r.ReleaseDate.IsZero() {
 				year = r.ReleaseDate.Year()
 			}

@@ -2,6 +2,7 @@ package htmlxpath
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -727,5 +728,27 @@ func TestCreateEpisodePlot(t *testing.T) {
 
 	if loads != 1 {
 		t.Errorf("page budget ignored: %d loads", loads)
+	}
+}
+
+// TestCreateEpisodeDBWrite: a failed write is errDBWrite, which stops the
+// scrape when it hits every scene of a page.
+func TestCreateEpisodeDBWrite(t *testing.T) {
+	restore, err := database.UseMigratedTestDB("../../schema/db")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(restore)
+
+	if err := database.ExecNErr("alter table dbserie_episodes rename to gone"); err != nil {
+		t.Fatal(err)
+	}
+
+	s := &Scraper{config: &Config{SiteName: "site"}, dbserieID: 1}
+
+	err = s.createEpisode(context.Background(), "A", "https://site/a", time.Now(), "", "plot")
+	if !errors.Is(err, errDBWrite) {
+		t.Errorf("error %v is no errDBWrite", err)
 	}
 }

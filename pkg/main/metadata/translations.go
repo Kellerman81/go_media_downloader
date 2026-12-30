@@ -39,9 +39,30 @@ func TranslateMovie(ctx context.Context, m *database.Dbmovie) {
 	mediaType, titleField, overviewField, taglineField := "dbmovie", "title", "overview", "tagline"
 	for langIndex, lang := range langs {
 		tr := findTranslation(trs, lang)
-		database.SetTranslation(&mediaType, &m.ID, &titleField, &langs[langIndex], &tr.Title, m.Title)
-		database.SetTranslation(&mediaType, &m.ID, &overviewField, &langs[langIndex], &tr.Overview, m.Overview)
-		database.SetTranslation(&mediaType, &m.ID, &taglineField, &langs[langIndex], &tr.Tagline, m.Tagline)
+		database.SetTranslation(
+			&mediaType,
+			&m.ID,
+			&titleField,
+			&langs[langIndex],
+			&tr.Title,
+			m.Title,
+		)
+		database.SetTranslation(
+			&mediaType,
+			&m.ID,
+			&overviewField,
+			&langs[langIndex],
+			&tr.Overview,
+			m.Overview,
+		)
+		database.SetTranslation(
+			&mediaType,
+			&m.ID,
+			&taglineField,
+			&langs[langIndex],
+			&tr.Tagline,
+			m.Tagline,
+		)
 	}
 }
 
@@ -79,8 +100,22 @@ func TranslateSerie(ctx context.Context, s *database.Dbserie) {
 			continue
 		}
 
-		database.SetTranslation(&mediaType, &s.ID, &titleField, &langs[langIndex], &tr.Title, s.Seriename)
-		database.SetTranslation(&mediaType, &s.ID, &overviewField, &langs[langIndex], &tr.Overview, s.Overview)
+		database.SetTranslation(
+			&mediaType,
+			&s.ID,
+			&titleField,
+			&langs[langIndex],
+			&tr.Title,
+			s.Seriename,
+		)
+		database.SetTranslation(
+			&mediaType,
+			&s.ID,
+			&overviewField,
+			&langs[langIndex],
+			&tr.Overview,
+			s.Overview,
+		)
 
 		if len(episodes) == 0 {
 			continue
@@ -100,6 +135,7 @@ func TranslateSerie(ctx context.Context, s *database.Dbserie) {
 		byNumber := make(map[string]apiexternal_v2.EpisodeTranslation, len(eps))
 		for epIndex := range eps {
 			e := eps[epIndex]
+
 			byNumber[logger.JoinStrings(strconv.Itoa(e.Season), "x", strconv.Itoa(e.Episode))] = e
 		}
 
@@ -113,7 +149,14 @@ func TranslateSerie(ctx context.Context, s *database.Dbserie) {
 			}
 
 			tr := byNumber[logger.JoinStrings(strconv.Itoa(season), "x", strconv.Itoa(episode))]
-			database.SetTranslation(&episodeType, &e.ID, &titleField, &langs[langIndex], &tr.Title, e.Title)
+			database.SetTranslation(
+				&episodeType,
+				&e.ID,
+				&titleField,
+				&langs[langIndex],
+				&tr.Title,
+				e.Title,
+			)
 			database.SetTranslation(
 				&episodeType,
 				&e.ID,
@@ -203,7 +246,14 @@ func TranslateBook(ctx context.Context, b *database.Dbbook) map[string]string {
 
 	mediaType, titleField := "dbbook", "title"
 	for langIndex, lang := range langs {
-		database.SetTranslation(&mediaType, &b.ID, &titleField, &langs[langIndex], new(titles[lang]), b.Title)
+		database.SetTranslation(
+			&mediaType,
+			&b.ID,
+			&titleField,
+			&langs[langIndex],
+			new(titles[lang]),
+			b.Title,
+		)
 	}
 
 	return titles

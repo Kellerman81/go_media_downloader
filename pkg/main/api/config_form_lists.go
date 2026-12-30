@@ -17,7 +17,10 @@ func renderListsForm(idx int, configv *config.ListsConfig, csrfToken string) gom
 	group := logger.JoinStrings("lists_", strconv.Itoa(idx))
 
 	return renderOptimizedArrayItemForm("lists", configv.Name, "List", configv,
-		renderListsConfigSections(configv, group, comments, displayNames, csrfToken))
+		gomponents.Group([]gomponents.Node{
+			oldNameInput(group, configv.Name, false),
+			renderListsConfigSections(configv, group, comments, displayNames, csrfToken),
+		}))
 }
 
 // listsTestFields are the fields HandleTestListConnection reads, by name
@@ -52,9 +55,11 @@ func renderListsConfigSections(
 	return html.Div(
 		html.Class("accordion"),
 		html.ID(accordionId),
-
 		// Basic Settings
-		renderConfigGroupWithParent("Basic Settings", logger.JoinStrings("basic-lists-", configv.Name), true,
+		renderConfigGroupWithParent(
+			"Basic Settings",
+			logger.JoinStrings("basic-lists-", configv.Name),
+			true,
 			[]FormFieldDefinition{
 				{Name: "", Type: "removebutton", Value: "", Options: nil},
 				{
@@ -134,8 +139,12 @@ func renderListsConfigSections(
 						"options": {"", "import", "export", "both"},
 					}),
 				},
-			}, group, comments, displayNames, accordionId),
-
+			},
+			group,
+			comments,
+			displayNames,
+			accordionId,
+		),
 		// Source Configuration
 		renderConfigGroupWithParent(
 			"Source Configuration",
@@ -169,11 +178,13 @@ func renderListsConfigSections(
 			displayNames,
 			accordionId,
 		),
-
 		// Trakt Settings
 		renderConfigGroupWithParent(
 			"Trakt Settings",
-			logger.JoinStrings("trakt-lists-", strings.ReplaceAll(strings.ReplaceAll(configv.Name, " ", "-"), "_", "-")),
+			logger.JoinStrings(
+				"trakt-lists-",
+				strings.ReplaceAll(strings.ReplaceAll(configv.Name, " ", "-"), "_", "-"),
+			),
 			false,
 			[]FormFieldDefinition{
 				{Name: "TraktUsername", Type: "text", Value: configv.TraktUsername, Options: nil},
@@ -192,7 +203,6 @@ func renderListsConfigSections(
 			displayNames,
 			accordionId,
 		),
-
 		// Filter Settings
 		renderConfigGroupWithParent(
 			"Filter Settings",
@@ -214,11 +224,13 @@ func renderListsConfigSections(
 			displayNames,
 			accordionId,
 		),
-
 		// TMDB Settings
 		renderConfigGroupWithParent(
 			"TMDB Settings",
-			logger.JoinStrings("tmdb-lists-", strings.ReplaceAll(strings.ReplaceAll(configv.Name, " ", "-"), "_", "-")),
+			logger.JoinStrings(
+				"tmdb-lists-",
+				strings.ReplaceAll(strings.ReplaceAll(configv.Name, " ", "-"), "_", "-"),
+			),
 			false,
 			[]FormFieldDefinition{
 				{Name: "TmdbDiscover", Type: "array", Value: configv.TmdbDiscover, Options: nil},
@@ -236,7 +248,6 @@ func renderListsConfigSections(
 			displayNames,
 			accordionId,
 		),
-
 		// Media Server Settings
 		renderConfigGroupWithParent(
 			"Media Server Settings",
@@ -276,7 +287,6 @@ func renderListsConfigSections(
 			displayNames,
 			accordionId,
 		),
-
 		// Movie Scraper - Basic Configuration
 		renderConfigGroupWithParent(
 			"Movie Scraper - Basic Configuration",
@@ -319,7 +329,6 @@ func renderListsConfigSections(
 			displayNames,
 			accordionId,
 		),
-
 		// Movie Scraper - HTML/XPath Settings
 		renderConfigGroupWithParent(
 			"Movie Scraper - HTML/XPath Settings",
@@ -386,7 +395,6 @@ func renderListsConfigSections(
 			displayNames,
 			accordionId,
 		),
-
 		// Movie Scraper - Pagination Settings
 		renderConfigGroupWithParent(
 			"Movie Scraper - Pagination Settings",
@@ -423,7 +431,6 @@ func renderListsConfigSections(
 			displayNames,
 			accordionId,
 		),
-
 		// Movie Scraper - CSRF API Settings
 		renderConfigGroupWithParent(
 			"Movie Scraper - CSRF API Settings",
@@ -502,7 +509,6 @@ func renderListsConfigSections(
 			displayNames,
 			accordionId,
 		),
-
 		// Movie Scraper - Common Settings
 		renderConfigGroupWithParent(
 			"Movie Scraper - Common Settings",
@@ -531,7 +537,6 @@ func renderListsConfigSections(
 			displayNames,
 			accordionId,
 		),
-
 		// Mapped RSS feed (rssmapped)
 		renderConfigGroupWithParent(
 			"RSS Feed Mapping",
@@ -578,7 +583,6 @@ func renderListsConfigSections(
 			displayNames,
 			accordionId,
 		),
-
 		// Chart / Bestseller Scraper Settings
 		renderConfigGroupWithParent(
 			"Chart / Bestseller Scraper Settings",
@@ -643,11 +647,13 @@ func renderListsConfigSections(
 			displayNames,
 			accordionId,
 		),
-
 		// IRC Announce Settings
 		renderConfigGroupWithParent(
 			"IRC Announce Settings",
-			logger.JoinStrings("irc-", strings.ReplaceAll(strings.ReplaceAll(configv.Name, " ", "-"), "_", "-")),
+			logger.JoinStrings(
+				"irc-",
+				strings.ReplaceAll(strings.ReplaceAll(configv.Name, " ", "-"), "_", "-"),
+			),
 			false,
 			[]FormFieldDefinition{
 				{Name: "IRCServer", Type: "text", Value: configv.IRCServer, Options: nil},

@@ -5,8 +5,8 @@ package syncops
 // and handles the slice-valued map types. Returns true if the operation matched a supported type.
 func processSyncMapCheckExpires(syncMapInterface any, op SyncOperation) bool {
 	switch op.MapType {
-	case MapTypeString:
-		return syncMapMetaOp(syncMapInterface, func(s *SyncMap[[]string]) {
+	case MapTypeHash:
+		return syncMapMetaOp(syncMapInterface, func(s *SyncMap[[]uint64]) {
 			setExpired(op, s.CheckExpires(op.Key, op.Extend, op.Duration))
 		})
 
@@ -60,8 +60,8 @@ func deleteFunc[T any](syncMapInterface any, op SyncOperation) bool {
 // The filter function is applied to each value in the map, and matching entries are deleted.
 func processSyncMapDeleteFunc(syncMapInterface any, op SyncOperation) bool {
 	switch op.MapType {
-	case MapTypeString:
-		return deleteFunc[string](syncMapInterface, op)
+	case MapTypeHash:
+		return deleteFunc[uint64](syncMapInterface, op)
 	case MapTypeTwoString:
 		return deleteFunc[DbstaticTwoStringOneInt](syncMapInterface, op)
 	case MapTypeThreeString:
@@ -96,8 +96,8 @@ func deleteFuncExpires[T any](syncMapInterface any, op SyncOperation) bool {
 // The filter function receives the expiration timestamp (int64) and returns true for entries to delete.
 func processSyncMapDeleteFuncExpires(syncMapInterface any, op SyncOperation) bool {
 	switch op.MapType {
-	case MapTypeString:
-		return deleteFuncExpires[string](syncMapInterface, op)
+	case MapTypeHash:
+		return deleteFuncExpires[uint64](syncMapInterface, op)
 	case MapTypeTwoString:
 		return deleteFuncExpires[DbstaticTwoStringOneInt](syncMapInterface, op)
 	case MapTypeThreeString:
@@ -110,46 +110,46 @@ func processSyncMapDeleteFuncExpires(syncMapInterface any, op SyncOperation) boo
 	}
 }
 
-// processAtomicAppendString atomically appends a string value to a string slice in the sync map.
-// Only works with MapTypeString sync maps containing string slice values.
-func processAtomicAppendString(syncMapInterface any, op SyncOperation) bool {
-	if op.MapType != MapTypeString {
+// processAtomicAppendHash atomically appends a hash to a hash slice in the sync map.
+// Only works with MapTypeHash sync maps.
+func processAtomicAppendHash(syncMapInterface any, op SyncOperation) bool {
+	if op.MapType != MapTypeHash {
 		return false
 	}
 
-	syncMap, ok := syncMapInterface.(*SyncMap[[]string])
+	syncMap, ok := syncMapInterface.(*SyncMap[[]uint64])
 	if !ok {
 		return false
 	}
 
-	value, ok := op.Value.(string)
+	value, ok := op.Value.(uint64)
 	if !ok {
 		return false
 	}
 
-	AtomicAppendToStringSlice(syncMap, op.Key, value)
+	AtomicAppendToHashSlice(syncMap, op.Key, value)
 
 	return true
 }
 
-// processAtomicRemoveString atomically removes a string value from a string slice in the sync map.
-// Only works with MapTypeString sync maps containing string slice values.
-func processAtomicRemoveString(syncMapInterface any, op SyncOperation) bool {
-	if op.MapType != MapTypeString {
+// processAtomicRemoveHash atomically removes a hash from a hash slice in the sync map.
+// Only works with MapTypeHash sync maps.
+func processAtomicRemoveHash(syncMapInterface any, op SyncOperation) bool {
+	if op.MapType != MapTypeHash {
 		return false
 	}
 
-	syncMap, ok := syncMapInterface.(*SyncMap[[]string])
+	syncMap, ok := syncMapInterface.(*SyncMap[[]uint64])
 	if !ok {
 		return false
 	}
 
-	value, ok := op.Value.(string)
+	value, ok := op.Value.(uint64)
 	if !ok {
 		return false
 	}
 
-	AtomicRemoveFromStringSlice(syncMap, op.Key, value)
+	AtomicRemoveFromHashSlice(syncMap, op.Key, value)
 
 	return true
 }

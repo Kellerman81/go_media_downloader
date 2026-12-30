@@ -56,6 +56,7 @@ func NewWebKey() string {
 	b := make([]byte, 20)
 	for i := range b {
 		n, _ := rand.Int(rand.Reader, big.NewInt(int64(len(webKeyChars))))
+
 		b[i] = webKeyChars[n.Int64()]
 	}
 
@@ -72,6 +73,7 @@ func LoadCfgDB(reload bool) error {
 		fmt.Println(
 			"Config file not found. Creating a new default config file with a new random web password.",
 		)
+
 		// A fresh install may not have the config folder yet.
 		if err := os.MkdirAll(filepath.Dir(Configfile), 0o755); err != nil {
 			fmt.Println(err) //nolint:forbidigo // logger not initialized yet
@@ -175,7 +177,11 @@ func setupMediaTypeConfig(
 	snapshot *ConfigSnapshot,
 	refs *refResolver,
 ) {
-	owner := TemplateUse{Section: "media", Owner: logger.JoinStrings(prefix, mediaConfig.Name), Index: groupIndex}
+	owner := TemplateUse{
+		Section: "media",
+		Owner:   logger.JoinStrings(prefix, mediaConfig.Name),
+		Index:   groupIndex,
+	}
 
 	// Initialize maps
 	mediaConfig.DataMap = make(map[int]*MediaDataConfig, len(mediaConfig.Data))
@@ -185,7 +191,13 @@ func setupMediaTypeConfig(
 	for dataIndex := range mediaConfig.Data {
 		data := &mediaConfig.Data[dataIndex]
 
-		data.CfgPath = resolveRef(refs, snapshot.Path, "path", data.TemplatePath, withRow(owner, "data", dataIndex))
+		data.CfgPath = resolveRef(
+			refs,
+			snapshot.Path,
+			"path",
+			data.TemplatePath,
+			withRow(owner, "data", dataIndex),
+		)
 		mediaConfig.DataMap[dataIndex] = data
 	}
 
@@ -273,7 +285,13 @@ func setupMediaListConfig(
 		Row:     idxsub,
 	}
 
-	listConfig.CfgList = resolveRef(refs, snapshot.List, "list", listConfig.TemplateList, withField(owner, "template_list"))
+	listConfig.CfgList = resolveRef(
+		refs,
+		snapshot.List,
+		"list",
+		listConfig.TemplateList,
+		withField(owner, "template_list"),
+	)
 	listConfig.CfgQuality = resolveRef(
 		refs,
 		snapshot.Quality,
@@ -305,8 +323,11 @@ func setupMediaListConfig(
 
 	mediaConfig.ListsMapIdx[listConfig.Name] = idxsub
 
-	if !slices.Contains(mediaConfig.ListsQualities, listConfig.TemplateQuality) {
-		mediaConfig.ListsQualities = append(mediaConfig.ListsQualities, listConfig.TemplateQuality)
+	// The resolved name: template_quality matches case-insensitively, while
+	// GetSettingsQuality, which reads this list, looks names up exactly.
+	if listConfig.CfgQuality != nil &&
+		!slices.Contains(mediaConfig.ListsQualities, listConfig.CfgQuality.Name) {
+		mediaConfig.ListsQualities = append(mediaConfig.ListsQualities, listConfig.CfgQuality.Name)
 	}
 }
 
@@ -318,7 +339,14 @@ func setupMediaConfigLists(
 	refs *refResolver,
 ) {
 	for idxsub := range mediaConfig.Lists {
-		setupMediaListConfig(&mediaConfig.Lists[idxsub], mediaConfig, groupIndex, idxsub, snapshot, refs)
+		setupMediaListConfig(
+			&mediaConfig.Lists[idxsub],
+			mediaConfig,
+			groupIndex,
+			idxsub,
+			snapshot,
+			refs,
+		)
 	}
 }
 
@@ -753,6 +781,7 @@ func compactConfig(cnt []byte, skipComments, skipEmpty bool) []byte {
 		switch {
 		case depth > 0:
 			depth += tomlBracketDelta(trimmed)
+
 			out = append(out, line)
 
 		case strings.HasPrefix(trimmed, "#"):
@@ -768,7 +797,8 @@ func compactConfig(cnt []byte, skipComments, skipEmpty bool) []byte {
 
 		default:
 			key, value, ok := strings.Cut(trimmed, "=")
-			if ok && skipEmpty && tomlZeroValue(strings.TrimSpace(value)) && !strings.ContainsAny(key, "'\"") {
+			if ok && skipEmpty && tomlZeroValue(strings.TrimSpace(value)) &&
+				!strings.ContainsAny(key, "'\"") {
 				pending = pending[:0]
 
 				continue
@@ -815,6 +845,7 @@ func tomlBracketDelta(s string) int {
 			if c == quote {
 				quote = 0
 			}
+
 		case c == '\'' || c == '"':
 			quote = c
 		case c == '#':
@@ -945,6 +976,216 @@ func UpdateCfgEntryAny(configIn any) error {
 	})
 }
 
+// RenameAccount changes the settings that name an account (dlna_user,
+// watched_sync_user, filter_account of the exports) to its new name.
+func RenameAccount(from, to string) error {
+	return applyConfigChange("update", "account name", func(t *MainConfig) error {
+		rename := func(setting *string) {
+			if strings.EqualFold(strings.TrimSpace(*setting), from) {
+				*setting = to
+			}
+		}
+
+		rename(&t.General.DLNAUser)
+		rename(&t.General.WatchedSyncUser)
+
+		for i := range t.Export {
+			rename(&t.Export[i].FilterAccount)
+		}
+
+		return nil
+	})
+}
+
+// UpdateMediaCfg replaces the media groups. renamed holds the groups that got
+// another name (old to new, movie_EN): the backup targets, external sites and
+// exports follow in the same change (a target or site with an unknown group
+// would be refused). lists holds the renamed lists of a group (by its new
+// name), which the group's own settings and the exports refer to.
+func UpdateMediaCfg(media *MediaConfig, renamed map[string]string, lists map[string]map[string]string) error {
+	return applyConfigChange("update", "media", func(t *MainConfig) error {
+		t.Media = *media
+
+		renameMediaLists(t, lists)
+
+		// A new slice: the clone shares the old one with the live snapshot.
+		rename := func(old []string) []string {
+			groups := slices.Clone(old)
+			for groupIndex := range groups {
+				if name, ok := renamed[groups[groupIndex]]; ok {
+					groups[groupIndex] = name
+				}
+			}
+
+			return groups
+		}
+
+		for backupIndex := range t.Backup {
+			t.Backup[backupIndex].MediaGroups = rename(t.Backup[backupIndex].MediaGroups)
+		}
+
+		for exportIndex := range t.Export {
+			t.Export[exportIndex].SourceGroups = rename(t.Export[exportIndex].SourceGroups)
+		}
+
+		for siteIndex := range t.Sites {
+			s := &t.Sites[siteIndex]
+			prefix := SiteGroupPrefix[s.MediaType]
+
+			if name, ok := renamed[logger.JoinStrings(prefix, s.MediaGroup)]; ok {
+				s.MediaGroup = strings.TrimPrefix(name, prefix)
+			}
+		}
+
+		return nil
+	})
+}
+
+// renameMediaLists changes the settings that name a renamed list: of its
+// group (add_found_list, ignore_template_lists, replace_template_lists) and
+// source_lists of the exports.
+func renameMediaLists(t *MainConfig, lists map[string]map[string]string) {
+	if len(lists) == 0 {
+		return
+	}
+
+	kept := make(map[string]bool) // every list name there is now
+
+	for prefix, groups := range t.Media.groupsByPrefix() {
+		for i := range groups {
+			g := &groups[i]
+			for j := range g.Lists {
+				kept[strings.ToLower(g.Lists[j].Name)] = true
+			}
+
+			names := lists[logger.JoinStrings(prefix, g.Name)]
+			if len(names) == 0 {
+				continue
+			}
+
+			for j := range g.Data {
+				g.Data[j].AddFoundList = renamedName(g.Data[j].AddFoundList, names)
+			}
+
+			for j := range g.DataImport {
+				g.DataImport[j].AddFoundList = renamedName(g.DataImport[j].AddFoundList, names)
+			}
+
+			for j := range g.Lists {
+				g.Lists[j].IgnoreMapLists = renamedNames(g.Lists[j].IgnoreMapLists, names)
+				g.Lists[j].ReplaceMapLists = renamedNames(g.Lists[j].ReplaceMapLists, names)
+			}
+		}
+	}
+
+	for i := range t.Export {
+		var sources []string
+
+		add := func(name string) {
+			if !slices.Contains(sources, name) {
+				sources = append(sources, name)
+			}
+		}
+
+		for j := range t.Export[i].SourceLists {
+			name := t.Export[i].SourceLists[j]
+			found := false
+
+			for _, names := range lists {
+				if to := renamedName(name, names); to != name {
+					found = true
+
+					add(to)
+				}
+			}
+
+			// Another group can still have a list of the old name.
+			if !found || kept[strings.ToLower(name)] {
+				add(name)
+			}
+		}
+
+		t.Export[i].SourceLists = sources
+	}
+}
+
+// renamedName is the new name of an entry, or its name when it has none.
+func renamedName(name string, names map[string]string) string {
+	for from, to := range names {
+		if strings.EqualFold(from, name) {
+			return to
+		}
+	}
+
+	return name
+}
+
+// renamedNames returns a new slice: the clone shares the old one with the
+// live snapshot.
+func renamedNames(old []string, names map[string]string) []string {
+	out := slices.Clone(old)
+	for i := range out {
+		out[i] = renamedName(out[i], names)
+	}
+
+	return out
+}
+
+// groupsByPrefix are the media groups by the prefix of their full name.
+func (m *MediaConfig) groupsByPrefix() map[string][]MediaTypeConfig {
+	return map[string][]MediaTypeConfig{
+		"movie_": m.Movies, "serie_": m.Series, "book_": m.Books, "audiobook_": m.AudioBooks,
+		"music_": m.Music, ComicPrefix: m.Comics, PicturePrefix: m.Pictures, GamePrefix: m.Games,
+	}
+}
+
+// UpdateQualities replaces the quality profiles; the media groups and lists
+// follow the renamed ones (old to new) in the same change, or their
+// references would dangle and the change be refused.
+func UpdateQualities(qualities []QualityConfig, renamed map[string]string) error {
+	return applyConfigChange("update", "quality", func(t *MainConfig) error {
+		t.Quality = qualities
+
+		for _, groups := range t.Media.groupsByPrefix() {
+			for i := range groups {
+				g := &groups[i]
+
+				g.TemplateQuality = renamedName(g.TemplateQuality, renamed)
+
+				for j := range g.Lists {
+					g.Lists[j].TemplateQuality = renamedName(g.Lists[j].TemplateQuality, renamed)
+				}
+			}
+		}
+
+		return nil
+	})
+}
+
+// UpdateLists replaces the [[lists]] entries; the media groups' lists and
+// the exports follow the renamed ones (old to new).
+func UpdateLists(lists []ListsConfig, renamed map[string]string) error {
+	return applyConfigChange("update", "lists", func(t *MainConfig) error {
+		t.Lists = lists
+
+		for _, groups := range t.Media.groupsByPrefix() {
+			for i := range groups {
+				for j := range groups[i].Lists {
+					l := &groups[i].Lists[j]
+					l.TemplateList = renamedName(l.TemplateList, renamed)
+				}
+			}
+		}
+
+		for i := range t.Export {
+			t.Export[i].SourceList = renamedName(t.Export[i].SourceList, renamed)
+			t.Export[i].TargetList = renamedName(t.Export[i].TargetList, renamed)
+		}
+
+		return nil
+	})
+}
+
 // DeleteCfgEntry deletes the configuration entry with the given name (e.g.
 // "quality_HD", "music_Main"), validates the result, writes the config file
 // and publishes the new snapshot.
@@ -1056,9 +1297,15 @@ func ClearCfg(webKey string) {
 			MaxEntries:     100,
 			RssEntriesloop: 2,
 		}},
-		Lists: []ListsConfig{{
-			ListBaseSettings: ListBaseSettings{Name: "initial", ListType: "traktmovieanticipated", Limit: "20"},
-		}},
+		Lists: []ListsConfig{
+			{
+				ListBaseSettings: ListBaseSettings{
+					Name:     "initial",
+					ListType: "traktmovieanticipated",
+					Limit:    "20",
+				},
+			},
+		},
 		Media: MediaConfig{
 			Movies: []MediaTypeConfig{{
 				Name:              "initial",
@@ -1192,7 +1439,7 @@ func BackupConfig() (string, error) {
 
 	dest := logger.JoinStrings("./backup/config.toml.", time.Now().Format("20060102_150405"))
 
-	if err := os.WriteFile(dest, src, 0o600); err != nil {
+	if err := os.WriteFile(dest, src, 0o600); err != nil { //nolint:gosec // dest is ./backup plus a timestamp
 		return "", err
 	}
 

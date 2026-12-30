@@ -36,11 +36,22 @@ func TestStorageThresholds(t *testing.T) {
 	}
 	for testCaseIndex := range tcs {
 		tc := tcs[testCaseIndex]
-		p := &config.PathsConfig{StorageLowSpacePercent: tc.low, StorageCriticalSpacePercent: tc.critical}
+		p := &config.PathsConfig{
+			StorageLowSpacePercent:      tc.low,
+			StorageCriticalSpacePercent: tc.critical,
+		}
 
 		low, critical := storageThresholds(p, 10, 5)
 		if low != tc.wantLow || critical != tc.wantCritical {
-			t.Errorf("%d/%d: got %v/%v, want %v/%v", tc.low, tc.critical, low, critical, tc.wantLow, tc.wantCritical)
+			t.Errorf(
+				"%d/%d: got %v/%v, want %v/%v",
+				tc.low,
+				tc.critical,
+				low,
+				critical,
+				tc.wantLow,
+				tc.wantCritical,
+			)
 		}
 	}
 

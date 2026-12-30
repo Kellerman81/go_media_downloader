@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"math/bits"
 	"os"
 	"os/exec"
@@ -63,7 +64,7 @@ func loadDupHashes() map[string]uint64 {
 	dupHashMu.Lock()
 	defer dupHashMu.Unlock()
 
-	out := map[string]uint64{}
+	out := make(map[string]uint64)
 
 	if b, err := os.ReadFile(dupHashFile()); err == nil {
 		_ = json.Unmarshal(b, &out)
@@ -104,13 +105,17 @@ func pictureHashes(ctx context.Context, files []dupFile, pr *dupProgress) map[ui
 
 	cache := loadDupHashes()
 	key := func(f *dupFile) string {
-		return logger.JoinStrings(strconv.FormatUint(uint64(f.ID), 10), "-", strconv.FormatInt(f.Mtime, 36))
+		return logger.JoinStrings(
+			strconv.FormatUint(uint64(f.ID), 10),
+			"-",
+			strconv.FormatInt(f.Mtime, 36),
+		)
 	}
 
 	var (
 		mu     sync.Mutex
 		hashes = make(map[uint]uint64, len(files))
-		fresh  = map[string]uint64{}
+		fresh  = make(map[string]uint64)
 		jobs   = make(chan *dupFile)
 		wg     sync.WaitGroup
 	)
@@ -163,9 +168,7 @@ func pictureHashes(ctx context.Context, files []dupFile, pr *dupProgress) map[ui
 			}
 		}
 
-		for freshKey, h := range fresh {
-			keep[freshKey] = h
-		}
+		maps.Copy(keep, fresh)
 
 		saveDupHashes(keep)
 	}
@@ -180,7 +183,7 @@ func thumbHash(ctx context.Context, ffmpeg string, f *dupFile) (uint64, error) {
 	p := &database.Picture{ID: f.ID, Location: f.Location, FileMtime: f.Mtime}
 
 	thumb := photos.ThumbPath(p, photos.SizeGrid)
-	if _, err := os.Stat(thumb); err != nil {
+	if !photos.Made(thumb) {
 		// Made like the grid makes it: with the picture's orientation.
 		full, err := database.GetPicture(&f.ID)
 		if err != nil || full == nil {
@@ -258,7 +261,7 @@ func similarSets(ctx context.Context, files []dupFile, distance int, pr *dupProg
 		parent[parentIndex] = parentIndex
 	}
 
-	var find func(int) int = func(i int) int {
+	find := func(i int) int {
 		for parent[i] != i {
 			parent[i] = parent[parent[i]]
 			i = parent[i]
@@ -273,15 +276,17 @@ func similarSets(ctx context.Context, files []dupFile, distance int, pr *dupProg
 		}
 
 		for b := a + 1; b < len(hs); b++ {
-			if bits.OnesCount64(hs[a]^hs[b]) <= distance {
-				if ra, rb := find(a), find(b); ra != rb {
-					parent[rb] = ra
-				}
+			if bits.OnesCount64(hs[a]^hs[b]) > distance {
+				continue
+			}
+
+			if ra, rb := find(a), find(b); ra != rb {
+				parent[rb] = ra
 			}
 		}
 	}
 
-	groups := map[int][]dupFile{}
+	groups := make(map[int][]dupFile)
 	for elementIndex := range idx {
 		r := find(elementIndex)
 

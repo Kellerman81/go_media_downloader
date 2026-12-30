@@ -228,6 +228,7 @@ func musicProviderSelectCol(id string, providerKeys []string) gomponents.Node {
 
 	for providerKeyIndex := range providerKeys {
 		k := providerKeys[providerKeyIndex]
+
 		opts = append(opts, html.Option(html.Value(k), gomponents.Text(musicProviderLabel(k))))
 	}
 
@@ -278,7 +279,10 @@ func musicButtonCol(label, icon, onclick string) gomponents.Node {
 			html.Type("button"),
 			html.Class("btn btn-primary"),
 			gomponents.Attr("onclick", onclick),
-			html.I(html.Class(logger.JoinStrings(icon, " me-1")), gomponents.Attr("aria-hidden", "true")),
+			html.I(
+				html.Class(logger.JoinStrings(icon, " me-1")),
+				gomponents.Attr("aria-hidden", "true"),
+			),
 			gomponents.Text(label),
 		),
 	)
@@ -291,19 +295,34 @@ func musicFilterRow(prefix string) gomponents.Node {
 	rts := musicReleaseTypeOptions
 	for rtIndex := range rts {
 		rt := rts[rtIndex]
+
 		typeChecks = append(
 			typeChecks,
-			musicCheck(logger.JoinStrings(prefix, "_type_", rt), logger.JoinStrings(prefix, "_type"), rt, t(rt), false),
+			musicCheck(
+				logger.JoinStrings(prefix, "_type_", rt),
+				logger.JoinStrings(prefix, "_type"),
+				rt,
+				t(rt),
+				false,
+			),
 		)
 	}
 
 	formatChecks := make([]gomponents.Node, 0, len(musicFormatOptions))
 	items := musicFormatOptions
+
 	for itemIndex := range items {
 		f := items[itemIndex]
+
 		formatChecks = append(
 			formatChecks,
-			musicCheck(logger.JoinStrings(prefix, "_fmt_", f), logger.JoinStrings(prefix, "_format"), f, t(f), musicFormatDefaults[f]),
+			musicCheck(
+				logger.JoinStrings(prefix, "_fmt_", f),
+				logger.JoinStrings(prefix, "_format"),
+				f,
+				t(f),
+				musicFormatDefaults[f],
+			),
 		)
 	}
 
@@ -426,8 +445,10 @@ func releaseTitleLine(r *apiexternal_v2.ReleaseSearchResult) string {
 func releaseArtistLine(r *apiexternal_v2.ReleaseSearchResult) string {
 	names := make([]string, 0, len(r.Artists))
 	items := r.Artists
+
 	for itemIndex := range items {
 		a := items[itemIndex]
+
 		names = append(names, a.Name)
 	}
 
@@ -549,7 +570,10 @@ func SearchMusicMetadata(c *gin.Context) {
 	lists := haveLists(c, "music")
 
 	for resultIndex := range results {
-		nodes = append(nodes, createMusicResultCard(&results[resultIndex], haveAlbum(lists, &results[resultIndex])))
+		nodes = append(
+			nodes,
+			createMusicResultCard(&results[resultIndex], haveAlbum(lists, &results[resultIndex])),
+		)
 	}
 
 	renderMusicHTML(c, html.Div(nodes...))
@@ -602,7 +626,10 @@ func AddAlbumToDatabase(c *gin.Context) {
 			return
 		}
 
-		c.JSON(http.StatusOK, gin.H{"success": logger.JoinStrings(t("Added \""), release.Title, "\" to ", listName)})
+		c.JSON(
+			http.StatusOK,
+			gin.H{"success": logger.JoinStrings(t("Added \""), release.Title, "\" to ", listName)},
+		)
 
 		return
 	}
@@ -628,7 +655,10 @@ func AddAlbumToDatabase(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"success": logger.JoinStrings(t("Album added successfully to "), listName)})
+	c.JSON(
+		http.StatusOK,
+		gin.H{"success": logger.JoinStrings(t("Album added successfully to "), listName)},
+	)
 }
 
 // ---------------------------------------------------------------------------
@@ -680,15 +710,11 @@ func SearchMusicArtists(c *gin.Context) {
 	wg := pool.NewSizedGroup(maxConcurrentArtistPreviewFetches)
 
 	for artistIndex := range artists {
-		wg.Add()
-
-		go func() {
-			defer wg.Done()
-
+		wg.Go(func() {
 			result, _ := musicArtistReleases(ctx, provider, &artists[artistIndex], 5)
 
 			previews[artistIndex] = result
-		}()
+		})
 	}
 
 	wg.Wait()
@@ -701,7 +727,10 @@ func SearchMusicArtists(c *gin.Context) {
 	)
 
 	for artistIndex2 := range artists {
-		nodes = append(nodes, createArtistCard(mode, &artists[artistIndex2], previews[artistIndex2]))
+		nodes = append(
+			nodes,
+			createArtistCard(mode, &artists[artistIndex2], previews[artistIndex2]),
+		)
 	}
 
 	renderMusicHTML(c, html.Div(nodes...))
@@ -797,7 +826,9 @@ func createArtistCard(
 							if artist.Disambiguation != "" {
 								return html.Span(
 									html.Class("text-muted ms-2 small"),
-									gomponents.Text(logger.JoinStrings("(", artist.Disambiguation, ")")),
+									gomponents.Text(
+										logger.JoinStrings("(", artist.Disambiguation, ")"),
+									),
 								)
 							}
 
@@ -950,7 +981,11 @@ func ListArtistReleasesForSelection(c *gin.Context) {
 
 	releases, err := musicArtistReleases(ctx, provider, &artist, 200)
 	if err != nil {
-		renderMusicAlert(c, logger.JoinStrings(t("Failed to list releases: "), err.Error()), "danger")
+		renderMusicAlert(
+			c,
+			logger.JoinStrings(t("Failed to list releases: "), err.Error()),
+			"danger",
+		)
 
 		return
 	}
@@ -1146,7 +1181,10 @@ func SearchMusicSeriesMetadata(c *gin.Context) {
 	lists := haveLists(c, "music")
 
 	for resultIndex := range results {
-		nodes = append(nodes, createMusicResultCard(&results[resultIndex], haveAlbum(lists, &results[resultIndex])))
+		nodes = append(
+			nodes,
+			createMusicResultCard(&results[resultIndex], haveAlbum(lists, &results[resultIndex])),
+		)
 	}
 
 	renderMusicHTML(c, html.Div(nodes...))
@@ -1219,7 +1257,13 @@ func DiscoverSeriesAlbumsByName(c *gin.Context) {
 
 // renderMusicAlert writes a Bootstrap alert HTML fragment.
 func renderMusicAlert(c *gin.Context, msg, level string) {
-	renderMusicHTML(c, html.Div(html.Class(logger.JoinStrings("alert alert-", level, " mb-0")), gomponents.Text(msg)))
+	renderMusicHTML(
+		c,
+		html.Div(
+			html.Class(logger.JoinStrings("alert alert-", level, " mb-0")),
+			gomponents.Text(msg),
+		),
+	)
 }
 
 // renderMusicHTML renders a node as an HTML fragment response.

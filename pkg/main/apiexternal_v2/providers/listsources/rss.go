@@ -5,12 +5,13 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"io"
 	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // RSSMapping says where an RSS or Atom item keeps what a list needs. A
@@ -81,16 +82,19 @@ func rssItem(fields map[string]string, m RSSMapping, titleRe *regexp.Regexp) Ite
 
 	switch {
 	case titleRe != nil:
-		if sm := titleRe.FindStringSubmatch(title); sm != nil {
-			if i := titleRe.SubexpIndex("title"); i > 0 {
-				title = sm[i]
-			} else if len(sm) > 1 {
-				title = sm[1]
-			}
+		sm := titleRe.FindStringSubmatch(title)
+		if sm == nil {
+			break
+		}
 
-			if i := titleRe.SubexpIndex("year"); i > 0 {
-				it.Year, _ = strconv.Atoi(sm[i])
-			}
+		if i := titleRe.SubexpIndex("title"); i > 0 {
+			title = sm[i]
+		} else if len(sm) > 1 {
+			title = sm[1]
+		}
+
+		if i := titleRe.SubexpIndex("year"); i > 0 {
+			it.Year, _ = strconv.Atoi(sm[i])
 		}
 
 	case m.YearField == "":
@@ -187,7 +191,7 @@ func rssItems(r io.Reader) ([]map[string]string, error) {
 			name := strings.ToLower(t.Name.Local)
 			if cur == nil {
 				if name == "item" || name == "entry" {
-					cur = map[string]string{}
+					cur = make(map[string]string)
 					stack = stack[:0]
 				}
 
@@ -200,6 +204,7 @@ func rssItems(r io.Reader) ([]map[string]string, error) {
 			for valueIndex := range values {
 				a := values[valueIndex]
 				key := logger.JoinStrings(name, "@", strings.ToLower(a.Name.Local))
+
 				if _, ok := cur[key]; !ok {
 					cur[key] = a.Value
 				}
@@ -227,10 +232,13 @@ func rssItems(r io.Reader) ([]map[string]string, error) {
 
 			stack = stack[:len(stack)-1]
 
-			if v := strings.TrimSpace(o.text.String()); v != "" {
-				if _, ok := cur[o.name]; !ok {
-					cur[o.name] = v
-				}
+			v := strings.TrimSpace(o.text.String())
+			if v == "" {
+				break
+			}
+
+			if _, ok := cur[o.name]; !ok {
+				cur[o.name] = v
 			}
 		}
 	}

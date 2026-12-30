@@ -2,7 +2,6 @@ package mediatype
 
 import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
-
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 

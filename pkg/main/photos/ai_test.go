@@ -3,9 +3,11 @@ package photos
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -171,7 +173,11 @@ func TestAnalyzeAll(t *testing.T) {
 
 	for picIndex2 := range pics {
 		if !slices.Contains(tagsOf(pics[picIndex2].ID, "person"), "Anna") {
-			t.Errorf("picture %d not tagged Anna: %v", picIndex2, tagsOf(pics[picIndex2].ID, "person"))
+			t.Errorf(
+				"picture %d not tagged Anna: %v",
+				picIndex2,
+				tagsOf(pics[picIndex2].ID, "person"),
+			)
 		}
 	}
 
@@ -202,7 +208,10 @@ func TestZeroShotNothingSure(t *testing.T) {
 		t.Errorf("got %v", got)
 	}
 
-	if !strings.Contains(logger.JoinStringsSep(zeroShot(labels[3], labels), ","), ContentLabels[3].Key) {
+	if !strings.Contains(
+		logger.JoinStringsSep(zeroShot(labels[3], labels), ","),
+		ContentLabels[3].Key,
+	) {
 		t.Error("clear match missing")
 	}
 }
@@ -298,5 +307,91 @@ func TestMoveFace(t *testing.T) {
 			m[0] < 0.7 {
 			t.Errorf("Ben: %d faces, mean %v", p.Faces, m)
 		}
+	}
+}
+
+// TestAnalyzePictureBrokenFile: a picture that can't be decoded is a
+// picture error, which doesn't count toward stopping the run.
+func TestAnalyzePictureBrokenFile(t *testing.T) {
+	bad := filepath.Join(t.TempDir(), "bad.jpg")
+	if err := os.WriteFile(bad, []byte("not a picture"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var persons []*person
+
+	err := analyzePicture(
+		context.Background(),
+		immichml.New("http://127.0.0.1:1"),
+		&database.Picture{Location: bad},
+		nil,
+		&persons,
+	)
+
+	var pe *pictureError
+	if !errors.As(err, &pe) {
+		t.Errorf("error %v is no picture error", err)
+	}
+}
+
+// TestAnalyzeAllFailedLast: pictures the service failed on before don't stop
+// the run before the new ones.
+func TestAnalyzeAllFailedLast(t *testing.T) {
+	needFFmpeg(t)
+
+	restore, err := database.UseMigratedTestDB("../schema/db")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(restore)
+
+	// The first picture is answered, every later one is an error.
+	fake := fakeImmich(t, nil)
+	defer fake.Close()
+
+	images := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.FormValue("text") == "" {
+			if images++; images > 1 {
+				http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+				return
+			}
+		}
+
+		fake.Config.Handler.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+
+	root := t.TempDir()
+	names := []string{"a.jpg", "b.jpg", "c.jpg", "d.jpg"}
+	for i := range names {
+		copyFile(t, "testdata/sample.jpg", filepath.Join(root, names[i]))
+	}
+
+	ScanGroup(context.Background(), &config.MediaTypeConfig{
+		Name: "family",
+		Data: []config.MediaDataConfig{{CfgPath: &config.PathsConfig{Path: root}}},
+	})
+
+	pics := database.PicturesToAnalyze(new(10))
+	if len(pics) != 4 {
+		t.Fatalf("to analyse: %d", len(pics))
+	}
+
+	// All but the last in line failed before.
+	for i := range pics[:3] {
+		database.SetPictureAIState(&pics[i].ID, new(2))
+	}
+
+	analyzeWith(context.Background(), srv.URL)
+
+	if state := database.Getdatarow[int](false,
+		"select ai_state from pictures where id = ?", &pics[3].ID); state != 1 {
+		t.Errorf("the new picture wasn't analysed: state %d", state)
+	}
+
+	if images != 4 {
+		t.Errorf("%d pictures sent, want 4", images)
 	}
 }

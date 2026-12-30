@@ -80,8 +80,17 @@ func TestCleanupFileCache(t *testing.T) {
 
 	covers := coverCacheDir()
 	items2 := []string{
-		"movie-1.jpg", "movie-1-t400.jpg", "movie-2.jpg", "movie-2-t400.jpg", "movie-3.jpg", "series-1.png",
-		"epthumb-7.jpg", "epthumb-8.jpg", "audiobook-5.jpg", "notes.txt", "movie-1-123.tmp",
+		"movie-1.jpg",
+		"movie-1-t400.jpg",
+		"movie-2.jpg",
+		"movie-2-t400.jpg",
+		"movie-3.jpg",
+		"series-1.png",
+		"epthumb-7.jpg",
+		"epthumb-8.jpg",
+		"audiobook-5.jpg",
+		"notes.txt",
+		"movie-1-123.tmp",
 	}
 	for items2Index := range items2 {
 		n := items2[items2Index]
@@ -251,7 +260,9 @@ func TestCleanupAgedKaraoke(t *testing.T) {
 	g.CoverCacheDir = filepath.Join(root, "covers")
 	g.CacheKeepDays = []string{"karaoke=10", "subs=10"}
 	g.KaraokeSeparationURL = "http://127.0.0.1:1/"
-	t.Cleanup(func() { g.CoverCacheDir, g.CacheKeepDays, g.KaraokeSeparationURL = oldDir, oldKeep, oldURL })
+	t.Cleanup(
+		func() { g.CoverCacheDir, g.CacheKeepDays, g.KaraokeSeparationURL = oldDir, oldKeep, oldURL },
+	)
 
 	now := time.Now()
 	old, recent := now.AddDate(0, 0, -20), now.AddDate(0, 0, -2)
@@ -306,7 +317,11 @@ func TestCleanupAgedKaraoke(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err := precacheFile(context.Background(), precacheTask{kind: config.PrecacheKaraoke}, precacheItem{Path: song})
+	err := precacheFile(
+		context.Background(),
+		precacheTask{kind: config.PrecacheKaraoke},
+		precacheItem{Path: song},
+	)
 	if _, started := karaokeJobs.Load(stem); err != nil || started {
 		t.Errorf("marked song: err %v, separation started %v", err, started)
 	}

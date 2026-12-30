@@ -1,6 +1,7 @@
 package api
 
 import (
+	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"net/http"
 	"strings"
 	"testing"
@@ -27,8 +28,13 @@ func TestOPDS(t *testing.T) {
 	body := w.Body.String()
 
 	wants := []string{
-		"<title>Novel</title>", "<name>Writer</name>", `href="/opds/file/51/novel.epub"`,
-		`type="application/epub+zip"`, `href="/opds/cover/1"`, "A story", "<opensearch:totalResults>1<",
+		"<title>Novel</title>",
+		"<name>Writer</name>",
+		`href="/opds/file/51/novel.epub"`,
+		`type="application/epub+zip"`,
+		`href="/opds/cover/1"`,
+		"A story",
+		"<opensearch:totalResults>1<",
 	}
 	for wantIndex := range wants {
 		want := wants[wantIndex]
@@ -40,8 +46,12 @@ func TestOPDS(t *testing.T) {
 	// Comics: their group, in the search and recently added, downloads.
 	w = f.do(t, http.MethodGet, "/opds/group/comic_C", nil, admin)
 	items := []string{
-		"<title>Saga #2</title>", `href="/opds/file/c61/saga%202.cbz"`, `type="application/vnd.comicbook+zip"`,
-		`href="/opds/cover/c1"`, "<dc:publisher>Image<", "urn:gmd:comic:1",
+		"<title>Saga #2</title>",
+		`href="/opds/file/c61/saga%202.cbz"`,
+		`type="application/vnd.comicbook+zip"`,
+		`href="/opds/cover/c1"`,
+		"<dc:publisher>Image<",
+		"urn:gmd:comic:1",
 	}
 	for itemIndex := range items {
 		want := items[itemIndex]
@@ -147,6 +157,21 @@ func TestOPDS(t *testing.T) {
 	); w.Code != http.StatusOK ||
 		w.Body.String() != "data of novel.epub" {
 		t.Fatalf("download: %d %q", w.Code, w.Body)
+	}
+
+	// The group's disable_download covers the reader apps too.
+	if g := config.GetSettingsMedia("book_B"); g != nil {
+		g.DisableDownload = true
+
+		w := f.do(t, http.MethodGet, "/opds/file/51/novel.epub", nil, admin)
+
+		g.DisableDownload = false
+
+		if w.Code != http.StatusNotFound {
+			t.Errorf("download with disable_download: %d", w.Code)
+		}
+	} else {
+		t.Error("no group book_B")
 	}
 
 	// anna has no book group.

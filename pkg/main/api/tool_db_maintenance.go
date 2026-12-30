@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
-
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
@@ -93,14 +92,20 @@ func renderDatabaseMaintenancePage(csrfToken string) gomponents.Node {
 						html.Button(
 							html.Class("btn btn-outline-primary mb-2"),
 							gomponents.Text("Copy to MySQL"),
-							html.Title("Copies data.db and imdb.db into the MySQL databases of database_dsn and imdb_database_dsn (replacing their content). Then set database_type to mysql and restart."),
+							html.Title(
+								"Copies data.db and imdb.db into the MySQL databases of database_dsn and imdb_database_dsn (replacing their content). Then set database_type to mysql and restart.",
+							),
 							html.Type("button"),
 							hx.Target("#maintenanceResults"),
 							hx.Swap("innerHTML"),
 							hx.Post("/admin/dbmaintenance"),
-							hx.Headers(logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}")),
+							hx.Headers(
+								logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}"),
+							),
 							hx.Vals("{\"action\": \"copymysql\"}"),
-							hx.Confirm("Copy the databases into MySQL? What the MySQL databases hold now is replaced."),
+							hx.Confirm(
+								"Copy the databases into MySQL? What the MySQL databases hold now is replaced.",
+							),
 						),
 					),
 				),
@@ -186,7 +191,9 @@ func renderDatabaseMaintenancePage(csrfToken string) gomponents.Node {
 								hx.Target("#maintenanceResults"),
 								hx.Swap("innerHTML"),
 								hx.Post("/admin/dbmaintenance"),
-								hx.Headers(logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}")),
+								hx.Headers(
+									logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}"),
+								),
 								hx.Include("#oldJobsForm"),
 								hx.Vals("{\"action\": \"removeoldjobs\"}"),
 							),
@@ -214,6 +221,7 @@ func renderDatabaseMaintenancePage(csrfToken string) gomponents.Node {
 									options := make([]gomponents.Node, 0, len(tableNames))
 									for tableNameIndex2 := range tableNames {
 										table := tableNames[tableNameIndex2]
+
 										options = append(
 											options,
 											html.Option(html.Value(table), gomponents.Text(table)),
@@ -231,7 +239,9 @@ func renderDatabaseMaintenancePage(csrfToken string) gomponents.Node {
 							hx.Target("#maintenanceResults"),
 							hx.Swap("innerHTML"),
 							hx.Post("/admin/dbmaintenance"),
-							hx.Headers(logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}")),
+							hx.Headers(
+								logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}"),
+							),
 							hx.Include("#clearTableForm"),
 							hx.Vals("{\"action\": \"clear\"}"),
 							hx.Confirm(
@@ -256,6 +266,7 @@ func renderDatabaseMaintenancePage(csrfToken string) gomponents.Node {
 									options := make([]gomponents.Node, 0, len(tableNames))
 									for tableNameIndex := range tableNames {
 										table := tableNames[tableNameIndex]
+
 										options = append(
 											options,
 											html.Option(html.Value(table), gomponents.Text(table)),
@@ -284,7 +295,9 @@ func renderDatabaseMaintenancePage(csrfToken string) gomponents.Node {
 							hx.Target("#maintenanceResults"),
 							hx.Swap("innerHTML"),
 							hx.Post("/admin/dbmaintenance"),
-							hx.Headers(logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}")),
+							hx.Headers(
+								logger.JoinStrings("{\"X-CSRF-Token\": \"", csrfToken, "\"}"),
+							),
 							hx.Include("#deleteRecordForm"),
 							hx.Vals("{\"action\": \"delete\"}"),
 							hx.Confirm(
@@ -460,7 +473,10 @@ func HandleDatabaseMaintenance(c *gin.Context) {
 				html.I(html.Class("fas fa-clock me-2")),
 				html.Small(
 					gomponents.Text(
-						logger.JoinStrings("Operation completed at: ", time.Now().Format("2006-01-02 15:04:05")),
+						logger.JoinStrings(
+							"Operation completed at: ",
+							time.Now().Format("2006-01-02 15:04:05"),
+						),
 					),
 				),
 			),
@@ -548,7 +564,11 @@ func performRepairAudioRootpaths(apply bool) (string, string) {
 	)
 
 	if len(res.Changes) == 0 {
-		return logger.JoinStrings("✅ All album/audiobook/book rootpaths match their files' folders - ", summary, "."), "success"
+		return logger.JoinStrings(
+			"✅ All album/audiobook/book rootpaths match their files' folders - ",
+			summary,
+			".",
+		), "success"
 	}
 
 	const maxSamples = 10
@@ -587,7 +607,7 @@ func performIntegrityCheck(_ *gin.Context) (string, string) {
 		return "✅ Database integrity check completed. No issues found.", "success"
 	}
 
-	return fmt.Sprintf("⚠️ Database integrity issues found: %s", results), "warning"
+	return "⚠️ Database integrity issues found: " + results, "warning"
 }
 
 func performBackup(_ *gin.Context) (string, string) {
@@ -615,17 +635,17 @@ func performBackup(_ *gin.Context) (string, string) {
 
 	err := database.Backup(&backupto, config.GetSettingsGeneral().MaxDatabaseBackups)
 	if err != nil {
-		return fmt.Sprintf("❌ Database backup failed: %s", err.Error()), "danger"
+		return "❌ Database backup failed: " + err.Error(), "danger"
 	}
 
-	return fmt.Sprintf("✅ Database backup created successfully at: %s", backupto), "success"
+	return "✅ Database backup created successfully at: " + backupto, "success"
 }
 
 func performVacuum(_ *gin.Context) (string, string) {
 	// Call the actual vacuum function
 	err := database.ExecNErr("VACUUM")
 	if err != nil {
-		return fmt.Sprintf("❌ Database vacuum failed: %s", err.Error()), "danger"
+		return "❌ Database vacuum failed: " + err.Error(), "danger"
 	}
 
 	return "✅ Database vacuum completed. Storage optimized.", "success"
@@ -670,6 +690,7 @@ func performCopyToMySQL() (string, string) {
 		}
 
 		var rows int64
+
 		for _, n := range counts {
 			rows += n
 		}
@@ -710,7 +731,7 @@ func performRemoveOldJobs(c *gin.Context) (string, string) {
 
 	res, err := database.DeleteRow("job_histories", "created_at < ?", &scantime)
 	if err != nil {
-		return fmt.Sprintf("❌ Failed to remove old jobs: %s", err.Error()), "danger"
+		return "❌ Failed to remove old jobs: " + err.Error(), "danger"
 	}
 
 	var removed int64
@@ -775,7 +796,10 @@ func performDeleteRecord(c *gin.Context) (string, string) {
 	}
 
 	// Call the actual delete record function (same as apiDBDelete)
-	err := database.ExecNErr(logger.JoinStrings("DELETE FROM ", tableName, " WHERE id = ?"), &recordID)
+	err := database.ExecNErr(
+		logger.JoinStrings("DELETE FROM ", tableName, " WHERE id = ?"),
+		&recordID,
+	)
 	if err != nil {
 		return fmt.Sprintf(
 			"❌ Failed to delete record %s from table '%s': %s",

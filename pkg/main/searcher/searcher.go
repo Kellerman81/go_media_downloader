@@ -262,6 +262,7 @@ func allSearchTitles(title string, alts []syncops.DbstaticTwoStringOneInt) []str
 
 	add := func(t string) {
 		logger.StringRemoveAllRunesP(&t, '&', '(', ')')
+
 		if t = strings.Join(strings.Fields(t), " "); t == "" {
 			return
 		}
@@ -539,7 +540,8 @@ func (s *ConfigSearcher) searchindexers(ctx context.Context, userss bool, p *sea
 			continue
 		}
 
-		if indcfgIndex < len(s.Quality.Indexer) && !s.Quality.Indexer[indcfgIndex].UsedBy(scheduled) {
+		if indcfgIndex < len(s.Quality.Indexer) &&
+			!s.Quality.Indexer[indcfgIndex].UsedBy(scheduled) {
 			continue
 		}
 
@@ -614,7 +616,7 @@ func (s *ConfigSearcher) searchindexers(ctx context.Context, userss bool, p *sea
 	// Check if ALL indexers failed or just SOME
 	if atomic.LoadInt32(&s.Done) == 0 {
 		// All indexers failed
-		logger.Logtype("error", 2).
+		logger.Logtype(logger.ErrorLevel(errjobs), 2).
 			Str("search_type", s.searchActionType).
 			Str("quality", s.Quality.Name).
 			Err(errjobs).
@@ -652,7 +654,8 @@ func (s *ConfigSearcher) searchnameid(
 	// Query-only media types (books, audiobooks, music) always use query search
 	// as they don't have IMDB/TVDB IDs for ID-based search.
 	// HasSearchID checks if the entry has a valid search ID for the media type.
-	idsearch := mediatype.SupportsIDSearch(s.Cfgp.IsType) && mediatype.HasSearchID(s.Cfgp.IsType, &p.e)
+	idsearch := mediatype.SupportsIDSearch(s.Cfgp.IsType) &&
+		mediatype.HasSearchID(s.Cfgp.IsType, &p.e)
 	usequerysearch := !idsearch
 
 	// Collect this indexer's results in a goroutine-local slice so result-count
@@ -847,7 +850,8 @@ func (s *ConfigSearcher) performTitleSearch(
 	var err error
 
 	// Primary title search
-	if !altOnly && (p.titlesearch || s.Quality.BackupSearchForTitle) {
+	primarySearched := !altOnly && (p.titlesearch || s.Quality.BackupSearchForTitle)
+	if primarySearched {
 		// Use SearchFor if populated (includes artist/author for music/books/audiobooks),
 		// otherwise fall back to WantedTitle
 		searchQuery := p.e.WantedTitle
@@ -875,7 +879,11 @@ func (s *ConfigSearcher) performTitleSearch(
 	if !altOnly && mediatype.SupportsAbsoluteEpisode(s.Cfgp.IsType) &&
 		p.e.Info.AbsoluteEpisode > 0 {
 		// Build search string with absolute episode number (e.g., "Series Name E643")
-		absoluteSearch := logger.JoinStrings(p.e.WantedTitle, " E", strconv.Itoa(p.e.Info.AbsoluteEpisode))
+		absoluteSearch := logger.JoinStrings(
+			p.e.WantedTitle,
+			" E",
+			strconv.Itoa(p.e.Info.AbsoluteEpisode),
+		)
 		// A failed title search must not be masked by a later successful query.
 		if errsub := s.executeQuerySearch(
 			ctx,
@@ -896,12 +904,12 @@ func (s *ConfigSearcher) performTitleSearch(
 
 	// Alternative title search
 	if s.Quality.BackupSearchForAlternateTitle && len(p.sourcealttitles) > 0 {
-		// Track word sets of already-searched titles to skip redundant searches
-		// Optimized: Pre-allocate with exact capacity needed
-		searchedWordSets := make([][]string, 1, len(p.sourcealttitles)+1)
-
-		// Add the primary title's word set as first element
-		searchedWordSets[0] = titleToWordSet(p.e.WantedTitle)
+		// Word sets of the titles already searched, to skip redundant
+		// searches. The primary title counts only when it was searched.
+		searchedWordSets := make([][]string, 0, len(p.sourcealttitles)+1)
+		if primarySearched {
+			searchedWordSets = append(searchedWordSets, titleToWordSet(p.e.WantedTitle))
+		}
 
 		// Cache wanted title for comparison
 		wantedTitle := p.e.WantedTitle
@@ -966,7 +974,15 @@ func (s *ConfigSearcher) searchChosenTitles(
 		searchstr := s.searchTitles[i]
 		logger.StringRemoveAllRunesP(&searchstr, '&', '(', ')')
 
-		if errsub := s.executeQuerySearch(ctx, p, indcfg, cats, searchstr, "Chosen Title", results); errsub == nil {
+		if errsub := s.executeQuerySearch(
+			ctx,
+			p,
+			indcfg,
+			cats,
+			searchstr,
+			"Chosen Title",
+			results,
+		); errsub == nil {
 			if s.Quality.CheckUntilFirstFound && len(results.Arr) > 0 {
 				break
 			}
@@ -1131,6 +1147,7 @@ func homeReleaseFrom(
 ) (time.Time, bool) {
 	home := ""
 	items := []string{digital, physical}
+
 	for itemIndex := range items {
 		d := items[itemIndex]
 		if len(d) == 10 && (home == "" || d < home) {
@@ -1198,7 +1215,9 @@ func (s *ConfigSearcher) checkNzbContents(
 	}
 
 	if r, ok := rejectedNZBs.Load(entry.NZB.DownloadURL); ok {
-		return r.(string)
+		if reason, ok := r.(string); ok {
+			return reason
+		}
 	}
 
 	contents, err := providers.EnsureIndexer(entry.NZB.Indexer).
@@ -1236,8 +1255,13 @@ func nzbContentsReason(contents newznab.NZBContents, blocked []string) string {
 	for itemIndex := range items {
 		f := items[itemIndex]
 		ext := strings.ToLower(filepath.Ext(f))
+
 		if ext != "" && logger.SlicesContainsI(blocked, ext) {
-			return logger.JoinStrings("the NZB contains ", filepath.Base(f), " (blocked_release_files)")
+			return logger.JoinStrings(
+				"the NZB contains ",
+				filepath.Base(f),
+				" (blocked_release_files)",
+			)
 		}
 	}
 
@@ -1528,7 +1552,10 @@ func (s *ConfigSearcher) searchparse(
 			s.processedNorm[normalizedTitleKey(entry.NZB.Title, entry.NZB.Size)] = struct{}{}
 		}
 
-		if qual.CheckUntilFirstFound {
+		// Only a search for one item stops at the first match: RSS, season
+		// and artist/author results hold releases of many items, and their
+		// feed position is saved already, so the rest would never be seen.
+		if qual.CheckUntilFirstFound && !isRSS {
 			break
 		}
 	}
@@ -1623,7 +1650,13 @@ func (s *ConfigSearcher) searchedMovieTitle(
 		return false
 	}
 
-	if !database.ChecknzbtitleB(e.WantedTitle, "", entry.NZB.Title, s.Quality.CheckYear1, e.Info.Year) {
+	if !database.ChecknzbtitleB(
+		e.WantedTitle,
+		"",
+		entry.NZB.Title,
+		s.Quality.CheckYear1,
+		e.Info.Year,
+	) {
 		return false
 	}
 
@@ -1999,7 +2032,7 @@ func logsearcherror(msg string, id uint, isType uint, title string, err error) {
 		return
 	}
 
-	logger.Logtype("error", 1).
+	logger.Logtype(logger.ErrorLevel(err), 1).
 		Uint(strMediaid, id).
 		Uint(logger.StrSeries, isType).
 		Str(logger.StrTitle, title).
@@ -2042,17 +2075,14 @@ func (s *ConfigSearcher) logDenialSummary() {
 }
 
 // deniedappend appends the given Nzbwithprio entry to the ConfigSearcher's Denied slice
-// and adds it to the processed maps for O(1) duplicate detection.
+// and marks its download URL processed. Not its title: many denials depend on
+// the indexer (no size, the indexer's regex or size limits), and the same
+// release from another indexer may pass.
 func (s *ConfigSearcher) deniedappend(entry *apiexternal_v2.Nzbwithprio) {
 	s.Denied = append(s.Denied, *entry)
-	// Track in optimization maps for O(1) lookups
+
 	if entry.NZB.DownloadURL != "" {
 		s.processedURLs[entry.NZB.DownloadURL] = struct{}{}
-	}
-
-	if entry.NZB.Title != "" {
-		s.processedTitles[entry.NZB.Title] = struct{}{}
-		s.processedNorm[normalizedTitleKey(entry.NZB.Title, entry.NZB.Size)] = struct{}{}
 	}
 }
 
@@ -2291,7 +2321,12 @@ func searchArtistsOrAuthors(
 			return errctx
 		}
 
-		if errsub := searchSingleArtistOrAuthor(ctx, cfgp, &rows[rowIndex], forMissing); errsub != nil {
+		if errsub := searchSingleArtistOrAuthor(
+			ctx,
+			cfgp,
+			&rows[rowIndex],
+			forMissing,
+		); errsub != nil {
 			err = errsub
 		}
 	}
@@ -2499,7 +2534,7 @@ func calcPrioFromFiles(
 	return minPrio, oldf
 }
 
-// Getpriobyfiles returns the lowest priority of the entry's video files and,
+// Getpriobyfiles returns the highest priority of the entry's video files and,
 // with getold, their paths when wantedprio is above it. If wantedprio is -1
 // it will not return any file paths.
 //
@@ -2727,6 +2762,12 @@ func calculateAudioFilePriority(
 	// Bitrate bonus modifier
 	if qualcfg.UseForPriorityAudioBitrate || useall {
 		prio += calculateAudioBitratePriorityFromFile(file.Bitrate, file.Format)
+	}
+
+	// prefer_lossless: scored as for releases, or every lossless repost
+	// would outrank the lossless file it replaces.
+	if qualcfg.PreferLossless && parser_v2.IsLosslessFormat(file.Format) {
+		prio += parser.LosslessPriorityBonus
 	}
 
 	// Bit depth bonus for hi-res audio (24-bit, 32-bit)

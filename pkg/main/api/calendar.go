@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -78,6 +79,9 @@ type calendarEntry struct {
 	Downloaded bool   `json:"downloaded"`
 	Monitored  bool   `json:"monitored"`
 	LibraryURL string `json:"libraryUrl,omitempty"`
+
+	isNew bool   // a file of it arrived in the last 24 hours
+	thumb string // a frame of its file
 }
 
 // calendarExtLink is an external page of an event.
@@ -200,6 +204,8 @@ type calendarState struct {
 	Group, Genre string // a media group (e.g. movie_EN) and a genre, "" for all
 	access       *userAccess
 	lang         string // the account's language (metadata translations)
+	WeekStart    time.Weekday
+	Agenda       int // days of the agenda view (0: defaultAgendaDays)
 }
 
 var (
@@ -208,7 +214,12 @@ var (
 )
 
 // agendaDays is the length of the agenda view; it starts a week before its date.
-const agendaDays = 60
+func (st calendarState) agendaDays() int { return cmp.Or(st.Agenda, defaultAgendaDays) }
+
+// weekStart is the first day of the week the day is in.
+func (st calendarState) weekStart(day time.Time) time.Time {
+	return day.AddDate(0, 0, -int((day.Weekday()-st.WeekStart+7)%7))
+}
 
 func calendarStateFromQuery(c *gin.Context) calendarState {
 	st := calendarState{
@@ -226,12 +237,26 @@ func calendarStateFromQuery(c *gin.Context) calendarState {
 		st.Group = ""
 	}
 
+	// What the address leaves open is as the account set it.
+	user := accName(st.access)
+
 	if !slices.Contains(calendarViews, st.View) {
-		st.View = "month"
+		st.View = cmp.Or(accountChoice(&user, settingCalendarView), "month")
 	}
 
 	if !slices.Contains(calendarFilters, st.Filter) {
-		st.Filter = "all"
+		st.Filter = cmp.Or(accountChoice(&user, settingCalendarFilter), "all")
+	}
+
+	st.Agenda = accountNumber(&user, settingCalendarAgenda, defaultAgendaDays)
+
+	switch accountChoice(&user, settingCalendarWeek) {
+	case "sun":
+		st.WeekStart = time.Sunday
+	case "sat":
+		st.WeekStart = time.Saturday
+	default:
+		st.WeekStart = time.Monday
 	}
 
 	now := time.Now()
@@ -253,12 +278,12 @@ func (st calendarState) Range() (time.Time, time.Time) {
 		return first, first.AddDate(0, 1, -1)
 
 	case "week":
-		first := st.Date.AddDate(0, 0, -int(st.Date.Weekday()))
+		first := st.weekStart(st.Date)
 		return first, first.AddDate(0, 0, 6)
 
 	default:
 		first := st.Date.AddDate(0, 0, -7)
-		return first, first.AddDate(0, 0, agendaDays-1)
+		return first, first.AddDate(0, 0, st.agendaDays()-1)
 	}
 }
 
@@ -270,14 +295,14 @@ func (st calendarState) Step(dir int) time.Time {
 	case "week":
 		return st.Date.AddDate(0, 0, 7*dir)
 	default:
-		return st.Date.AddDate(0, 0, agendaDays*dir)
+		return st.Date.AddDate(0, 0, st.agendaDays()*dir)
 	}
 }
 
 // Query returns the state as URL query, with the given changes applied.
-func (st calendarState) Query(change func(*calendarState)) string {
+func (st calendarState) Query(change func(calendarState) calendarState) string {
 	if change != nil {
-		change(&st)
+		st = change(st)
 	}
 
 	q := url.Values{
@@ -374,6 +399,7 @@ func calendarGenres(events []calendarEvent) []string {
 	lists := make([]string, 0, len(events))
 	for eventIndex := range events {
 		e := events[eventIndex]
+
 		lists = append(lists, e.genre)
 	}
 
@@ -474,7 +500,7 @@ func getCalendarEvents(startDate, endDate time.Time, eventType string) []calenda
 
 		e.Entries = []calendarEntry{{
 			ID: e.ID, Group: g, List: e.Listname, Downloaded: e.Downloaded,
-			Monitored: e.Monitored, LibraryURL: e.LibraryURL,
+			Monitored: e.Monitored, LibraryURL: e.LibraryURL, isNew: e.New, thumb: e.ThumbURL,
 		}}
 	}
 
@@ -490,8 +516,10 @@ func calendarGroupIndex() map[string]string {
 	for itemIndex := range items {
 		g := items[itemIndex]
 		values := g.Lists
+
 		for valueIndex := range values {
 			l := values[valueIndex]
+
 			idx[logger.JoinStrings(g.Kind.Type, "|", strings.ToLower(l))] = g.Name
 		}
 	}
@@ -510,6 +538,7 @@ func mergeCalendarEvents(events []calendarEvent) []calendarEvent {
 	for eventIndex := range events {
 		e := events[eventIndex]
 		key := logger.JoinStrings(e.Type, ":", e.dbKey)
+
 		if e.dbKey == "" {
 			key = fmt.Sprintf("%s#%d", e.Type, e.ID)
 		}
@@ -522,6 +551,8 @@ func mergeCalendarEvents(events []calendarEvent) []calendarEvent {
 					Downloaded: e.Downloaded,
 					Monitored:  e.Monitored,
 					LibraryURL: e.LibraryURL,
+					isNew:      e.New,
+					thumb:      e.ThumbURL,
 				},
 			}
 		}
@@ -555,12 +586,12 @@ func mergeCalendarEvents(events []calendarEvent) []calendarEvent {
 
 // settle derives the event's state from its entries. Downloaded means no
 // monitored entry still misses its file; Partial means some entry has a file
-// while another monitored one doesn't. Play, the Library link and the ID
-// prefer an entry with a file.
+// while another monitored one doesn't. Play, the Library link, the
+// frame and the ID prefer an entry with a file.
 func (e *calendarEvent) settle(today time.Time) {
 	var anyFile, wanted bool
 
-	e.Monitored = false
+	e.Monitored, e.New = false, false
 
 	lists := make([]string, 0, len(e.Entries))
 	first := -1
@@ -569,6 +600,7 @@ func (e *calendarEvent) settle(today time.Time) {
 		anyFile = anyFile || en.Downloaded
 		wanted = wanted || (en.Monitored && !en.Downloaded)
 		e.Monitored = e.Monitored || en.Monitored
+		e.New = e.New || en.isNew
 
 		if en.Downloaded && first < 0 {
 			first = entryIndex
@@ -595,6 +627,7 @@ func (e *calendarEvent) settle(today time.Time) {
 	if len(e.Entries) > 0 {
 		e.ID = e.Entries[first].ID
 		e.LibraryURL = e.Entries[first].LibraryURL
+		e.ThumbURL = e.Entries[first].thumb
 	}
 
 	e.Overdue = wanted && e.Date.Before(today)
@@ -641,6 +674,7 @@ func getMovieCalendarEvents(startDate, endDate time.Time) []calendarEvent {
 
 	for movieDataIndex := range movieData {
 		movie := movieData[movieDataIndex]
+
 		var (
 			releaseDate time.Time
 			err         error
@@ -1174,9 +1208,13 @@ func getComicCalendarEvents(startDate, endDate time.Time) []calendarEvent {
 				{
 					Label: "Comic Vine",
 					Icon:  "fa-solid fa-book-open",
-					URL: logger.JoinStrings("https://comicvine.gamespot.com/issue/4000-", url.PathEscape(
-						r.ComicVine,
-					), "/"),
+					URL: logger.JoinStrings(
+						"https://comicvine.gamespot.com/issue/4000-",
+						url.PathEscape(
+							r.ComicVine,
+						),
+						"/",
+					),
 				},
 			}
 		}
@@ -1201,15 +1239,27 @@ func movieLinks(imdb string, tmdb, trakt int, website string) []calendarExtLink 
 	add := func(label, icon, u string) { links = append(links, calendarExtLink{Label: label, URL: u, Icon: icon}) }
 
 	if calendarID(imdb) {
-		add("IMDb", "fa-brands fa-imdb", logger.JoinStrings("https://www.imdb.com/title/", url.PathEscape(imdb)))
+		add(
+			"IMDb",
+			"fa-brands fa-imdb",
+			logger.JoinStrings("https://www.imdb.com/title/", url.PathEscape(imdb)),
+		)
 	}
 
 	if tmdb > 0 {
-		add("TMDB", "fa-solid fa-film", logger.JoinStrings("https://www.themoviedb.org/movie/", strconv.Itoa(tmdb)))
+		add(
+			"TMDB",
+			"fa-solid fa-film",
+			logger.JoinStrings("https://www.themoviedb.org/movie/", strconv.Itoa(tmdb)),
+		)
 	}
 
 	if trakt > 0 {
-		add("Trakt", "fa-solid fa-circle-play", logger.JoinStrings("https://trakt.tv/movies/", strconv.Itoa(trakt)))
+		add(
+			"Trakt",
+			"fa-solid fa-circle-play",
+			logger.JoinStrings("https://trakt.tv/movies/", strconv.Itoa(trakt)),
+		)
 	}
 
 	// The website is often the IMDb page again.
@@ -1244,7 +1294,11 @@ func seriesLinks(imdb string, tvdb, trakt int) []calendarExtLink {
 	add := func(label, icon, u string) { links = append(links, calendarExtLink{Label: label, URL: u, Icon: icon}) }
 
 	if calendarID(imdb) {
-		add("IMDb", "fa-brands fa-imdb", logger.JoinStrings("https://www.imdb.com/title/", url.PathEscape(imdb)))
+		add(
+			"IMDb",
+			"fa-brands fa-imdb",
+			logger.JoinStrings("https://www.imdb.com/title/", url.PathEscape(imdb)),
+		)
 	}
 
 	if tvdb > 0 {
@@ -1256,7 +1310,11 @@ func seriesLinks(imdb string, tvdb, trakt int) []calendarExtLink {
 	}
 
 	if trakt > 0 {
-		add("Trakt", "fa-solid fa-circle-play", logger.JoinStrings("https://trakt.tv/shows/", strconv.Itoa(trakt)))
+		add(
+			"Trakt",
+			"fa-solid fa-circle-play",
+			logger.JoinStrings("https://trakt.tv/shows/", strconv.Itoa(trakt)),
+		)
 	}
 
 	return links
@@ -1320,7 +1378,12 @@ func albumLinks(a *AlbumCalendarQuery) []calendarExtLink {
 		add(
 			"Last.fm",
 			"fa-brands fa-lastfm",
-			logger.JoinStrings("https://www.last.fm/music/", url.QueryEscape(a.Artist), "/", url.QueryEscape(a.Title)),
+			logger.JoinStrings(
+				"https://www.last.fm/music/",
+				url.QueryEscape(a.Artist),
+				"/",
+				url.QueryEscape(a.Title),
+			),
 		)
 	}
 
@@ -1391,7 +1454,10 @@ func bookLinks(b *BookCalendarQuery, author string) []calendarExtLink {
 		add(
 			"Open Library",
 			"fa-solid fa-book-open",
-			logger.JoinStrings("https://openlibrary.org", openLibraryBookPath(url.PathEscape(b.OpenLibrary))),
+			logger.JoinStrings(
+				"https://openlibrary.org",
+				openLibraryBookPath(url.PathEscape(b.OpenLibrary)),
+			),
 		)
 
 	case calendarID(b.ISBN):
@@ -1509,11 +1575,15 @@ func generateICalContent(events []calendarEvent, calName string) string {
 	for eventIndex := range events {
 		event := events[eventIndex]
 		title := event.Title
+
 		if ep := episodeCode(event); ep != "" {
 			title = logger.JoinStrings(title, " ", ep)
 		}
 
-		desc := []string{logger.JoinStrings("Type: ", caser.String(event.Type)), logger.JoinStrings("Status: ", event.Status)}
+		desc := []string{
+			logger.JoinStrings("Type: ", caser.String(event.Type)),
+			logger.JoinStrings("Status: ", event.Status),
+		}
 		if event.Listname != "" {
 			desc = append(desc, logger.JoinStrings("Lists: ", event.Listname))
 		}
@@ -1535,11 +1605,12 @@ func generateICalContent(events []calendarEvent, calName string) string {
 		}
 
 		category := caser.String(event.Type)
-		if event.Downloaded {
+		switch {
+		case event.Downloaded:
 			category = logger.JoinStrings(category, ",Downloaded")
-		} else if event.Partial {
+		case event.Partial:
 			category = logger.JoinStrings(category, ",Partly downloaded")
-		} else if event.Monitored {
+		case event.Monitored:
 			category = logger.JoinStrings(category, ",Monitored")
 		}
 

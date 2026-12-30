@@ -196,7 +196,11 @@ func mp3Duration(path string) (time.Duration, error) {
 		return 0, err
 	}
 
-	br := mp3ReaderPool.Get().(*bufio.Reader)
+	br, ok := mp3ReaderPool.Get().(*bufio.Reader)
+	if !ok {
+		br = bufio.NewReaderSize(nil, 64*1024)
+	}
+
 	defer mp3ReaderPool.Put(br)
 
 	br.Reset(f)

@@ -101,7 +101,12 @@ func TestCheckaddmovieentryExclusion(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := database.AddImportExclusion(new("movie"), new("movie_DE"), new(uint(1)), new("Old")); err != nil {
+	if err := database.AddImportExclusion(
+		new("movie"),
+		new("movie_DE"),
+		new(uint(1)),
+		new("Old"),
+	); err != nil {
 		t.Fatal(err)
 	}
 

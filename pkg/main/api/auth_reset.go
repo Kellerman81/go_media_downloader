@@ -39,7 +39,7 @@ type pendingReset struct {
 var resets = struct {
 	sync.Mutex
 	m map[string]pendingReset // username (lower case)
-}{m: map[string]pendingReset{}}
+}{m: make(map[string]pendingReset)}
 
 // mailAvailable reports whether accounts can be sent mails.
 func mailAvailable() bool { return providers.MailNotification() != nil }
@@ -82,8 +82,8 @@ func temporaryPassword() string {
 
 // requestPasswordReset mails a temporary password to the account, if it has
 // an address and hasn't got one within resetEvery.
-func requestPasswordReset(username string, now time.Time) {
-	username = strings.TrimSpace(username)
+func requestPasswordReset(rawUsername string, now time.Time) {
+	username := strings.TrimSpace(rawUsername)
 	if username == "" || strings.EqualFold(username, DefaultUsername) || !resetAvailable() {
 		return
 	}

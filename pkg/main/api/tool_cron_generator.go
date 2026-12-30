@@ -179,10 +179,11 @@ func generateCronDescription(expression string) string {
 	desc.WriteString("Run ")
 
 	// Frequency - handle both 5 and 6 field expressions
-	if second == "*" && minute == "*" && hour == "*" && day == "*" && month == "*" &&
-		weekday == "*" {
+	switch {
+	case second == "*" && minute == "*" && hour == "*" && day == "*" && month == "*" &&
+		weekday == "*":
 		desc.WriteString("every second")
-	} else if minute == "*" && hour == "*" && day == "*" && month == "*" && weekday == "*" {
+	case minute == "*" && hour == "*" && day == "*" && month == "*" && weekday == "*":
 		if after, ok := strings.CutPrefix(second, "*/"); ok {
 			interval := after
 			fmt.Fprintf(&desc, "every %s seconds", interval)
@@ -191,7 +192,8 @@ func generateCronDescription(expression string) string {
 		} else {
 			fmt.Fprintf(&desc, "at second %s of every minute", second)
 		}
-	} else if hour == "*" && day == "*" && month == "*" && weekday == "*" {
+
+	case hour == "*" && day == "*" && month == "*" && weekday == "*":
 		if after, ok := strings.CutPrefix(minute, "*/"); ok {
 			interval := after
 			fmt.Fprintf(&desc, "every %s minutes", interval)
@@ -201,11 +203,13 @@ func generateCronDescription(expression string) string {
 			timeStr := formatTimeWithSeconds(hour, minute, second)
 			fmt.Fprintf(&desc, "at %s of every hour", timeStr)
 		}
-	} else if day == "*" && month == "*" && weekday == "*" {
+
+	case day == "*" && month == "*" && weekday == "*":
 		// Daily
 		timeStr := formatTimeWithSeconds(hour, minute, second)
 		fmt.Fprintf(&desc, "daily at %s", timeStr)
-	} else if month == "*" && weekday == "*" {
+
+	case month == "*" && weekday == "*":
 		// Monthly
 		timeStr := formatTimeWithSeconds(hour, minute, second)
 		switch day {
@@ -224,12 +228,14 @@ func generateCronDescription(expression string) string {
 				fmt.Fprintf(&desc, "monthly on day %s at %s", day, timeStr)
 			}
 		}
-	} else if month == "*" && day == "*" {
+
+	case month == "*" && day == "*":
 		// Weekly
 		timeStr := formatTimeWithSeconds(hour, minute, second)
 		weekdayName := getWeekdayName(weekday)
 		fmt.Fprintf(&desc, "weekly on %s at %s", weekdayName, timeStr)
-	} else {
+
+	default:
 		// Complex schedule
 		desc.WriteString("on a complex schedule")
 

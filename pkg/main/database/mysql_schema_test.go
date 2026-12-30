@@ -90,7 +90,10 @@ func TestMySQLBaseline(t *testing.T) {
 		}
 
 		if string(got) != want {
-			t.Errorf("%s is not the generated schema; regenerate: GMD_WRITE_EXAMPLES=1 go test ./database -run TestMySQLBaseline", path)
+			t.Errorf(
+				"%s is not the generated schema; regenerate: GMD_WRITE_EXAMPLES=1 go test ./database -run TestMySQLBaseline",
+				path,
+			)
 		}
 
 		later, _ := filepath.Glob(filepath.Join("..", "schema", b.sqlite, "*.up.sql"))
@@ -100,8 +103,16 @@ func TestMySQLBaseline(t *testing.T) {
 				continue
 			}
 
-			if m, _ := filepath.Glob(filepath.Join("..", "schema", b.mysql, v+"_*.up.sql")); len(m) == 0 {
-				t.Errorf("%s has no MySQL counterpart in schema/%s", filepath.Base(later[i]), b.mysql)
+			if m, _ := filepath.Glob(
+				filepath.Join("..", "schema", b.mysql, v+"_*.up.sql"),
+			); len(
+				m,
+			) == 0 {
+				t.Errorf(
+					"%s has no MySQL counterpart in schema/%s",
+					filepath.Base(later[i]),
+					b.mysql,
+				)
 			}
 		}
 	}

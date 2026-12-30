@@ -14,6 +14,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/mediatype/mtstrings"
 	"github.com/jmoiron/sqlx"
 )
 
@@ -501,6 +502,15 @@ func stmtSQL(e ast.Expr) string {
 		return s
 	case *ast.BinaryExpr:
 		return stmtSQL(v.X) + stmtSQL(v.Y)
+	case *ast.SelectorExpr:
+		switch v.Sel.Name {
+		case "UnmatchedFresh":
+			return mtstrings.UnmatchedFresh
+		case "UnmatchedOld":
+			return mtstrings.UnmatchedOld
+		}
+
+		return ",?"
 	case *ast.CallExpr:
 		var out string
 		items := v.Args

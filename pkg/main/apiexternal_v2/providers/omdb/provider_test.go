@@ -79,3 +79,21 @@ func TestSearchSeriesKeepsIMDbID(t *testing.T) {
 		t.Errorf("unexpected results %+v", res)
 	}
 }
+
+// TestOmdbError: "nothing found" answers are no error, an invalid key or a
+// used-up limit is.
+func TestOmdbError(t *testing.T) {
+	empty := []string{"", "Movie not found!", "Series not found!", "Too many results.", "Incorrect IMDb ID."}
+	for msgIndex := range empty {
+		if err := omdbError(empty[msgIndex]); err != nil {
+			t.Errorf("%q: %v", empty[msgIndex], err)
+		}
+	}
+
+	failed := []string{"Invalid API key!", "Request limit reached!"}
+	for msgIndex := range failed {
+		if err := omdbError(failed[msgIndex]); err == nil {
+			t.Errorf("%q gave no error", failed[msgIndex])
+		}
+	}
+}

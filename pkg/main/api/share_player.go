@@ -36,6 +36,15 @@ func (sel *mediaShareSelection) playlist(k *libKind) bool {
 	return sharePlaylistKind(k) || len(sel.Entries) > 0
 }
 
+// plays: the link's page can play or read. Download links play the kinds of
+// the player too: who may save a file may as well watch or hear it.
+func (sel *mediaShareSelection) plays(k *libKind) bool {
+	return k != nil && (sel.Mode == sharePlayerMode || libPlayKinds[k.Type] != "")
+}
+
+// downloads: the link's page offers the files themselves.
+func (sel *mediaShareSelection) downloads() bool { return sel.Mode != sharePlayerMode }
+
 func shareEntries(s *database.ShareLink, sel *mediaShareSelection) []uint {
 	if len(sel.Entries) > 0 {
 		return sel.Entries
@@ -129,7 +138,7 @@ func sharedFileAllowed(c *gin.Context, k *libKind, id uint64) bool {
 		return p.kind == k && uint64(p.file.ID) == id
 	}
 
-	return accessOf(c).allowsFile(k, &id)
+	return accessOf(c).allowsFile(k, new(id))
 }
 
 func (p *sharePlayback) owner() string {
@@ -175,7 +184,7 @@ func loadSharePlayback(
 // playables for a series follow the episode numbers, including shows with
 // unpadded filenames. The other playlists follow disc and track/part order.
 func sharePlaylistFiles(k *libKind, s *database.ShareLink, sel mediaShareSelection) []shareFile {
-	if !k.is(episodic) {
+	if !k.is(episodic) || sel.FileID != 0 {
 		return selectedShareFiles(k, s, sel)
 	}
 
@@ -193,38 +202,72 @@ func sharedPlayerDock(base, settings string) gomponents.Node {
 	return gomponents.Group{
 		playerDock(),
 		html.StyleEl(gomponents.Raw(playerCSS)),
-		html.Script(gomponents.Raw(logger.JoinStrings("window.lpShareRoot=", jsString(logger.JoinStrings(base, "/player")), ";\n"+"window.lpShareProgress=", jsString(logger.JoinStrings(base, "/progress")), ";\n", settings, playerJS))),
+		html.Script(
+			gomponents.Raw(
+				logger.JoinStrings(
+					"window.lpShareRoot=",
+					jsString(logger.JoinStrings(base, "/player")),
+					";\n"+"window.lpShareProgress=",
+					jsString(logger.JoinStrings(base, "/progress")),
+					";\n",
+					settings,
+					playerJS,
+				),
+			),
+		),
 	}
 }
 
-func sharePlaylistPage(c *gin.Context, s *database.ShareLink, k *libKind, sel mediaShareSelection) {
-	type item struct {
-		Kind  string `json:"kind"`
-		ID    string `json:"id"`
-		Label string `json:"label"`
+// sharePlaylist is what a link's page plays: its files in the order listed.
+type sharePlaylist struct {
+	base  string // the link's address
+	items []sharePlayItem
+}
+
+type sharePlayItem struct {
+	Kind  string `json:"kind"`
+	ID    string `json:"id"`
+	Label string `json:"label"`
+}
+
+// add makes a listed file play from itself on.
+func (p *sharePlaylist) add(k *libKind, f *shareListedFile, label, title, cover string) {
+	f.click = logger.JoinStrings("lpPlayList(lpShareItems,", strconv.Itoa(len(p.items)), ",",
+		jsString(title), ",", jsString(cover), ")")
+	p.items = append(p.items, sharePlayItem{libPlayKinds[k.Type], strconv.FormatUint(uint64(f.id), 10), label})
+}
+
+// dock is the player; nil without anything to play.
+func (p *sharePlaylist) dock() gomponents.Node {
+	if len(p.items) == 0 {
+		return nil
 	}
 
+	return gomponents.Group{
+		pageScripts(),
+		sharedPlayerDock(p.base, logger.JoinStrings(
+			"window.lpShareFileRoot=", jsString(logger.JoinStrings(p.base, "/play/")),
+			";\nwindow.lpShareItems=", string(jsonValue(p.items)), ";\n",
+		)),
+	}
+}
+
+func sharePlayButton(click string) gomponents.Node {
+	return html.Button(html.Type("button"), html.Class("btn btn-primary"),
+		gomponents.Attr("onclick", click),
+		html.I(html.Class("fa-solid fa-play me-2")), gomponents.Text(t("Play")))
+}
+
+// shareFilesPage is a link of one entry's files: its details with the files
+// to play, and for a download link to save (each, or a ZIP of all).
+func shareFilesPage(c *gin.Context, s *database.ShareLink, k *libKind, sel mediaShareSelection) {
 	base := logger.JoinStrings("/share/", s.Token)
+	playlist := sharePlaylist{base: base}
 	files, total := shareListFiles(c, k, s.EntryID, sharePlaylistFiles(k, s, sel))
-	playlist := make([]item, 0, len(files))
-
-	for fileIndex := range files {
-		idx := strconv.Itoa(len(playlist))
-
-		playlist = append(
-			playlist,
-			item{libPlayKinds[k.Type], strconv.FormatUint(uint64(files[fileIndex].id), 10), files[fileIndex].label},
-		)
-		files[fileIndex].click = logger.JoinStrings("lpPlayList(lpShareItems,", idx, ",", jsString(
-			s.Title,
-		), ",", jsString(
-			logger.JoinStrings(base, "/cover"),
-		), ")")
-	}
 
 	c.Header("Cache-Control", "private, no-store")
 
-	if len(playlist) == 0 {
+	if len(files) == 0 {
 		sharePage(
 			c,
 			http.StatusNotFound,
@@ -235,16 +278,33 @@ func sharePlaylistPage(c *gin.Context, s *database.ShareLink, k *libKind, sel me
 		return
 	}
 
+	for i := range files {
+		if sel.plays(k) {
+			playlist.add(k, &files[i], files[i].label, s.Title, logger.JoinStrings(base, "/cover"))
+		}
+
+		if sel.downloads() {
+			files[i].href = shareFileURL(base, files[i].id)
+		}
+	}
+
+	var episode gomponents.Node
+
+	if k.Type == "series" && sel.FileID != 0 {
+		episode = shareEpisodeBox(shareEpisodes(c, s.EntryID, sel.FileID)[sel.FileID], nil)
+	}
+
 	sharePageWide(c, http.StatusOK, s.Title, "60rem", gomponents.Group{
-		pageScripts(),
 		shareEntryBody(c, s, k, gomponents.Group{
 			shareAvailable(s, "", len(files), total),
-			html.Button(html.Type("button"), html.Class("btn btn-primary mt-3"),
-				gomponents.Attr("onclick", files[0].click),
-				html.I(html.Class("fa-solid fa-play me-2")), gomponents.Text(t("Play"))),
+			episode,
+			html.Div(html.Class("d-flex flex-wrap gap-2 mt-3"),
+				gomponents.If(files[0].click != "", sharePlayButton(files[0].click)),
+				gomponents.If(sel.downloads() && len(files) > 1, shareZipButton(base, files[0].click != "")),
+			),
 			shareFileList(files),
 		}),
-		sharedPlayerDock(base, logger.JoinStrings("window.lpShareFileRoot=", jsString(logger.JoinStrings(base, "/play/")), ";\n"+"window.lpShareItems=", string(jsonValue(playlist)), ";\n")),
+		playlist.dock(),
 	}, shareHead())
 }
 
@@ -289,7 +349,11 @@ func sharePlayerPage(c *gin.Context, p *sharePlayback) {
 			html.StyleEl(gomponents.Raw(readerCSS)),
 			html.Script(
 				gomponents.Raw(
-					logger.JoinStrings("window.libShareReaderURL=", jsString(logger.JoinStrings(p.base, "/player/content")), ";\n"+"function libNotify(kind, msg) { if (typeof showToaster === 'function') { showToaster(kind, msg); } else { alert(msg); } }\n"+readerJS),
+					logger.JoinStrings(
+						"window.libShareReaderURL=",
+						jsString(logger.JoinStrings(p.base, "/player/content")),
+						";\n"+"function libNotify(kind, msg) { if (typeof showToaster === 'function') { showToaster(kind, msg); } else { alert(msg); } }\n"+readerJS,
+					),
 				),
 			),
 		}
@@ -361,7 +425,7 @@ func HandleSharePlayProgress(c *gin.Context) {
 	fileID, err := strconv.ParseUint(c.PostForm("id"), 10, strconv.IntSize)
 	state, sid := c.PostForm("state"), c.PostForm("sid")
 
-	if k == nil || !ok || selection.Mode != sharePlayerMode || !shareUnlocked(c, s) || err != nil ||
+	if !ok || !selection.plays(k) || !shareUnlocked(c, s) || err != nil ||
 		!playerSIDRe.MatchString(sid) || c.PostForm("kind") != libPlayKinds[k.Type] ||
 		!slices.Contains([]string{"start", "play", "pause", "end", "stop"}, state) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid progress"})
@@ -383,20 +447,23 @@ func HandleSharePlayProgress(c *gin.Context) {
 	pos, _ := strconv.ParseFloat(c.PostForm("pos"), 64)
 	dur, _ := strconv.ParseFloat(c.PostForm("dur"), 64)
 
-	stopMsg, err := recordPlayProgress(new(logger.JoinStrings(database.SharePlayUser, s.CreatedBy)), playReport{
-		SID:     logger.JoinStrings("share", sid),
-		Kind:    c.PostForm("kind"),
-		FileID:  fileID,
-		State:   state,
-		Pos:     pos,
-		Dur:     dur,
-		Title:   c.PostForm("title"),
-		Mode:    c.PostForm("mode"),
-		Quality: c.PostForm("quality"),
-		Client:  c.ClientIP(),
-		Shared:  true,
-		OnPlay:  func() { database.CountSharePlay(&s.ID) },
-	})
+	stopMsg, err := recordPlayProgress(
+		new(logger.JoinStrings(database.SharePlayUser, s.CreatedBy)),
+		playReport{
+			SID:     logger.JoinStrings("share", sid),
+			Kind:    c.PostForm("kind"),
+			FileID:  fileID,
+			State:   state,
+			Pos:     pos,
+			Dur:     dur,
+			Title:   c.PostForm("title"),
+			Mode:    c.PostForm("mode"),
+			Quality: c.PostForm("quality"),
+			Client:  c.ClientIP(),
+			Shared:  true,
+			OnPlay:  func() { database.CountSharePlay(&s.ID) },
+		},
+	)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid progress"})
 
@@ -419,13 +486,13 @@ func HandleSharePlayer(c *gin.Context) {
 	}
 
 	selection, ok := mediaShareOf(s)
-	if !ok || selection.Mode != sharePlayerMode {
+	if !ok || !selection.plays(k) {
 		c.AbortWithStatus(http.StatusNotFound)
 
 		return
 	}
 
-	// Legacy links keep their original file. Playlist requests select an
+	// Links to one file keep that file. Playlist requests select an
 	// entry member by ID, or recover the file from the share's HLS session.
 	action := c.Param("action")
 	fid := c.Param("fid")
@@ -453,7 +520,7 @@ func HandleSharePlayer(c *gin.Context) {
 		}
 
 		selection.FileID = uint(id)
-	} else if fid != "" {
+	} else if fid != "" && fid != strconv.FormatUint(uint64(selection.FileID), 10) {
 		c.AbortWithStatus(http.StatusNotFound)
 
 		return

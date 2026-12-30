@@ -72,7 +72,11 @@ func TestUserNotifications(t *testing.T) {
 		t.Fatalf("approve: %v, %d open", err, CountMediaRequests())
 	}
 
-	if got := TakeApprovedRequests(new("movie"), new(uint(5))); len(got) != 1 || got[0].Username != "bea" {
+	if got := TakeApprovedRequests(
+		new("movie"),
+		new(uint(5)),
+	); len(got) != 1 ||
+		got[0].Username != "bea" {
 		t.Errorf("taken: %+v", got)
 	}
 
@@ -86,7 +90,12 @@ func TestUserNotifications(t *testing.T) {
 func TestUserNotificationsTitled(t *testing.T) {
 	useUsersTestDB(t)
 
-	titles := []string{"Request approved: A", "Report handled: B", "Now available: A", "Request declined: C"}
+	titles := []string{
+		"Request approved: A",
+		"Report handled: B",
+		"Now available: A",
+		"Request declined: C",
+	}
 	for titleIndex := range titles {
 		title := titles[titleIndex]
 		if err := AddUserNotification(new("bea"), &title, new("msg"), new("")); err != nil {
@@ -122,7 +131,11 @@ func TestSetUserEmailSystemAdmin(t *testing.T) {
 		t.Fatalf("email %q, %v", GetUserEmail(new(SystemAdmin)), err)
 	}
 
-	if err := SetUserEmail(new("nobody"), new("x@example.org")); err != nil || GetUserEmail(new("nobody")) != "" {
+	if err := SetUserEmail(
+		new("nobody"),
+		new("x@example.org"),
+	); err != nil ||
+		GetUserEmail(new("nobody")) != "" {
 		t.Fatalf("unknown account got an address: %v", err)
 	}
 }

@@ -2,6 +2,7 @@ package games
 
 import (
 	"archive/zip"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
@@ -12,12 +13,12 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -57,10 +58,10 @@ func BoxedwineActiveVersion() string { return activeVersion("boxedwine", Boxedwi
 
 // InstallBoxedwine downloads and unpacks the web build of another release
 // (zip: its web archive) and switches to it.
-func InstallBoxedwine(ctx context.Context, version, zip string) error {
+func InstallBoxedwine(ctx context.Context, version, archive string) error {
 	if !versionNameRe.MatchString(version) ||
-		!strings.HasPrefix(zip, "https://github.com/danoon2/Boxedwine/releases/download/") {
-		return fmt.Errorf("boxedwine: bad release %q %q", version, zip)
+		!strings.HasPrefix(archive, "https://github.com/danoon2/Boxedwine/releases/download/") {
+		return fmt.Errorf("boxedwine: bad release %q %q", version, archive)
 	}
 
 	bwMu.Lock()
@@ -68,7 +69,7 @@ func InstallBoxedwine(ctx context.Context, version, zip string) error {
 
 	dir := filepath.Join(playerDir("boxedwine"), version)
 	if !fileExists(filepath.Join(dir, ".complete")) {
-		if err := fetchBoxedwine(ctx, dir, zip); err != nil {
+		if err := fetchBoxedwine(ctx, dir, archive); err != nil {
 			os.RemoveAll(dir)
 
 			return err
@@ -77,7 +78,7 @@ func InstallBoxedwine(ctx context.Context, version, zip string) error {
 
 	if err := os.WriteFile(
 		filepath.Join(playerDir("boxedwine"), "source"),
-		[]byte(logger.JoinStrings(version, " ", zip, "\n")),
+		[]byte(logger.JoinStrings(version, " ", archive, "\n")),
 		0o644,
 	); err != nil {
 		return err
@@ -92,8 +93,12 @@ func InstallBoxedwine(ctx context.Context, version, zip string) error {
 func boxedwineReleaseZip(version string) string {
 	if version != BoxedwineVersion {
 		if b, err := os.ReadFile(filepath.Join(playerDir("boxedwine"), "source")); err == nil {
-			if v, zip, ok := strings.Cut(strings.TrimSpace(string(b)), " "); ok && v == version {
-				return zip
+			if v, archive, ok := strings.Cut(
+				strings.TrimSpace(string(b)),
+				" ",
+			); ok &&
+				v == version {
+				return archive
 			}
 		}
 	}
@@ -124,7 +129,11 @@ func setActiveVersion(player, version string) error {
 		return err
 	}
 
-	return os.WriteFile(filepath.Join(dir, "version"), []byte(logger.JoinStrings(version, "\n")), 0o644)
+	return os.WriteFile(
+		filepath.Join(dir, "version"),
+		[]byte(logger.JoinStrings(version, "\n")),
+		0o644,
+	)
 }
 
 // RefreshScummVM checks for a new build of ScummVM now instead of at the
@@ -144,7 +153,7 @@ func RefreshScummVM(ctx context.Context) (string, error) {
 const scummvmCheck = 6 * time.Hour
 
 // boxedwineFiles are the files of Boxedwine's web build that are served
-// (the multi-threaded build with the Wine 6 file system).
+// (the multi-threaded build; boxedwine.zip is the Wine file system).
 var boxedwineFiles = []string{
 	"boxedwine.html",
 	"boxedwine-shell.js",
@@ -152,7 +161,16 @@ var boxedwineFiles = []string{
 	"boxedwine.js",
 	"boxedwine.wasm",
 	"boxedwine.zip",
+	"fsfs.js",
 }
+
+// boxedwineOptional are boxedwineFiles a release may lack (fsfs.js came
+// with 26R2).
+var boxedwineOptional = []string{"fsfs.js"}
+
+// boxedwineRootParam is the Wine file system an example link of a
+// release's index.html starts (root=TinyCore15Wine11.0-web.zip).
+var boxedwineRootParam = regexp.MustCompile(`[?&;]root=([^&"'\s]+)`)
 
 // scummvmClient fetches from scummvm.kuendig.io over HTTP/1.1: its server
 // resets Go's HTTP/2 streams after a few MB.
@@ -160,7 +178,7 @@ var scummvmClient = &http.Client{
 	Timeout: 10 * time.Minute,
 	Transport: base.MockTransport(&http.Transport{
 		Proxy:        http.ProxyFromEnvironment,
-		TLSNextProto: map[string]func(string, *tls.Conn) http.RoundTripper{},
+		TLSNextProto: make(map[string]func(string, *tls.Conn) http.RoundTripper),
 	}),
 }
 
@@ -194,8 +212,8 @@ func scummvmDir(ctx context.Context) (string, error) {
 	svm.Lock()
 	defer svm.Unlock()
 
-	base := playerDir("scummvm")
-	current := filepath.Join(base, "current")
+	root := playerDir("scummvm")
+	current := filepath.Join(root, "current")
 
 	if svm.build == "" {
 		if b, err := os.ReadFile(current); err == nil {
@@ -204,7 +222,7 @@ func scummvmDir(ctx context.Context) (string, error) {
 	}
 
 	if svm.build != "" && time.Since(svm.checked) < scummvmCheck {
-		return filepath.Join(base, svm.build), nil
+		return filepath.Join(root, svm.build), nil
 	}
 
 	build, err := ScummVMUpstreamBuild(context.WithoutCancel(ctx))
@@ -215,11 +233,11 @@ func scummvmDir(ctx context.Context) (string, error) {
 	case err != nil && svm.build == "":
 		return "", err
 	case err != nil:
-		return filepath.Join(base, svm.build), nil // the site is down: the last build
+		return filepath.Join(root, svm.build), nil // the site is down: the last build
 	}
 
 	if build != svm.build {
-		if err := os.MkdirAll(base, 0o755); err != nil {
+		if err := os.MkdirAll(root, 0o755); err != nil {
 			return "", err
 		}
 
@@ -227,18 +245,18 @@ func scummvmDir(ctx context.Context) (string, error) {
 			return "", err
 		}
 
-		entries, _ := os.ReadDir(base)
+		entries, _ := os.ReadDir(root)
 		for entryIndex := range entries {
 			e := entries[entryIndex]
 			if e.IsDir() && e.Name() != build {
-				os.RemoveAll(filepath.Join(base, e.Name()))
+				os.RemoveAll(filepath.Join(root, e.Name()))
 			}
 		}
 
 		svm.build = build
 	}
 
-	return filepath.Join(base, build), nil
+	return filepath.Join(root, build), nil
 }
 
 // ScummVMUpstreamBuild identifies the browser build without downloading it.
@@ -315,7 +333,7 @@ func ScummVMDataIndex(ctx context.Context) ([]byte, error) {
 
 	delete(idx, "games")
 
-	idx["game"] = map[string]any{}
+	idx["game"] = make(map[string]any)
 
 	return json.Marshal(idx)
 }
@@ -366,11 +384,14 @@ func fetchBoxedwine(ctx context.Context, dir, zipURL string) error {
 	}
 	defer z.Close()
 
+	root := boxedwineRootZip(z.File)
+
 	items := z.File
 	for itemIndex := range items {
 		f := items[itemIndex]
-		name := path.Base(f.Name)
-		if path.Dir(f.Name) != "MultiThreaded" || !slices.Contains(boxedwineFiles, name) {
+
+		name := boxedwineLocalName(f.Name, root)
+		if name == "" {
 			continue
 		}
 
@@ -385,7 +406,8 @@ func fetchBoxedwine(ctx context.Context, dir, zipURL string) error {
 	names := boxedwineFiles
 	for nameIndex := range names {
 		name := names[nameIndex]
-		if !fileExists(filepath.Join(dir, name)) {
+		if !slices.Contains(boxedwineOptional, name) &&
+			!fileExists(filepath.Join(dir, name)) {
 			return fmt.Errorf("boxedwine: %s missing in the release", name)
 		}
 	}
@@ -393,6 +415,96 @@ func fetchBoxedwine(ctx context.Context, dir, zipURL string) error {
 	os.Remove(release)
 
 	return os.WriteFile(filepath.Join(dir, ".complete"), nil, 0o644)
+}
+
+// boxedwineLocalName is the name a release's entry is kept under, or ""
+// for entries not used. The multi-threaded build is in MultiThreaded/ up
+// to 26R1 (with its boxedwine.zip) and in <top>/www/mt/ since 26R2, whose
+// Wine file system is root (in <top>/www/data/), kept as boxedwine.zip.
+func boxedwineLocalName(entry, root string) string {
+	if strings.HasSuffix(entry, "/") {
+		return ""
+	}
+
+	dir, name := path.Split(entry)
+	dir = strings.TrimSuffix(dir, "/")
+
+	switch {
+	case dir == "MultiThreaded" || boxedwineWWW(dir, "mt"):
+		if slices.Contains(boxedwineFiles, name) {
+			return name
+		}
+	case root != "" && name == root && boxedwineWWW(dir, "data"):
+		return "boxedwine.zip"
+	}
+
+	return ""
+}
+
+// boxedwineWWW reports whether dir is www/<sub> (at the top or in one
+// folder).
+func boxedwineWWW(dir, sub string) bool {
+	if path.Base(dir) != sub {
+		return false
+	}
+
+	parent := path.Dir(dir)
+
+	return path.Base(parent) == "www" && strings.Count(parent, "/") <= 1
+}
+
+// boxedwineRootZip is the Wine file system in www/data/ of a 26R2-style
+// release: the one its index.html starts, else the biggest zip there.
+func boxedwineRootZip(files []*zip.File) string {
+	var (
+		biggest string
+		size    uint64
+	)
+
+	for fileIndex := range files {
+		f := files[fileIndex]
+		dir, name := path.Split(f.Name)
+		dir = strings.TrimSuffix(dir, "/")
+
+		if name == "index.html" && path.Base(dir) == "www" {
+			if root := boxedwineIndexRoot(f); root != "" {
+				return root
+			}
+		}
+
+		if boxedwineWWW(dir, "data") && strings.HasSuffix(strings.ToLower(name), ".zip") &&
+			f.UncompressedSize64 > size {
+			biggest, size = name, f.UncompressedSize64
+		}
+	}
+
+	return biggest
+}
+
+// boxedwineIndexRoot reads the root= of index.html's first example link.
+func boxedwineIndexRoot(f *zip.File) string {
+	rc, err := f.Open()
+	if err != nil {
+		return ""
+	}
+	defer rc.Close()
+
+	b, err := io.ReadAll(io.LimitReader(rc, 1<<20))
+	if err != nil {
+		return ""
+	}
+
+	m := boxedwineRootParam.FindSubmatch(b)
+	if m == nil {
+		return ""
+	}
+
+	root, err := url.QueryUnescape(string(m[1]))
+	if err != nil || strings.ContainsAny(root, "/\\") {
+		return ""
+	}
+
+	return root
 }
 
 // WebTree is a game's files as a browser player sees them: the zip's
@@ -468,6 +580,7 @@ func OpenWebTree(g *database.Game) (*WebTree, error) {
 	for valueIndex := range values {
 		f := values[valueIndex]
 		name := strings.TrimPrefix(f.name, t.top)
+
 		if name == "" || path.Base(name) == "index.json" ||
 			!filepath.IsLocal(filepath.FromSlash(name)) {
 			continue
@@ -535,7 +648,7 @@ var notGameData = []string{
 // the likeliest to play first (DOS, then Windows; VGA and EGA before CGA).
 // None: the game is one release.
 func (t *WebTree) Versions() []string {
-	data := map[string]bool{} // folders that hold game files themselves
+	data := make(map[string]bool) // folders that hold game files themselves
 
 	for name := range t.files {
 		if slices.Contains(notGameData, strings.ToLower(path.Ext(name))) {
@@ -589,18 +702,11 @@ func (t *WebTree) Versions() []string {
 		return platform, graphics
 	}
 
-	sort.Slice(dirs, func(i, j int) bool {
-		pi, gi := rank(dirs[i])
-		pj, gj := rank(dirs[j])
+	slices.SortFunc(dirs, func(a, b string) int {
+		pa, ga := rank(a)
+		pb, gb := rank(b)
 
-		switch {
-		case pi != pj:
-			return pi < pj
-		case gi != gj:
-			return gi < gj
-		}
-
-		return dirs[i] < dirs[j]
+		return cmp.Or(cmp.Compare(pa, pb), cmp.Compare(ga, gb), strings.Compare(a, b))
 	})
 
 	return dirs
@@ -608,7 +714,11 @@ func (t *WebTree) Versions() []string {
 
 // Within is the tree of a folder of the game (a version).
 func (t *WebTree) Within(dir string) *WebTree {
-	sub := &WebTree{files: map[string]contentFile{}, top: logger.JoinStrings(t.top, dir, "/"), closer: t.closer}
+	sub := &WebTree{
+		files:  make(map[string]contentFile),
+		top:    logger.JoinStrings(t.top, dir, "/"),
+		closer: t.closer,
+	}
 
 	for name, f := range t.files {
 		if rest, ok := strings.CutPrefix(name, logger.JoinStrings(dir, "/")); ok {
@@ -637,7 +747,7 @@ func (t *WebTree) Index(dir string) ([]byte, bool) {
 		prefix = logger.JoinStrings(dir, "/")
 	}
 
-	idx := map[string]any{}
+	idx := make(map[string]any)
 
 	for name, f := range t.files {
 		rest, ok := strings.CutPrefix(name, prefix)
@@ -645,8 +755,8 @@ func (t *WebTree) Index(dir string) ([]byte, bool) {
 			continue
 		}
 
-		if i := strings.Index(rest, "/"); i >= 0 {
-			idx[rest[:i]] = map[string]any{}
+		if before, _, ok := strings.Cut(rest, "/"); ok {
+			idx[before] = make(map[string]any)
 		} else {
 			idx[rest] = f.size
 		}
@@ -656,9 +766,9 @@ func (t *WebTree) Index(dir string) ([]byte, bool) {
 		return nil, false
 	}
 
-	b, _ := json.Marshal(idx)
+	b, err := json.Marshal(idx)
 
-	return b, true
+	return b, err == nil
 }
 
 // Open opens a file of the game.
@@ -694,8 +804,9 @@ func WindowsPrograms(g *database.Game) []string {
 	var progs []prog
 
 	for name, f := range t.files {
-		base := strings.ToLower(path.Base(name))
-		if path.Ext(base) != ".exe" || !dosProgramName(base) || exeKind(f.open) != "windows" {
+		baseName := strings.ToLower(path.Base(name))
+		if path.Ext(baseName) != ".exe" || !dosProgramName(baseName) ||
+			exeKind(f.open) != "windows" {
 			continue
 		}
 
@@ -703,22 +814,25 @@ func WindowsPrograms(g *database.Game) []string {
 			path:  logger.JoinStrings(t.top, name), // as Boxedwine sees it: the whole zip
 			depth: strings.Count(name, "/"),
 			size:  int(f.size >> 10),
-			named: word != "" && strings.Contains(base, word),
+			named: word != "" && strings.Contains(baseName, word),
 		})
 	}
 
-	sort.Slice(progs, func(i, j int) bool {
-		a, b := progs[i], progs[j]
-		switch {
-		case a.named != b.named:
-			return a.named
-		case a.depth != b.depth:
-			return a.depth < b.depth
-		case a.size != b.size:
-			return a.size > b.size
+	// Named programs first, then the shallowest, the largest, by path.
+	slices.SortFunc(progs, func(a, b prog) int {
+		if a.named != b.named {
+			if a.named {
+				return -1
+			}
+
+			return 1
 		}
 
-		return a.path < b.path
+		return cmp.Or(
+			cmp.Compare(a.depth, b.depth),
+			cmp.Compare(b.size, a.size),
+			strings.Compare(a.path, b.path),
+		)
 	})
 
 	out := make([]string, 0, len(progs)+1)
@@ -832,22 +946,22 @@ func WindowsOverlay(g *database.Game, w io.Writer) (bool, error) {
 		names = append(names, name)
 	}
 
-	sort.Strings(names)
+	slices.Sort(names)
 
 	zw := zip.NewWriter(w)
 
 	for nameIndex := range names {
 		name := names[nameIndex]
-		dir, base := path.Dir(name), strings.ToLower(path.Base(name))
-		ext := path.Ext(base)
+		dir, baseName := path.Dir(name), strings.ToLower(path.Base(name))
+		ext := path.Ext(baseName)
 
 		var target string
 
 		switch {
-		case dir == sys && !slices.Contains(wineBuiltin, base) &&
+		case dir == sys && !slices.Contains(wineBuiltin, baseName) &&
 			!slices.Contains([]string{".exe", ".drv", ".386", ".com", ".mod", ".fon", ".ttf", ".fot"}, ext):
 			target = logger.JoinStrings(boxedwineWindows+"system/", path.Base(name))
-		case dir == win && (ext == ".ini" && !slices.Contains(windowsOwnINIs, base) || ext == ".dll" && !slices.Contains(wineBuiltin, base)):
+		case dir == win && (ext == ".ini" && !slices.Contains(windowsOwnINIs, baseName) || ext == ".dll" && !slices.Contains(wineBuiltin, baseName)):
 			target = logger.JoinStrings(boxedwineWindows, path.Base(name))
 		default:
 			continue

@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -106,6 +107,7 @@ func fold(s string) string {
 func overview(sc *tpdb.Scene) string {
 	names := make([]string, 0, len(sc.Performers))
 	items := sc.Performers
+
 	for itemIndex := range items {
 		p := items[itemIndex]
 		if p.Name != "" {
@@ -233,7 +235,7 @@ func (s *Scraper) serie() error {
 		return fmt.Errorf("series %q: %w", s.config.SerieName, err)
 	}
 
-	s.dbserieID = uint(id) //nolint:gosec // an SQLite row id
+	s.dbserieID = uint(id) // an SQLite row id
 
 	return nil
 }
@@ -257,10 +259,32 @@ func (s *Scraper) Scrape(ctx context.Context, firstpageonly bool) (int, error) {
 
 	processed, added := 0, 0
 
+	// The scenes of the page's oldest date wait for the next page: a date
+	// split over two pages would count as fewer scenes than it has, and a
+	// single scene takes over the one stored episode of its date.
+	var carry []tpdb.Scene
+
 	for page := 1; page <= pages; page++ {
 		scenes, last, err := tpdb.SiteScenes(ctx, s.config.APIKey, site.ID, page)
 		if err != nil {
 			return processed, fmt.Errorf("%s page %d: %w", site.Name, page, err)
+		}
+
+		more := len(scenes) > 0 && page < last && page < pages
+
+		scenes = append(carry, scenes...)
+		carry = nil
+
+		if more && len(scenes) > 0 {
+			oldest := scenes[len(scenes)-1].Date
+
+			cut := len(scenes)
+			for cut > 0 && scenes[cut-1].Date == oldest {
+				cut--
+			}
+
+			carry = slices.Clone(scenes[cut:])
+			scenes = scenes[:cut]
 		}
 
 		perDate := make(map[string]int, len(scenes))
@@ -284,7 +308,7 @@ func (s *Scraper) Scrape(ctx context.Context, firstpageonly bool) (int, error) {
 			}
 		}
 
-		if len(scenes) == 0 || page >= last {
+		if !more {
 			break
 		}
 	}

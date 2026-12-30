@@ -8,7 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -66,7 +66,9 @@ func LaunchOf(g *database.Game) *DOSBoxLaunch {
 
 	key := fmt.Sprintf("%s|%d|%d", src, g.FileSize, g.FileMtime)
 	if v, ok := launchCache.Load(key); ok {
-		return v.(*DOSBoxLaunch)
+		if l, ok := v.(*DOSBoxLaunch); ok {
+			return l
+		}
 	}
 
 	l := findLaunch(src)
@@ -132,6 +134,7 @@ func findLaunch(src string) *DOSBoxLaunch {
 	for launchDirIndex := range launchDirs {
 		d := launchDirs[launchDirIndex]
 		conf := filepath.Join(d, top, "dosbox.conf")
+
 		if !fileExists(conf) {
 			continue
 		}
@@ -164,8 +167,9 @@ func launchByBat(launchDirs []string, name string) string {
 	for launchDirIndex := range launchDirs {
 		d := launchDirs[launchDirIndex]
 		v, ok := batIndex.Load(d)
+
 		if !ok || time.Since(v.(batNames).read) > time.Hour {
-			idx := batNames{names: map[string]string{}, read: time.Now()}
+			idx := batNames{names: make(map[string]string), read: time.Now()}
 
 			games, _ := os.ReadDir(d)
 			for gameIndex := range games {
@@ -279,7 +283,7 @@ type launchFiles struct {
 // launchFileIndex lists a game's files (nil when they can't be read).
 func launchFileIndex(src, top string) *launchFiles {
 	g := &launchFiles{
-		files: map[string]func() (io.ReadCloser, error){},
+		files: make(map[string]func() (io.ReadCloser, error)),
 		dirs:  map[string]bool{"": true},
 	}
 	prefix := logger.JoinStrings(strings.ToLower(top), "/")
@@ -479,12 +483,14 @@ func splitArgs(cmd string) []string {
 		case r == '"':
 			quote, inArg = !quote, true
 		case (r == ' ' || r == '\t') && !quote:
-			if inArg {
-				out = append(out, cur.String())
-				cur.Reset()
-
-				inArg = false
+			if !inArg {
+				break
 			}
+
+			out = append(out, cur.String())
+			cur.Reset()
+
+			inArg = false
 
 		default:
 			cur.WriteRune(r)
@@ -566,7 +572,7 @@ func WriteDOSBoxGame(w io.Writer, g *database.Game, l *DOSBoxLaunch) error {
 		names = append(names, logger.JoinStrings(extra, name))
 	}
 
-	sort.Strings(names)
+	slices.Sort(names)
 
 	zw := zip.NewWriter(w)
 

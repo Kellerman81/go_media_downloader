@@ -303,7 +303,9 @@ func rebuildMoovFreeform(moov []byte, atoms [][]byte) ([]byte, error) {
 
 	for ilstBoxeIndex := range ilstBoxes {
 		if ilstBoxes[ilstBoxeIndex].typ != "----" {
-			newIlst = append(newIlst, buildMP4Box(ilstBoxes[ilstBoxeIndex].typ, ilstBoxes[ilstBoxeIndex].body)...)
+			newIlst = append(
+				newIlst,
+				buildMP4Box(ilstBoxes[ilstBoxeIndex].typ, ilstBoxes[ilstBoxeIndex].body)...)
 		}
 	}
 
@@ -359,7 +361,7 @@ func writeMP4Freeform(path string, atoms [][]byte) error {
 				return err
 			}
 
-			size = int64(binary.BigEndian.Uint64(hdr[8:16])) //nolint:gosec // validated below
+			size = int64(binary.BigEndian.Uint64(hdr[8:16])) // validated below
 			hl = 16
 
 		case 0:

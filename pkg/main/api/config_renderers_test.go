@@ -188,10 +188,15 @@ func TestRenderNumberField(t *testing.T) {
 // off are marked; nested entries are titled by what they are.
 func TestConfigEntryState(t *testing.T) {
 	useTestConfig(t, config.MainConfig{
-		Media:      config.MediaConfig{Movies: mediaGroup("EN")},
-		Indexers:   []config.IndexersConfig{{Name: "nzbgeek", URL: "https://a.example", IndexerType: "newznab"}, {Name: "on", Enabled: true, URL: "https://b.example", IndexerType: "newznab"}},
+		Media: config.MediaConfig{Movies: mediaGroup("EN")},
+		Indexers: []config.IndexersConfig{
+			{Name: "nzbgeek", URL: "https://a.example", IndexerType: "newznab"},
+			{Name: "on", Enabled: true, URL: "https://b.example", IndexerType: "newznab"},
+		},
 		Downloader: []config.DownloaderConfig{{Name: "sab", Enabled: true}},
-		Lists:      []config.ListsConfig{{ListBaseSettings: config.ListBaseSettings{Name: "trakt", Enabled: false}}},
+		Lists: []config.ListsConfig{
+			{ListBaseSettings: config.ListBaseSettings{Name: "trakt", Enabled: false}},
+		},
 	})
 
 	cases := []struct {
@@ -205,7 +210,10 @@ func TestConfigEntryState(t *testing.T) {
 		{&config.ExportConfig{Target: "csv", ForAccounts: true}, "disabled"},
 		{&config.MediaListsConfig{}, "disabled"},
 		{&config.MediaListsConfig{Enabled: true, TemplateList: "trakt"}, "list disabled"},
-		{&config.QualityIndexerConfig{TemplateIndexer: "nzbgeek", TemplateDownloader: "sab"}, "indexer disabled"},
+		{
+			&config.QualityIndexerConfig{TemplateIndexer: "nzbgeek", TemplateDownloader: "sab"},
+			"indexer disabled",
+		},
 		{&config.QualityIndexerConfig{TemplateIndexer: "on", TemplateDownloader: "sab"}, ""},
 		{&config.QualityReorderConfig{}, ""},
 	}
@@ -215,11 +223,19 @@ func TestConfigEntryState(t *testing.T) {
 		}
 	}
 
-	if got := qualityReorderTitle(&config.QualityReorderConfig{ReorderType: "resolution", Name: "1080p", Newpriority: 50}); got != "resolution 1080p → priority 50" {
+	if got := qualityReorderTitle(
+		&config.QualityReorderConfig{ReorderType: "resolution", Name: "1080p", Newpriority: 50},
+	); got != "resolution 1080p → priority 50" {
 		t.Errorf("reorder title %q", got)
 	}
 
-	html := renderComponentToString(renderMediaListsForm("media_movies_0_lists", 0, &config.MediaListsConfig{TemplateList: "trakt", Enabled: true}))
+	html := renderComponentToString(
+		renderMediaListsForm(
+			"media_movies_0_lists",
+			0,
+			&config.MediaListsConfig{TemplateList: "trakt", Enabled: true},
+		),
+	)
 	if !strings.Contains(html, ">trakt</span>") || !strings.Contains(html, "list disabled") {
 		t.Errorf("list header %s", html[:min(len(html), 600)])
 	}

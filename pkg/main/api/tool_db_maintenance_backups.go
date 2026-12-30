@@ -148,7 +148,10 @@ func HandleBackupList(c *gin.Context) {
 	if err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert(logger.JoinStrings("The backup folder can't be read: ", err.Error()), "danger"),
+			renderAlert(
+				logger.JoinStrings("The backup folder can't be read: ", err.Error()),
+				"danger",
+			),
 		)
 
 		return
@@ -165,6 +168,7 @@ func renderBackupList(files []backupFile) gomponents.Node {
 	rows := make([]gomponents.Node, 0, len(files))
 	for fileIndex := range files {
 		f := files[fileIndex]
+
 		rows = append(rows, html.Tr(
 			html.Td(html.Class("text-break"), html.Code(gomponents.Text(f.name))),
 			html.Td(html.Class("d-none d-md-table-cell"), gomponents.Text(f.kind)),

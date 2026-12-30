@@ -278,11 +278,20 @@ func TestSyncWatchedAllGroups(t *testing.T) {
 		}
 
 		// One entry is watched, set while sharing was off.
-		if err := database.SetUserSetting(new("admin"), new(settingWatchedGroups), new("0")); err != nil {
+		if err := database.SetUserSetting(
+			new("admin"),
+			new(settingWatchedGroups),
+			new("0"),
+		); err != nil {
 			t.Fatal(err)
 		}
 
-		if err := database.SetWatched(new("admin"), new("movie"), &watchedList[watchedIndex], true); err != nil {
+		if err := database.SetWatched(
+			new("admin"),
+			new("movie"),
+			&watchedList[watchedIndex],
+			true,
+		); err != nil {
 			t.Fatal(err)
 		}
 
@@ -290,7 +299,11 @@ func TestSyncWatchedAllGroups(t *testing.T) {
 			t.Fatal("both watched before the sync")
 		}
 
-		if err := database.SetUserSetting(new("admin"), new(settingWatchedGroups), new("1")); err != nil {
+		if err := database.SetUserSetting(
+			new("admin"),
+			new(settingWatchedGroups),
+			new("1"),
+		); err != nil {
 			t.Fatal(err)
 		}
 

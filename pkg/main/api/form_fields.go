@@ -206,16 +206,19 @@ func generateConfigSelectField(col, fieldName, displayName string, fieldData any
 		qualityConfigs := config.GetSettingsQualityAll()
 		for qualityConfigIndex := range qualityConfigs {
 			qc := qualityConfigs[qualityConfigIndex]
+
 			options = append(options, qc.Name)
 		}
 
 	case "listname":
 		options = append(options, config.GetSettingsMediaListAll()...)
 	case "quality_type":
-		labels := []string{""}
 		qts := qualityTypes
+		labels := make([]string, 1, 1+len(qts))
+
 		for qtIndex := range qts {
 			qt := qts[qtIndex]
+
 			options = append(options, qt.value)
 			labels = append(labels, qt.label)
 		}
@@ -345,7 +348,7 @@ func AjaxSelectField(options AjaxSelectOptions) gomponents.Node {
 	if options.SearchThreshold > 0 {
 		selectAttrs = append(
 			selectAttrs,
-			html.Data("search-threshold", fmt.Sprintf("%d", options.SearchThreshold)),
+			html.Data("search-threshold", strconv.Itoa(options.SearchThreshold)),
 		)
 	}
 
@@ -391,6 +394,7 @@ func AjaxSelectField(options AjaxSelectOptions) gomponents.Node {
 	opts := options.StaticOptions
 	for optionIndex := range opts {
 		opt := opts[optionIndex]
+
 		var valueStr string
 
 		if opt.Value != nil {
@@ -678,7 +682,10 @@ func createSelectInput(
 				selected := opts[optionIndex] == fmt.Sprintf("%v", value)
 				displayText := labels[optionIndex]
 
-				optionElements = append(optionElements, createOption(opts[optionIndex], displayText, selected))
+				optionElements = append(
+					optionElements,
+					createOption(opts[optionIndex], displayText, selected),
+				)
 			}
 		} else {
 			opts2 := sort.StringSlice(opts)
@@ -692,7 +699,10 @@ func createSelectInput(
 					displayText = labels[optionIndex2]
 				}
 
-				optionElements = append(optionElements, createOption(opts2[optionIndex2], displayText, selected))
+				optionElements = append(
+					optionElements,
+					createOption(opts2[optionIndex2], displayText, selected),
+				)
 			}
 		}
 	}
@@ -750,15 +760,13 @@ func createTextareaInput(
 
 // hasRowsOption checks if rows option is specified.
 func hasRowsOption(options map[string][]string) bool {
-	for _, option := range options {
-		if len(option) == 0 {
-			continue
-		}
+	if _, ok := options["rows"]; !ok {
+		return false
+	}
 
-		for key := range options {
-			if key == "rows" {
-				return true
-			}
+	for _, option := range options {
+		if len(option) > 0 {
+			return true
 		}
 	}
 
@@ -833,6 +841,7 @@ func createArrayInput(
 
 	for valueIndex := range values {
 		v := values[valueIndex]
+
 		nodes = append(nodes, createArrayRow(id, classelement, fieldTypeText, v, addDetails))
 	}
 
@@ -860,7 +869,13 @@ func createArrayIntInput(
 	for vIndex := range values {
 		nodes = append(
 			nodes,
-			createArrayRow(id, classelement, fieldTypeNumber, strconv.Itoa(values[vIndex]), addDetails),
+			createArrayRow(
+				id,
+				classelement,
+				fieldTypeNumber,
+				strconv.Itoa(values[vIndex]),
+				addDetails,
+			),
 		)
 	}
 
@@ -946,6 +961,7 @@ func createArraySelectArrayInput(
 
 	for valueIndex := range values {
 		v := values[valueIndex]
+
 		nodes = append(nodes, createArraySelectRow(id, v, options, addDetails))
 	}
 
@@ -978,6 +994,7 @@ func createArraySelectInput(
 
 		for optionIndex := range opts2 {
 			opt := opts2[optionIndex]
+
 			var selected bool
 
 			switch val := value.(type) {
@@ -1016,6 +1033,7 @@ func buildOptionString(options map[string][]string) string {
 
 		for optionIndex := range opts2 {
 			opt := opts2[optionIndex]
+
 			optionString.WriteString("<option value=\"")
 			optionString.WriteString(opt)
 			optionString.WriteString("\">")

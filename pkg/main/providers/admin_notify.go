@@ -45,6 +45,7 @@ func AdminNotificationPreferences(name string) map[string]AdminNotificationPrefe
 	// An admin account takes over what the built-in admin saved: that
 	// login stops once such an account exists.
 	var builtin map[string]AdminNotificationPreference
+
 	if !strings.EqualFold(name, database.SystemAdmin) {
 		builtin = savedAdminNotificationPreferences(database.SystemAdmin)
 	}
@@ -64,14 +65,14 @@ func AdminNotificationPreferences(name string) map[string]AdminNotificationPrefe
 			continue
 		}
 
-		switch {
-		case event == AdminEventAccountRequest:
+		switch event {
+		case AdminEventAccountRequest:
 			prefs[event] = AdminNotificationPreference{Channels: NotifyChannels(name, EventMessage)}
-		case event == AdminEventContact:
+		case AdminEventContact:
 			prefs[event] = AdminNotificationPreference{Providers: g.AdminContactNotifications}
-		case event == AdminEventUpload:
+		case AdminEventUpload:
 			prefs[event] = AdminNotificationPreference{Providers: g.AdminUploadNotifications}
-		case event == AdminEventStorage || event == AdminEventIncident:
+		case AdminEventStorage, AdminEventIncident:
 			prefs[event] = AdminNotificationPreference{Channels: []string{ChannelWeb}}
 		}
 	}
@@ -82,7 +83,10 @@ func AdminNotificationPreferences(name string) map[string]AdminNotificationPrefe
 func savedAdminNotificationPreferences(name string) map[string]AdminNotificationPreference {
 	prefs := make(map[string]AdminNotificationPreference, len(AdminEvents))
 
-	_ = json.Unmarshal([]byte(database.GetUserSetting(new(name), new(string(adminNotificationSetting)))), &prefs)
+	_ = json.Unmarshal(
+		[]byte(database.GetUserSetting(new(name), new(string(adminNotificationSetting)))),
+		&prefs,
+	)
 
 	if prefs == nil {
 		prefs = make(map[string]AdminNotificationPreference, len(AdminEvents))
@@ -163,19 +167,23 @@ func NotifyAdmins(event string, msg AdminMessage) {
 		body = logger.JoinStrings(body, "\n\n", abs)
 	}
 
+	// Copies: &msg.Title would move the whole message to the heap.
+	title, message, link := msg.Title, msg.Message, msg.Link
+
 	sent := make(map[string]bool)
 	// Only the notification worker reads and writes this map.
 	sentMail := make(map[string]bool)
 	for adminIndex := range admins {
 		name := admins[adminIndex]
 		pref := AdminNotificationPreferences(name)[event]
+
 		if len(pref.Channels) > 0 {
 			notifyUserOnChannels(
 				&name,
 				pref.Channels,
-				&msg.Title,
-				&msg.Message,
-				&msg.Link,
+				&title,
+				&message,
+				&link,
 				abs,
 				kind,
 				msg.MailFields,
@@ -198,7 +206,10 @@ func NotifyAdmins(event string, msg AdminMessage) {
 			}
 
 			if cfg.NotificationType == "csv" {
-				scanner.AppendCsv(cfg.Outputto, logger.JoinStrings(msg.Title, ": ", strings.ReplaceAll(body, "\n", " ")))
+				scanner.AppendCsv(
+					cfg.Outputto,
+					logger.JoinStrings(msg.Title, ": ", strings.ReplaceAll(body, "\n", " ")),
+				)
 
 				continue
 			}
@@ -242,10 +253,13 @@ func sendAdminDestination(
 
 	configured := emails(cfg.SMTPToEmail)
 	recipients := make(map[string]string, len(configured))
+
 	var keys []string
+
 	for configuredIndex := range configured {
 		address := configured[configuredIndex]
 		key := mailRecipientKey(address)
+
 		if !sentMail[key] && recipients[key] == "" {
 			keys = append(keys, key)
 			recipients[key] = address
@@ -281,13 +295,16 @@ func sendAdminDestination(
 		if err := send(nil); err != nil {
 			return err
 		}
+
 		for keyIndex := range keys {
 			sentMail[keys[keyIndex]] = true
 		}
+
 		return nil
 	}
 
 	var errs []error
+
 	for keyIndex2 := range keys {
 		key := keys[keyIndex2]
 		if err := send(map[string]string{"to": recipients[key]}); err != nil {

@@ -36,7 +36,10 @@ func NewProvider(serverURL, topic, accessToken string) *Provider {
 	if user, pass, ok := strings.Cut(accessToken, ":"); ok {
 		cfg.AuthType, cfg.Username, cfg.Password = base.AuthBasic, user, pass
 	} else if accessToken != "" {
-		cfg.AuthType, cfg.APIKeyHeader, cfg.APIKey = base.AuthAPIKeyHeader, "Authorization", logger.JoinStrings("Bearer ", accessToken)
+		cfg.AuthType, cfg.APIKeyHeader, cfg.APIKey = base.AuthAPIKeyHeader, "Authorization", logger.JoinStrings(
+			"Bearer ",
+			accessToken,
+		)
 	}
 
 	return &Provider{BaseClient: base.NewBaseClient(cfg), topic: topic}

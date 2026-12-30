@@ -76,6 +76,7 @@ func HandleLibraryEntryMenu(c *gin.Context) {
 		files := make([]libMenuFile, 0, len(rows))
 		for rowIndex2 := range rows {
 			r := rows[rowIndex2]
+
 			files = append(
 				files,
 				libMenuFile{Kind: playKind, ID: r.ID, Label: filepath.Base(r.Location)},
@@ -111,16 +112,26 @@ func HandleLibraryEntryMenu(c *gin.Context) {
 	if len(rows) > 0 && acc.mayDownload(k, &id) {
 		switch {
 		case len(rows) == 1:
-			out["download"] = logger.JoinStrings("/library/download/", k.Type, "/", strconv.FormatUint(
-				uint64(rows[0].ID),
-				10,
-			))
+			out["download"] = logger.JoinStrings(
+				"/library/download/",
+				k.Type,
+				"/",
+				strconv.FormatUint(
+					uint64(rows[0].ID),
+					10,
+				),
+			)
 
 		case k.is(numbered):
-			out["download"] = logger.JoinStrings("/library/download-entry/", k.Type, "/", strconv.FormatUint(
-				id,
-				10,
-			))
+			out["download"] = logger.JoinStrings(
+				"/library/download-entry/",
+				k.Type,
+				"/",
+				strconv.FormatUint(
+					id,
+					10,
+				),
+			)
 		}
 	}
 
@@ -138,6 +149,7 @@ func HandleLibraryEntryMenu(c *gin.Context) {
 		choices := make([]shareFileChoice, 0, len(rows))
 		for rowIndex := range rows {
 			row := rows[rowIndex]
+
 			choices = append(choices, shareChoice(k, row.ID, row.Location))
 		}
 
@@ -346,6 +358,9 @@ function libMenuOpen(el, x, y) {
 				add('fa-play', _t('Play'), function () {
 					lpPlayList(d.play.map(function (f) { return { kind: f.kind, id: String(f.id), label: f.label }; }), 0, title, '');
 				});
+				libQueueItems(add, function (how) {
+					lpEnqueue(how, d.play.map(function (f) { return { kind: f.kind, id: String(f.id), label: f.label }; }), title, '');
+				});
 				// A series' episodes or an album's tracks in random order.
 				if ((type === 'series' || type === 'album') && d.play.length > 1) {
 					add('fa-shuffle', _t('Play random'), function () {
@@ -426,6 +441,7 @@ function libSetMenuOpen(el, x, y) {
 			});
 			if (d.playable && d.entries.length) {
 				add('fa-play', _t('Play'), function () { libPlaySet(group, filter, false); });
+				libQueueItems(add, function (how) { libPlaySet(group, filter, false, how); });
 				add('fa-shuffle', _t('Play random'), function () { libPlaySet(group, filter, true); });
 			}
 			if (d.canWatch) {
@@ -467,8 +483,8 @@ function libSetMenuOpen(el, x, y) {
 }
 
 // libPlaySet plays an artist's albums or a collection's movies (filter:
-// artist or coll), in order or shuffled.
-function libPlaySet(group, filter, shuffle) {
+// artist or coll), in order or shuffled; how: see lpPlayOr.
+function libPlaySet(group, filter, shuffle, how) {
 	var params = new URLSearchParams({ group: group, filter: 'all', sort: 'year' });
 	Object.keys(filter).forEach(function (k) { params.set(k, filter[k]); });
 	if (shuffle) { params.set('shuffle', '1'); }
@@ -476,9 +492,60 @@ function libPlaySet(group, filter, shuffle) {
 		.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
 		.then(function (d) {
 			if (!d.list || !d.list.length) { throw new Error(_t('nothing to play')); }
-			lpPlayList(d.list.map(function (x) { return { kind: x.kind, id: String(x.id), label: x.label }; }), 0, d.entry, '');
+			lpPlayOr(how, d.list.map(function (x) { return { kind: x.kind, id: String(x.id), label: x.label }; }), d.entry, '');
 		})
 		.catch(function (e) { libNotify('error', _t('Can\'t play: ') + e.message); });
+}
+
+// libQueueItems adds "Play next" and "Add to the current playlist" to a menu.
+function libQueueItems(add, queue) {
+	add('fa-forward', _t('Play next'), function () { queue('next'); });
+	add('fa-indent', _t('Add to the current playlist'), function () { queue('end'); });
+	add('fa-clock', _t('Play at a time …'), function () { queue('at'); });
+}
+
+// libQueueMenu opens them below a play button's arrow; queue is called with
+// 'next', 'end' or 'at'.
+function libQueueMenu(btn, queue) {
+	libMenuClose();
+	var m = document.createElement('div');
+	m.className = 'dropdown-menu show shadow lib-menu';
+	m.setAttribute('role', 'menu');
+	libQueueItems(function (icon, label, fn) {
+		var b = document.createElement('button');
+		b.type = 'button';
+		b.className = 'dropdown-item';
+		b.setAttribute('role', 'menuitem');
+		b.innerHTML = '<i class="fa-solid ' + icon + ' me-2"></i>';
+		b.appendChild(document.createTextNode(label));
+		b.addEventListener('click', function (e) { e.stopPropagation(); libMenuClose(); btn.focus(); fn(); });
+		m.appendChild(b);
+	}, queue);
+	// Inside the dialog, which keeps the keyboard focus in itself.
+	(btn.closest('.modal') || document.body).appendChild(m);
+	libMenuEl = m;
+	var r = btn.getBoundingClientRect();
+	libMenuPlace(m, r.left, r.bottom + 4);
+	m.querySelector('button').focus({ preventScroll: true });
+}
+
+// libQueueRow is the arrow of a file's play button, libQueueEntry the one of
+// the whole entry (list), from where Play starts.
+function libQueueRow(btn) {
+	var play = btn.parentElement.querySelector('[data-play-id]');
+	libQueueMenu(btn, function (how) { libQueueButtons(how, [play]); });
+}
+
+function libQueueEntry(btn, list) {
+	libQueueMenu(btn, function (how) {
+		var btns = libPlayButtons(list);
+		if (btns.length) { libQueueButtons(how, btns.slice(libPlayStart(btns))); }
+	});
+}
+
+function libQueueButtons(how, btns) {
+	var modal = btns[0].closest('#libModal'), cover = modal && modal.querySelector('.lib-detail-cover');
+	lpEnqueue(how, libRowPlays(btns), modal ? document.getElementById('libModalTitle').textContent : '', cover ? cover.getAttribute('src') : '');
 }
 
 // libMenuButton opens the menu from a card's "⋮", below it.

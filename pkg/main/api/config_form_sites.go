@@ -3,7 +3,6 @@ package api
 import (
 	"cmp"
 	"encoding/json"
-	"fmt"
 	"slices"
 	"strconv"
 
@@ -21,6 +20,7 @@ import (
 func siteGroupOptions(mediaType string) []SelectOption {
 	names := siteGroupTypes()[mediaType]
 	out := make([]SelectOption, 0, len(names)+1)
+
 	out = append(out, SelectOption{Value: "", Label: "— choose a group —"})
 
 	for i := range names {
@@ -44,31 +44,79 @@ func siteChoices(choices ...siteChoice) []SelectOption {
 
 var (
 	siteResolutionChoices = siteChoices(
-		siteChoice{"0", "Best available"}, siteChoice{"2160", "2160p (4K)"}, siteChoice{"1440", "1440p"},
-		siteChoice{"1080", "1080p (Full HD)"}, siteChoice{"720", "720p"}, siteChoice{"480", "480p"}, siteChoice{"360", "360p"},
+		siteChoice{
+			"0",
+			"Best available",
+		},
+		siteChoice{"2160", "2160p (4K)"},
+		siteChoice{"1440", "1440p"},
+		siteChoice{
+			"1080",
+			"1080p (Full HD)",
+		},
+		siteChoice{"720", "720p"},
+		siteChoice{"480", "480p"},
+		siteChoice{"360", "360p"},
 	)
 	siteVideoCodecChoices = siteChoices(
-		siteChoice{"", "Best available"}, siteChoice{"h264", "H.264 (plays everywhere)"},
-		siteChoice{"h265", "H.265 / HEVC (smaller)"}, siteChoice{"vp9", "VP9"}, siteChoice{"av1", "AV1 (smallest, newer devices)"},
+		siteChoice{"", "Best available"},
+		siteChoice{"h264", "H.264 (plays everywhere)"},
+		siteChoice{
+			"h265",
+			"H.265 / HEVC (smaller)",
+		},
+		siteChoice{"vp9", "VP9"},
+		siteChoice{"av1", "AV1 (smallest, newer devices)"},
 	)
 	siteAudioCodecChoices = siteChoices(
-		siteChoice{"", "Best available"}, siteChoice{"aac", "AAC (plays everywhere)"}, siteChoice{"opus", "Opus"},
+		siteChoice{
+			"",
+			"Best available",
+		},
+		siteChoice{"aac", "AAC (plays everywhere)"},
+		siteChoice{"opus", "Opus"},
 	)
 	siteContainerChoices = siteChoices(siteChoice{"", "MKV (default)"}, siteChoice{"mp4", "MP4"})
 	siteTrackChoices     = siteChoices(
-		siteChoice{"", "Main track"}, siteChoice{"language", "First of Audio Languages"}, siteChoice{"languages", "Every listed language"},
+		siteChoice{
+			"",
+			"Main track",
+		},
+		siteChoice{"language", "First of Audio Languages"},
+		siteChoice{"languages", "Every listed language"},
 	)
 	siteSubtitleChoices = siteChoices(
-		siteChoice{"", "All"}, siteChoice{"languages", "Only Subtitle Languages"}, siteChoice{"none", "None"},
+		siteChoice{
+			"",
+			"All",
+		},
+		siteChoice{"languages", "Only Subtitle Languages"},
+		siteChoice{"none", "None"},
 	)
 	siteAudioFormatChoices = siteChoices(
-		siteChoice{"", "M4A / AAC (default)"}, siteChoice{"mp3", "MP3"}, siteChoice{"opus", "Opus"},
-		siteChoice{"flac", "FLAC"}, siteChoice{"alac", "ALAC"}, siteChoice{"wav", "WAV"}, siteChoice{"aac", "AAC"},
-		siteChoice{"vorbis", "Vorbis (OGG)"}, siteChoice{"best", "As the site sends it"},
+		siteChoice{"", "M4A / AAC (default)"},
+		siteChoice{"mp3", "MP3"},
+		siteChoice{"opus", "Opus"},
+		siteChoice{
+			"flac",
+			"FLAC",
+		},
+		siteChoice{"alac", "ALAC"},
+		siteChoice{"wav", "WAV"},
+		siteChoice{"aac", "AAC"},
+		siteChoice{"vorbis", "Vorbis (OGG)"},
+		siteChoice{"best", "As the site sends it"},
 	)
 	siteAudioQualityChoices = siteChoices(
-		siteChoice{"", "Default"}, siteChoice{"best", "Best"}, siteChoice{"320K", "320 kbit/s"},
-		siteChoice{"256K", "256 kbit/s"}, siteChoice{"192K", "192 kbit/s"}, siteChoice{"128K", "128 kbit/s"},
+		siteChoice{"", "Default"},
+		siteChoice{"best", "Best"},
+		siteChoice{"320K", "320 kbit/s"},
+		siteChoice{
+			"256K",
+			"256 kbit/s",
+		},
+		siteChoice{"192K", "192 kbit/s"},
+		siteChoice{"128K", "128 kbit/s"},
 	)
 	siteMediaTypeChoices = siteChoices(
 		siteChoice{"movie", "Movie (video)"}, siteChoice{"series", "Series (video)"},
@@ -84,7 +132,10 @@ var (
 func siteLanguageChoices() []SelectOption {
 	options := make([]SelectOption, 0, len(config.LanguageNames))
 	for code, name := range config.LanguageNames {
-		options = append(options, SelectOption{Value: code, Label: logger.JoinStrings(name, " (", code, ")")})
+		options = append(
+			options,
+			SelectOption{Value: code, Label: logger.JoinStrings(name, " (", code, ")")},
+		)
 	}
 
 	return options
@@ -112,31 +163,96 @@ func renderSiteForm(idx int, configv *config.SiteConfig) gomponents.Node {
 			[]FormFieldDefinition{
 				{Name: "", Type: "removebutton"},
 				{Name: "Name", Type: "text", Value: configv.Name},
-				{Name: "MediaType", Type: "choice", Value: mediaType, Options: siteMediaTypeChoices},
-				{Name: "MediaGroup", Type: "choice", Value: configv.MediaGroup, Options: siteGroupOptions(mediaType)},
+				{
+					Name:    "MediaType",
+					Type:    "choice",
+					Value:   mediaType,
+					Options: siteMediaTypeChoices,
+				},
+				{
+					Name:    "MediaGroup",
+					Type:    "choice",
+					Value:   configv.MediaGroup,
+					Options: siteGroupOptions(mediaType),
+				},
 				{Name: "SearchURL", Type: "text", Value: configv.SearchURL},
-				{Name: "Metadata", Type: "choice", Value: configv.Metadata, Options: siteMetadataChoices},
+				{
+					Name:    "Metadata",
+					Type:    "choice",
+					Value:   configv.Metadata,
+					Options: siteMetadataChoices,
+				},
 				{Name: "AudioSearch", Type: "text", Value: configv.AudioSearch},
 			}, group, comments, displayNames, accordionID),
 		siteSection("video", renderConfigGroupWithParent("Video", id("video"), false,
 			[]FormFieldDefinition{
-				{Name: "MaxResolution", Type: "choice", Value: configv.MaxResolution, Options: siteResolutionChoices},
-				{Name: "VideoCodec", Type: "choice", Value: configv.VideoCodec, Options: siteVideoCodecChoices},
-				{Name: "AudioCodec", Type: "choice", Value: configv.AudioCodec, Options: siteAudioCodecChoices},
-				{Name: "Container", Type: "choice", Value: configv.Container, Options: siteContainerChoices},
-				{Name: "AudioTracks", Type: "choice", Value: configv.AudioTracks, Options: siteTrackChoices},
-				{Name: "AudioLanguages", Type: "arrayselectarray", Value: configv.AudioLanguages, Options: siteLanguageChoices()},
+				{
+					Name:    "MaxResolution",
+					Type:    "choice",
+					Value:   configv.MaxResolution,
+					Options: siteResolutionChoices,
+				},
+				{
+					Name:    "VideoCodec",
+					Type:    "choice",
+					Value:   configv.VideoCodec,
+					Options: siteVideoCodecChoices,
+				},
+				{
+					Name:    "AudioCodec",
+					Type:    "choice",
+					Value:   configv.AudioCodec,
+					Options: siteAudioCodecChoices,
+				},
+				{
+					Name:    "Container",
+					Type:    "choice",
+					Value:   configv.Container,
+					Options: siteContainerChoices,
+				},
+				{
+					Name:    "AudioTracks",
+					Type:    "choice",
+					Value:   configv.AudioTracks,
+					Options: siteTrackChoices,
+				},
+				{
+					Name:    "AudioLanguages",
+					Type:    "arrayselectarray",
+					Value:   configv.AudioLanguages,
+					Options: siteLanguageChoices(),
+				},
 			}, group, comments, displayNames, accordionID)),
 		siteSection("video", renderConfigGroupWithParent("Subtitles", id("subtitles"), false,
 			[]FormFieldDefinition{
-				{Name: "Subtitles", Type: "choice", Value: configv.Subtitles, Options: siteSubtitleChoices},
-				{Name: "SubtitleLanguages", Type: "arrayselectarray", Value: configv.SubtitleLanguages, Options: siteLanguageChoices()},
+				{
+					Name:    "Subtitles",
+					Type:    "choice",
+					Value:   configv.Subtitles,
+					Options: siteSubtitleChoices,
+				},
+				{
+					Name:    "SubtitleLanguages",
+					Type:    "arrayselectarray",
+					Value:   configv.SubtitleLanguages,
+					Options: siteLanguageChoices(),
+				},
 				{Name: "AutoSubtitles", Type: "checkbox", Value: configv.AutoSubtitles},
 			}, group, comments, displayNames, accordionID)),
 		siteSection("audio", renderConfigGroupWithParent("Audio", id("audio"), false,
 			[]FormFieldDefinition{
-				{Name: "AudioFormat", Type: "choice", Value: configv.AudioFormat, Options: siteAudioFormatChoices},
-				{Name: "AudioQuality", Type: "choice", Value: configv.AudioQuality, Options: siteAudioQualityChoices},
+				{
+					Name:    "AudioFormat",
+					Type:    "choice",
+					Value:   configv.AudioFormat,
+					Options: siteAudioFormatChoices,
+				},
+				{
+					Name:    "AudioQuality",
+					Type:    "choice",
+					Value:   configv.AudioQuality,
+					Options: siteAudioQualityChoices,
+				},
 			}, group, comments, displayNames, accordionID)),
 		renderConfigGroupWithParent("Login", id("login"), false,
 			[]FormFieldDefinition{
@@ -171,6 +287,7 @@ func siteGroupTypes() map[string][]string {
 		}
 
 		slices.Sort(names)
+
 		out[config.SiteMediaTypes[i]] = names
 	}
 
@@ -233,7 +350,13 @@ func renderSitesConfig(configv []config.SiteConfig, csrfToken string) gomponents
 		}),
 		renderSiteSearchHelp(),
 		siteFormScript(),
-		html.P(html.Class("mt-3"), html.A(html.Href("/admin/sites"), gomponents.Text("External Sites page: search and download"))),
+		html.P(
+			html.Class("mt-3"),
+			html.A(
+				html.Href("/admin/sites"),
+				gomponents.Text("External Sites page: search and download"),
+			),
+		),
 	)
 }
 
@@ -252,7 +375,10 @@ var siteSearchPrefixes = [][3]string{
 
 // siteSearchURLs are search pages yt-dlp reads as a list.
 var siteSearchURLs = [][2]string{
-	{"YouTube (with YouTube's filters in the URL)", "https://www.youtube.com/results?search_query={query}"},
+	{
+		"YouTube (with YouTube's filters in the URL)",
+		"https://www.youtube.com/results?search_query={query}",
+	},
 	{"YouTube Music", "https://music.youtube.com/search?q={query}"},
 	{"Dailymotion", "https://www.dailymotion.com/search/{query}/videos"},
 	{"Niconico", "https://www.nicovideo.jp/search/{query}"},
@@ -266,6 +392,7 @@ func renderSiteSearchHelp() gomponents.Node {
 	prefixRows := make([]gomponents.Node, 0, len(siteSearchPrefixes))
 	for i := range siteSearchPrefixes {
 		p := &siteSearchPrefixes[i]
+
 		prefixRows = append(prefixRows, html.Tr(
 			html.Td(code(p[0])), html.Td(gomponents.Text(p[1])), html.Td(code(p[2])),
 		))
@@ -274,6 +401,7 @@ func renderSiteSearchHelp() gomponents.Node {
 	urlRows := make([]gomponents.Node, 0, len(siteSearchURLs))
 	for i := range siteSearchURLs {
 		u := &siteSearchURLs[i]
+
 		urlRows = append(urlRows, html.Tr(html.Td(gomponents.Text(u[0])), html.Td(code(u[1]))))
 	}
 
@@ -292,36 +420,61 @@ func renderSiteSearchHelp() gomponents.Node {
 
 	return html.Div(
 		html.Class("card mt-3"),
-		html.Div(html.Class("card-header"), html.I(html.Class("fa-solid fa-circle-info me-2")), gomponents.Text("Search URL: what to enter")),
+		html.Div(
+			html.Class("card-header"),
+			html.I(html.Class("fa-solid fa-circle-info me-2")),
+			gomponents.Text("Search URL: what to enter"),
+		),
 		html.Div(
 			html.Class("card-body"),
 			html.P(
-				gomponents.Text("The Search URL is what yt-dlp gets for a search; "), code("{query}"),
-				gomponents.Text(" becomes the search text. It is either a search prefix or the address of a search page."),
+				gomponents.Text(
+					"The Search URL is what yt-dlp gets for a search; ",
+				),
+				code("{query}"),
+				gomponents.Text(
+					" becomes the search text. It is either a search prefix or the address of a search page.",
+				),
 			),
 			html.H6(gomponents.Text("Search prefixes")),
 			html.P(
 				html.Class("small"),
-				gomponents.Text("A prefix names the site, the number after it how many results: "), code("ytsearch20:{query}"),
-				gomponents.Text(" means: search YouTube for the text and list the first 20 results. Without a number ("), code("ytsearch:{query}"),
-				gomponents.Text(") only the first result comes back; "), code("all"),
-				gomponents.Text(" ("), code("ytsearchall:{query}"),
-				gomponents.Text(") lists everything the site gives, which is slow. The search page shows at most 25 results; more make the search slower."),
+				gomponents.Text(
+					"A prefix names the site, the number after it how many results: ",
+				),
+				code("ytsearch20:{query}"),
+				gomponents.Text(
+					" means: search YouTube for the text and list the first 20 results. Without a number (",
+				),
+				code("ytsearch:{query}"),
+				gomponents.Text(") only the first result comes back; "),
+				code("all"),
+				gomponents.Text(" ("),
+				code("ytsearchall:{query}"),
+				gomponents.Text(
+					") lists everything the site gives, which is slow. The search page shows at most 25 results; more make the search slower.",
+				),
 			),
 			table([]string{"Prefix", "Searches", "Example"}, prefixRows),
 			html.H6(gomponents.Text("Search pages")),
 			html.P(
 				html.Class("small"),
-				gomponents.Text("A search page's address with "), code("{query}"),
-				gomponents.Text(" where the search text goes (it is URL-encoded). It only works for sites whose search pages yt-dlp can read:"),
+				gomponents.Text("A search page's address with "),
+				code("{query}"),
+				gomponents.Text(
+					" where the search text goes (it is URL-encoded). It only works for sites whose search pages yt-dlp can read:",
+				),
 			),
 			table([]string{"Site", "Search URL"}, urlRows),
 			html.P(
 				html.Class("small text-muted mb-0"),
-				gomponents.Text("Other sites: "), code("yt-dlp --list-extractors"),
-				gomponents.Text(" lists what the installed yt-dlp knows (names ending in \":search\" or \":search_url\"); a site without one can't be searched, "+
-					"but its videos can still be downloaded by URL. Music by artist and album: set Metadata Catalog (iTunes, Deezer, Spotify) instead, "+
-					"the audio is then found with Audio Search (default "),
+				gomponents.Text("Other sites: "),
+				code("yt-dlp --list-extractors"),
+				gomponents.Text(
+					" lists what the installed yt-dlp knows (names ending in \":search\" or \":search_url\"); a site without one can't be searched, "+
+						"but its videos can still be downloaded by URL. Music by artist and album: set Metadata Catalog (iTunes, Deezer, Spotify) instead, "+
+						"the audio is then found with Audio Search (default ",
+				),
 				code("ytsearch1:{artist} - {title} audio"),
 				gomponents.Text(", the first YouTube result)."),
 			),
@@ -333,7 +486,7 @@ func renderSiteSearchHelp() gomponents.Node {
 func createSiteConfig(index string, c *gin.Context) (config.SiteConfig, error) {
 	var cfg config.SiteConfig
 
-	builder := NewConfigBuilder(c, fmt.Sprintf("sites_%s", index), "")
+	builder := NewConfigBuilder(c, "sites_"+index, "")
 
 	builder.
 		SetStringRequired(&cfg.Name, "Name").
@@ -366,13 +519,19 @@ func createSiteConfig(index string, c *gin.Context) (config.SiteConfig, error) {
 func HandleSitesConfigUpdate(c *gin.Context) {
 	configs, err := parseConfigFromForm(c, "sites", createSiteConfig)
 	if err != nil {
-		c.String(200, renderAlert(logger.JoinStrings("Failed to parse the sites: ", err.Error()), "danger"))
+		c.String(
+			200,
+			renderAlert(logger.JoinStrings("Failed to parse the sites: ", err.Error()), "danger"),
+		)
 
 		return
 	}
 
 	if err := saveConfig(configs); err != nil {
-		c.String(200, renderAlert(logger.JoinStrings("Failed to save the sites: ", err.Error()), "danger"))
+		c.String(
+			200,
+			renderAlert(logger.JoinStrings("Failed to save the sites: ", err.Error()), "danger"),
+		)
 
 		return
 	}

@@ -162,6 +162,7 @@ func renderEmailForm(csrf, email, alert string) gomponents.Node {
 func accountEvents(acc *userAccess) []string {
 	events := make([]string, 0, len(providers.Events))
 	items := providers.Events
+
 	for itemIndex := range items {
 		e := items[itemIndex]
 		switch {
@@ -281,9 +282,14 @@ func HandleAccountPushTest(c *gin.Context) {
 }
 
 func accountMessageCard(title, icon, width string, body ...gomponents.Node) gomponents.Node {
-	heading := html.H5(html.Class("card-title"),
-		html.I(html.Class(logger.JoinStrings("fa-solid ", icon, " me-2")), gomponents.Attr("aria-hidden", "true")),
-		gomponents.Text(title))
+	heading := html.H5(
+		html.Class("card-title"),
+		html.I(
+			html.Class(logger.JoinStrings("fa-solid ", icon, " me-2")),
+			gomponents.Attr("aria-hidden", "true"),
+		),
+		gomponents.Text(title),
+	)
 
 	return html.Div(html.Class("card mt-3"), html.Style(logger.JoinStrings("max-width: ", width)),
 		html.Div(html.Class("card-body"), heading, gomponents.Group(body)))
@@ -338,6 +344,7 @@ func renderMessagesForm(csrf string, acc *userAccess, alert string) gomponents.N
 	head := []gomponents.Node{html.Th(gomponents.Text(t("Message")))}
 	for channelIndex := range channels {
 		ch := channels[channelIndex]
+
 		head = append(head, html.Th(html.Class("text-center"), gomponents.Text(ch.label)))
 	}
 
@@ -349,6 +356,7 @@ func renderMessagesForm(csrf string, acc *userAccess, alert string) gomponents.N
 
 		for channelIndex2 := range channels {
 			ch := channels[channelIndex2]
+
 			cells = append(cells, html.Td(
 				html.Class("text-center"),
 				html.Input(

@@ -8,11 +8,12 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"io"
 	"os"
 	"strings"
 	"time"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // OGGHandler handles reading and writing Vorbis Comment tags for OGG Vorbis files.
@@ -313,6 +314,7 @@ func (h *OGGHandler) parseVorbisCommentPacket(data []byte, tags *AudioTags) {
 	for commentIndex := range comments {
 		comment := comments[commentIndex]
 		key, value, ok := strings.Cut(comment, "=")
+
 		if !ok {
 			continue
 		}
@@ -465,7 +467,7 @@ func (h *OGGHandler) WriteTags(_ context.Context, filepath string, tags *AudioTa
 
 	// Wraps modulo 2^32 when the header shrinks, which is what the
 	// sequence-number arithmetic needs.
-	delta := uint32(len(pages) - (hd.pages - 1)) //nolint:gosec // intentional wrap
+	delta := uint32(len(pages) - (hd.pages - 1)) // intentional wrap
 
 	tmpPath := logger.JoinStrings(filepath, ".oggtmp")
 
@@ -563,8 +565,13 @@ func (h *OGGHandler) buildCommentPacket(old []byte, offset int, opus bool, tags 
 		remove["METADATA_BLOCK_PICTURE"] = struct{}{}
 		remove["COVERART"] = struct{}{}
 
-		comments = append(comments,
-			logger.JoinStrings("METADATA_BLOCK_PICTURE=", base64.StdEncoding.EncodeToString(h.buildPictureBlock(tags))))
+		comments = append(
+			comments,
+			logger.JoinStrings(
+				"METADATA_BLOCK_PICTURE=",
+				base64.StdEncoding.EncodeToString(h.buildPictureBlock(tags)),
+			),
+		)
 	}
 
 	for existingIndex := range existing {
@@ -712,7 +719,9 @@ func buildOggPages(packets [][]byte, version uint8, serial, seq uint32, eos bool
 		bodyLen := 0
 
 		for chunkIndex := range chunk {
-			lacing[chunkIndex] = byte(len(chunk[chunkIndex].data)) //nolint:gosec // segment length <= 255
+			lacing[chunkIndex] = byte(
+				len(chunk[chunkIndex].data),
+			)
 
 			bodyLen += len(chunk[chunkIndex].data)
 
@@ -733,7 +742,7 @@ func buildOggPages(packets [][]byte, version uint8, serial, seq uint32, eos bool
 		binary.LittleEndian.PutUint32(page[14:18], serial)
 		binary.LittleEndian.PutUint32(page[18:22], seq)
 
-		page[26] = byte(len(lacing)) //nolint:gosec // <= 255 by construction
+		page[26] = byte(len(lacing)) // <= 255 by construction
 		copy(page[27:], lacing)
 
 		pos := 27 + len(lacing)
@@ -796,6 +805,7 @@ func copyOggPagesRenumbered(dst io.Writer, src io.Reader, serial, delta uint32) 
 
 		bodyLen := 0
 		lList := buf[27 : 27+nseg]
+
 		for lIndex := range lList {
 			bodyLen += int(lList[lIndex])
 		}
@@ -968,12 +978,15 @@ func (h *OGGHandler) GetDuration(filepath string) (time.Duration, error) {
 
 	for iteration := 0; iteration+14 <= len(tail); iteration++ {
 		// Match "OggS" with stream-structure version 0 to avoid false positives.
-		if tail[iteration] != 'O' || tail[iteration+1] != 'g' || tail[iteration+2] != 'g' || tail[iteration+3] != 'S' ||
+		if tail[iteration] != 'O' || tail[iteration+1] != 'g' || tail[iteration+2] != 'g' ||
+			tail[iteration+3] != 'S' ||
 			tail[iteration+4] != 0 {
 			continue
 		}
 
-		if gp := int64(binary.LittleEndian.Uint64(tail[iteration+6 : iteration+14])); gp > lastGranule {
+		if gp := int64(
+			binary.LittleEndian.Uint64(tail[iteration+6 : iteration+14]),
+		); gp > lastGranule {
 			lastGranule = gp
 		}
 	}

@@ -119,7 +119,7 @@ func PlayAs(g *database.Game) System {
 		contentSystemCache.Store(key, v)
 	}
 
-	kinds := v.(contentKinds)
+	kinds, _ := v.(contentKinds)
 	if notDOS {
 		kinds.dos = false
 	}
@@ -251,8 +251,10 @@ func zipSystem(file string) contentKinds {
 
 	files := make([]contentFile, 0, len(z.File))
 	items := z.File
+
 	for itemIndex := range items {
 		f := items[itemIndex]
+
 		files = append(
 			files,
 			contentFile{name: f.Name, size: int64(f.UncompressedSize64), open: f.Open},
@@ -268,6 +270,7 @@ func dirSystem(dir string) contentKinds {
 	files := make([]contentFile, 0, len(paths))
 	for pathIndex := range paths {
 		p := paths[pathIndex]
+
 		files = append(files, contentFile{
 			name: filepath.ToSlash(p),
 			open: func() (io.ReadCloser, error) { return os.Open(p) },

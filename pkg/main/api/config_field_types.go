@@ -49,6 +49,7 @@ var configFieldTypes = func() map[string]string {
 	set := func(types string, names ...string) {
 		for nameIndex := range names {
 			n := names[nameIndex]
+
 			m[n] = types
 		}
 	}
@@ -495,8 +496,11 @@ var configFieldTypes = func() map[string]string {
 
 	// [[media.*]] groups and their data / data_import entries.
 	set(
-		typesDownload,
+		typesDownload+" picture game",
 		"DisableDownload",
+	)
+	set(
+		typesDownload,
 		"DisableShare",
 		"DisableFileDelete",
 	) // the Library's groups
@@ -668,8 +672,10 @@ var pathFieldRoles = func() map[string]string {
 		"SetChmodFolder": "library import",
 	}
 	kinds := []string{"Video", "Other", "Audio", "Book", "Comic"}
+
 	for kindIndex := range kinds {
 		kind := kinds[kindIndex]
+
 		m[logger.JoinStrings("Allowed", kind, "Extensions")] = "library import"
 		m[logger.JoinStrings("Allowed", kind, "ExtensionsNoRename")] = "library import"
 	}
@@ -820,12 +826,20 @@ var configEntryKinds = map[string]struct {
 		}
 		for itemIndex := range items {
 			n := items[itemIndex]
+
 			m[n] = charts
 		}
 
-		values := []string{"RSSTitleField", "RSSTitleRegex", "RSSYearField", "RSSImdbField", "RSSTvdbField"}
+		values := []string{
+			"RSSTitleField",
+			"RSSTitleRegex",
+			"RSSYearField",
+			"RSSImdbField",
+			"RSSTvdbField",
+		}
 		for valueIndex := range values {
 			n := values[valueIndex]
+
 			m[n] = "rssmapped"
 		}
 
@@ -835,19 +849,46 @@ var configEntryKinds = map[string]struct {
 		}
 		for entryIndex := range entries {
 			n := entries[entryIndex]
+
 			m[n] = "irc"
 		}
 
 		items2 := []string{
-			"MovieScraperType", "MovieScraperStartURL", "MovieScraperSiteURL", "MovieScraperSiteID",
-			"MovieSceneNodeXPath", "MovieTitleXPath", "MovieYearXPath", "MovieImdbIDXPath", "MovieURLXPath", "MovieRatingXPath",
-			"MovieGenreXPath", "MovieReleaseDateXPath", "MovieTitleAttribute", "MovieURLAttribute", "MovieDateFormat",
-			"MovieWaitSeconds", "MoviePaginationType", "MoviePageIncrement", "MoviePageURLPattern", "MovieCSRFCookieName",
-			"MovieCSRFHeaderName", "MovieAPIURLPattern", "MoviePageStartIndex", "MovieResultsArrayPath", "MovieTitleField",
-			"MovieYearField", "MovieImdbIDField", "MovieURLField", "MovieRatingField", "MovieGenreField", "MovieReleaseDateField",
+			"MovieScraperType",
+			"MovieScraperStartURL",
+			"MovieScraperSiteURL",
+			"MovieScraperSiteID",
+			"MovieSceneNodeXPath",
+			"MovieTitleXPath",
+			"MovieYearXPath",
+			"MovieImdbIDXPath",
+			"MovieURLXPath",
+			"MovieRatingXPath",
+			"MovieGenreXPath",
+			"MovieReleaseDateXPath",
+			"MovieTitleAttribute",
+			"MovieURLAttribute",
+			"MovieDateFormat",
+			"MovieWaitSeconds",
+			"MoviePaginationType",
+			"MoviePageIncrement",
+			"MoviePageURLPattern",
+			"MovieCSRFCookieName",
+			"MovieCSRFHeaderName",
+			"MovieAPIURLPattern",
+			"MoviePageStartIndex",
+			"MovieResultsArrayPath",
+			"MovieTitleField",
+			"MovieYearField",
+			"MovieImdbIDField",
+			"MovieURLField",
+			"MovieRatingField",
+			"MovieGenreField",
+			"MovieReleaseDateField",
 		}
 		for items2Index := range items2 {
 			n := items2[items2Index]
+
 			m[n] = "moviescraper"
 		}
 
@@ -857,10 +898,14 @@ var configEntryKinds = map[string]struct {
 
 // renderTypeFilter is the "Show settings for" choice of a config page.
 func renderTypeFilter() gomponents.Node {
-	opts := []gomponents.Node{html.Option(html.Value(""), gomponents.Text("All media types"))}
 	items := configTypeKeys
+	opts := make([]gomponents.Node, 0, 1+len(items))
+
+	opts = append(opts, html.Option(html.Value(""), gomponents.Text("All media types")))
+
 	for itemIndex := range items {
 		k := items[itemIndex]
+
 		opts = append(opts, html.Option(html.Value(k.Key), gomponents.Text(k.Label)))
 	}
 

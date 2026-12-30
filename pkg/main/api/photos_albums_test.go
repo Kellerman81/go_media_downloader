@@ -59,7 +59,7 @@ func TestPhotoAlbums(t *testing.T) {
 		)
 	}
 
-	anna := &userAccess{Name: "anna", Role: database.RoleUser, Groups: []string{"picture_Bilder"}}
+	anna := &userAccess{Name: "anna", Role: database.RoleUser, Groups: []string{"picture_Bilder"}, Features: []string{database.FeaturePhotoInfo}}
 	bob := &userAccess{Name: "bob", Role: database.RoleUser, Groups: []string{"picture_Bilder"}}
 	tiger := &userAccess{Name: "tiger", Role: database.RoleUser}
 	tiger.Shares = sharesOfAccount(&tiger.Name)
@@ -163,7 +163,12 @@ func TestPhotoAlbums(t *testing.T) {
 		{anna, chosen, url.Values{"action": {"add"}, "id": {id("a.jpg")}}, http.StatusOK},
 		{anna, chosen, url.Values{"action": {"remove"}, "id": {id("c.jpg")}}, http.StatusOK},
 		{anna, chosen, url.Values{"action": {"save"}, "name": {" "}}, http.StatusBadRequest},
-		{anna, chosen, url.Values{"action": {"save"}, "name": {"Best of 2025"}, "visibility": {"group"}}, http.StatusOK},
+		{
+			anna,
+			chosen,
+			url.Values{"action": {"save"}, "name": {"Best of 2025"}, "visibility": {"group"}},
+			http.StatusOK,
+		},
 		{anna, chosen, url.Values{"action": {"cover"}, "id": {id("b.jpg")}}, http.StatusOK},
 	}
 	for valueIndex := range values {

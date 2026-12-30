@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"crypto/sha1"
 	"encoding/hex"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"image"
 	"image/draw"
 	_ "image/gif" // GIF covers are stored as JPEG
@@ -17,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // Covers are shown small everywhere (grid, details, player, calendar), so
@@ -57,6 +58,7 @@ func cachedFileStat(dir, base string) (string, os.FileInfo, bool) {
 	for extIndex := range exts {
 		ext := exts[extIndex]
 		p := filepath.Join(dir, logger.JoinStrings(base, ext))
+
 		if st, err := os.Stat(p); err == nil && !st.IsDir() {
 			return p, st, true
 		}
@@ -67,9 +69,12 @@ func cachedFileStat(dir, base string) (string, os.FileInfo, bool) {
 
 // Covers are kept at most coverMaxWidth wide: pictures embedded in music
 // files and some providers' covers are full-size scans of several MB.
+// Pictures above coverMaxPixels are stored as they come instead of being
+// shrunk: decoding one takes 1.5-4 bytes per pixel (a 60 MP scan ~90 MB).
 const (
-	coverMaxWidth = 1000
-	coverMaxBytes = 1 << 20
+	coverMaxWidth  = 1000
+	coverMaxBytes  = 1 << 20
+	coverMaxPixels = 20_000_000
 )
 
 // The source of a cached cover is named in a JPEG comment right after the
@@ -154,6 +159,7 @@ func saveCover(dir, base, tag string, data []byte, typeOrExt string) (string, er
 
 	if ext != ".webp" {
 		if cfg, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil &&
+			cfg.Width*cfg.Height <= coverMaxPixels &&
 			(ext != ".jpg" || cfg.Width > coverMaxWidth || len(data) > coverMaxBytes) {
 			if img, _, err := image.Decode(bytes.NewReader(data)); err == nil {
 				if cfg.Width > coverMaxWidth {
@@ -194,7 +200,10 @@ func saveCover(dir, base, tag string, data []byte, typeOrExt string) (string, er
 
 	os.Remove(filepath.Join(dir, logger.JoinStrings(base, "-t400.jpg")))
 
-	if st, err := os.Stat(path); err == nil {
+	//nolint:gosec // path is the cover cache file just written
+	if st, err := os.Stat(
+		path,
+	); err == nil {
 		coverSrcs.Store(
 			path,
 			coverSrc{
@@ -337,7 +346,15 @@ func shrinkImage(src image.Image, w int) *image.RGBA {
 				for sx := x0; sx < x1; sx++ {
 					p := row.Pix[sx*4 : sx*4+4]
 
-					sum[0], sum[1], sum[2], sum[3] = sum[0]+uint32(p[0]), sum[1]+uint32(p[1]), sum[2]+uint32(p[2]), sum[3]+uint32(p[3])
+					sum[0], sum[1], sum[2], sum[3] = sum[0]+uint32(
+						p[0],
+					), sum[1]+uint32(
+						p[1],
+					), sum[2]+uint32(
+						p[2],
+					), sum[3]+uint32(
+						p[3],
+					)
 				}
 			}
 		}
@@ -348,7 +365,15 @@ func shrinkImage(src image.Image, w int) *image.RGBA {
 			n := uint32(max((x+1)*sw/w, x*sw/w+1)-x*sw/w) * uint32(y1-y0)
 			sum := sums[x*4 : x*4+4]
 
-			o[x*4], o[x*4+1], o[x*4+2], o[x*4+3] = uint8(sum[0]/n), uint8(sum[1]/n), uint8(sum[2]/n), uint8(sum[3]/n)
+			o[x*4], o[x*4+1], o[x*4+2], o[x*4+3] = uint8(
+				sum[0]/n,
+			), uint8(
+				sum[1]/n,
+			), uint8(
+				sum[2]/n,
+			), uint8(
+				sum[3]/n,
+			)
 		}
 	}
 

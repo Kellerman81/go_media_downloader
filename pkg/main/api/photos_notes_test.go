@@ -18,7 +18,7 @@ import (
 )
 
 // TestPhotoNotes: accounts that see a picture write notes on it, its day
-// and its album; only the author (or an admin) changes one; an account
+// and its album; only the author changes one, an admin can delete it; an account
 // with part of the group can't write on what it doesn't see; the diary
 // lists the days with notes, newest first; a deleted picture loses its
 // notes.
@@ -155,6 +155,31 @@ func TestPhotoNotes(t *testing.T) {
 		t.Errorf("changed = %q", got)
 	}
 
+	// An admin neither rewrites someone else's note nor changes its privacy.
+	boss := &userAccess{Name: "boss", Role: database.RoleAdmin}
+	if code, _ := post(
+		boss,
+		url.Values{"id": {noteID}, "text": {"rewritten"}, "private": {"1"}},
+	); code != http.StatusForbidden {
+		t.Errorf("an admin changed someone else's note: %d", code)
+	}
+
+	if got := pictureNotesFor(boss, &p).Picture; len(got) != 1 || got[0].Text != "Am Gardasee" ||
+		got[0].Private || got[0].Edit || !got[0].Del {
+		t.Errorf("anna's note for an admin = %+v", got)
+	}
+
+	if got := pictureNotesFor(anna, &p).Picture[0]; !got.Edit || !got.Del {
+		t.Errorf("own note = %+v", got)
+	}
+
+	if code, _ := post(
+		bob,
+		url.Values{"id": {noteID}, "delete": {"1"}},
+	); code != http.StatusForbidden {
+		t.Errorf("someone else's note deleted: %d", code)
+	}
+
 	// The diary: the account's days with notes, oldest first.
 	days := func(acc *userAccess) string {
 		q := photoQuery{Group: "Bilder"}
@@ -273,7 +298,11 @@ func TestPhotoDiaryHideAndPrivate(t *testing.T) {
 	}
 
 	id := func(name string) uint {
-		return database.Getdatarow[uint](false, "select id from pictures where location like ?", "%/"+name)
+		return database.Getdatarow[uint](
+			false,
+			"select id from pictures where location like ?",
+			"%/"+name,
+		)
 	}
 	ref := func(name string) string { return strconv.FormatUint(uint64(id(name)), 10) }
 
@@ -287,7 +316,14 @@ func TestPhotoDiaryHideAndPrivate(t *testing.T) {
 	}
 	for i := range notes {
 		n := &notes[i]
-		if _, err := database.AddPictureNote(new("Bilder"), &n.kind, &n.ref, &n.user, &n.text, new(false)); err != nil {
+		if _, err := database.AddPictureNote(
+			new("Bilder"),
+			&n.kind,
+			&n.ref,
+			&n.user,
+			&n.text,
+			new(false),
+		); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -296,7 +332,11 @@ func TestPhotoDiaryHideAndPrivate(t *testing.T) {
 		r := gin.New()
 		r.POST("/h/:id", func(c *gin.Context) { setClientSession(c, acc) }, HandlePhotoDiaryHide)
 
-		req := httptest.NewRequest(http.MethodPost, "/h/"+ref(name), strings.NewReader(url.Values{"hide": {on}}.Encode()))
+		req := httptest.NewRequest(
+			http.MethodPost,
+			"/h/"+ref(name),
+			strings.NewReader(url.Values{"hide": {on}}.Encode()),
+		)
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
 		w := httptest.NewRecorder()
@@ -309,12 +349,25 @@ func TestPhotoDiaryHideAndPrivate(t *testing.T) {
 		q := photoQuery{Group: "Bilder"}
 		q.limitTo(acc)
 
-		return renderComponentToString(gomponents.Group(photoDiaryCards(q, "/photos", acc, []string{"2025-07-10"}, showHidden)))
+		return renderComponentToString(
+			gomponents.Group(
+				photoDiaryCards(q, "/photos", acc, []string{"2025-07-10"}, showHidden),
+			),
+		)
 	}
 
 	// b's note comes after a's tile and before c's.
 	page := cards(anna, false)
-	a, b, c := strings.Index(page, "/view/"+ref("a.jpg")), strings.Index(page, "Note on b"), strings.Index(page, "/view/"+ref("c.jpg"))
+	a, b, c := strings.Index(
+		page,
+		"/view/"+ref("a.jpg"),
+	), strings.Index(
+		page,
+		"Note on b",
+	), strings.Index(
+		page,
+		"/view/"+ref("c.jpg"),
+	)
 	if a < 0 || b < 0 || c < 0 || a >= b || b >= c {
 		t.Fatalf("order a %d, note on b %d, c %d", a, b, c)
 	}
@@ -335,7 +388,12 @@ func TestPhotoDiaryHideAndPrivate(t *testing.T) {
 		t.Error("anna's hiding hid a from bob")
 	}
 
-	if code := hide(anna, "a.jpg", ""); code != http.StatusOK || !strings.Contains(cards(anna, false), "/view/"+ref("a.jpg")) {
+	if code := hide(
+		anna,
+		"a.jpg",
+		"",
+	); code != http.StatusOK ||
+		!strings.Contains(cards(anna, false), "/view/"+ref("a.jpg")) {
 		t.Errorf("shown again: %d", code)
 	}
 
@@ -351,7 +409,11 @@ func TestPhotoDiaryHideAndPrivate(t *testing.T) {
 		t.Fatalf("bob's diary = %s", got)
 	}
 
-	if err := database.SetUserSetting(new("anna"), new(database.NotePrivateSetting), new("1")); err != nil {
+	if err := database.SetUserSetting(
+		new("anna"),
+		new(database.NotePrivateSetting),
+		new("1"),
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -363,16 +425,24 @@ func TestPhotoDiaryHideAndPrivate(t *testing.T) {
 		t.Errorf("anna's own diary = %s", got)
 	}
 
-	if strings.Contains(cards(bob, false), "Note on b") || !strings.Contains(cards(anna, false), "Note on b") {
+	if strings.Contains(cards(bob, false), "Note on b") ||
+		!strings.Contains(cards(anna, false), "Note on b") {
 		t.Error("a private note shows to someone else or not to its author")
 	}
 
 	// One private note: anna's notes are public again, only "Note on b" isn't.
-	if err := database.SetUserSetting(new("anna"), new(database.NotePrivateSetting), new("")); err != nil {
+	if err := database.SetUserSetting(
+		new("anna"),
+		new(database.NotePrivateSetting),
+		new(""),
+	); err != nil {
 		t.Fatal(err)
 	}
 
-	noteID := database.Getdatarow[uint](false, "select id from picture_notes where text = 'Note on b'")
+	noteID := database.Getdatarow[uint](
+		false,
+		"select id from picture_notes where text = 'Note on b'",
+	)
 	r := gin.New()
 	r.POST("/note", func(c *gin.Context) { setClientSession(c, anna) }, HandlePhotoNote)
 
@@ -388,7 +458,8 @@ func TestPhotoDiaryHideAndPrivate(t *testing.T) {
 		t.Fatalf("make private: %d %s", w.Code, w.Body)
 	}
 
-	if strings.Contains(cards(bob, false), "Note on b") || !strings.Contains(cards(anna, false), "Note on b") {
+	if strings.Contains(cards(bob, false), "Note on b") ||
+		!strings.Contains(cards(anna, false), "Note on b") {
 		t.Error("the private note shows to bob or not to anna")
 	}
 

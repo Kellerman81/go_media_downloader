@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"strings"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // TMDB's v4 API changes lists in the name of a user: the app (its read
@@ -27,7 +29,11 @@ func V4ApproveURL(requestToken string) string {
 
 // v4URL is a v4 endpoint next to the configured v3 base URL.
 func (p *Provider) v4URL(path string) string {
-	return logger.JoinStrings(strings.TrimSuffix(strings.TrimSuffix(p.baseURL, "/"), "/3"), "/4", path)
+	return logger.JoinStrings(
+		strings.TrimSuffix(strings.TrimSuffix(p.baseURL, "/"), "/3"),
+		"/4",
+		path,
+	)
 }
 
 // v4 sends a v4 request with bearer (the app's or the user's token).
@@ -80,7 +86,7 @@ func (p *Provider) V4RequestToken(ctx context.Context, redirect string) (string,
 		RequestToken string `json:"request_token"`
 	}
 
-	body := map[string]string{}
+	body := make(map[string]string)
 	if redirect != "" {
 		body["redirect_to"] = redirect
 	}
@@ -90,7 +96,7 @@ func (p *Provider) V4RequestToken(ctx context.Context, redirect string) (string,
 	}
 
 	if out.RequestToken == "" {
-		return "", fmt.Errorf("tmdb: no request token")
+		return "", errors.New("tmdb: no request token")
 	}
 
 	return out.RequestToken, nil
@@ -117,10 +123,15 @@ func (p *Provider) V4AccessToken(ctx context.Context, requestToken string) (stri
 	}
 
 	if out.AccessToken == "" {
-		return "", "", fmt.Errorf("tmdb: the request token wasn't approved")
+		return "", "", errors.New("tmdb: the request token wasn't approved")
 	}
 
 	return out.AccessToken, out.AccountID, nil
+}
+
+type v4ListItemsOutResults struct {
+	ID        int    `json:"id"`
+	MediaType string `json:"media_type"`
 }
 
 // V4ListItems are all items of a list, read with the user's token (also
@@ -134,11 +145,8 @@ func (p *Provider) V4ListItems(
 
 	for page := 1; page <= 500; page++ {
 		var out struct {
-			TotalPages int `json:"total_pages"`
-			Results    []struct {
-				ID        int    `json:"id"`
-				MediaType string `json:"media_type"`
-			} `json:"results"`
+			TotalPages int                     `json:"total_pages"`
+			Results    []v4ListItemsOutResults `json:"results"`
 		}
 
 		if err := p.v4(
@@ -155,6 +163,7 @@ func (p *Provider) V4ListItems(
 		values := out.Results
 		for valueIndex := range values {
 			r := values[valueIndex]
+
 			items = append(items, V4ListItem{MediaType: r.MediaType, MediaID: r.ID})
 		}
 

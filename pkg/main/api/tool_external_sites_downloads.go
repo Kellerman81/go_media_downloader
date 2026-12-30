@@ -56,7 +56,14 @@ var (
 
 // siteDownloadJob downloads a result and imports it, keeping its
 // site_downloads row and the page's progress up to date.
-func siteDownloadJob(ctx context.Context, key uint32, id int64, site *config.SiteConfig, r *sites.Result, prefix string) error {
+func siteDownloadJob(
+	ctx context.Context,
+	key uint32,
+	id int64,
+	site *config.SiteConfig,
+	r *sites.Result,
+	prefix string,
+) error {
 	defer sites.Untrack(id)
 
 	if err := ctx.Err(); err != nil {
@@ -65,10 +72,18 @@ func siteDownloadJob(ctx context.Context, key uint32, id int64, site *config.Sit
 		return err
 	}
 
-	database.ExecN("update site_downloads set status = 'running', started_at = datetime('now','localtime') where id = ?", &id)
+	database.ExecN(
+		"update site_downloads set status = 'running', started_at = datetime('now','localtime') where id = ?",
+		new(id),
+	)
+	siteDownloadGroup(id, site)
 	sites.Update(id, sites.Progress{Phase: sites.PhaseDownload})
 
-	files, err := sites.Download(sites.WithProgress(ctx, func(p sites.Progress) { sites.Update(id, p) }), site, r)
+	files, err := sites.Download(
+		sites.WithProgress(ctx, func(p sites.Progress) { sites.Update(id, p) }),
+		site,
+		r,
+	)
 	if err != nil {
 		if ctx.Err() != nil {
 			siteDownloadEnd(id, siteDLCancelled, nil, "")
@@ -76,13 +91,21 @@ func siteDownloadJob(ctx context.Context, key uint32, id int64, site *config.Sit
 			return ctx.Err()
 		}
 
-		logger.Logtype("error", 0).Err(err).Str("site", site.Name).Str("url", r.URL).Str("title", r.Title).Msg("External sites: download failed")
+		logger.Logtype("error", 0).
+			Err(err).
+			Str("site", site.Name).
+			Str("url", r.URL).
+			Str("title", r.Title).
+			Msg("External sites: download failed")
 		siteDownloadEnd(id, siteDLFailed, nil, err.Error())
 
 		return err
 	}
 
-	logger.Logtype("info", 0).Str("site", site.Name).Strs("files", files).Msg("External sites: downloaded")
+	logger.Logtype("info", 0).
+		Str("site", site.Name).
+		Strs("files", files).
+		Msg("External sites: downloaded")
 	sites.Update(id, sites.Progress{Phase: sites.PhaseImport, Percent: 100})
 
 	// The import takes the download's folders although they are new, and
@@ -92,17 +115,34 @@ func siteDownloadJob(ctx context.Context, key uint32, id int64, site *config.Sit
 		results []structure.ImportResult
 	)
 
+	siteDownloadGroup(id, site)
+
 	cfgp, dir, _ := sites.Group(site)
+	if cfgp != nil {
+		prefix = cfgp.NamePrefix
+	}
+
 	if cfgp != nil && !cfgp.Structure {
-		siteDownloadEnd(id, siteDLNotImported, files, "Left in the import folder: the media group doesn't organize downloads (structure is off)")
+		siteDownloadEnd(
+			id,
+			siteDLNotImported,
+			files,
+			"Left in the import folder: the media group doesn't organize downloads (structure is off)",
+		)
 
 		return nil
 	}
-	ictx := structure.WithImportWatch(ctx, siteDownloadFolders(dir, files), func(res structure.ImportResult) {
-		mu.Lock()
-		results = append(results, res)
-		mu.Unlock()
-	})
+
+	ictx := structure.WithImportWatch(
+		ctx,
+		siteDownloadFolders(dir, files),
+		func(res structure.ImportResult) {
+			mu.Lock()
+
+			results = append(results, res)
+			mu.Unlock()
+		},
+	)
 
 	if err := utils.SingleJobs(ictx, logger.StrStructure, prefix, "", true, key); err != nil {
 		if ctx.Err() != nil {
@@ -111,22 +151,38 @@ func siteDownloadJob(ctx context.Context, key uint32, id int64, site *config.Sit
 			return ctx.Err()
 		}
 
-		siteDownloadEnd(id, siteDLNotImported, files, logger.JoinStrings("Downloaded, but the import failed: ", err.Error()))
+		siteDownloadEnd(
+			id,
+			siteDLNotImported,
+			files,
+			logger.JoinStrings("Downloaded, but the import failed: ", err.Error()),
+		)
 
 		return err
 	}
 
 	mu.Lock()
+
 	status, msg, imported := siteDownloadOutcome(results)
 	mu.Unlock()
 
 	siteDownloadEnd(id, status, files, msg)
 
 	if imported != "" {
-		database.ExecN("update site_downloads set imported = ? where id = ?", &imported, &id)
+		database.ExecN("update site_downloads set imported = ? where id = ?", &imported, new(id))
 	}
 
 	return nil
+}
+
+// siteDownloadGroup takes the group from the download's row: it may have been
+// renamed while the download waited or ran.
+func siteDownloadGroup(id int64, site *config.SiteConfig) {
+	if g := database.Getdatarow[string](
+		false, "select media_group from site_downloads where id = ?", new(id),
+	); g != "" {
+		site.MediaGroup = g
+	}
 }
 
 // siteDownloadFolders are the folders of the import folder dir the files
@@ -214,16 +270,28 @@ func siteDownloadOutcome(results []structure.ImportResult) (status, msg, importe
 	case len(reasons) == 0:
 		return siteDLDone, "", imported
 	case deleted:
-		return siteDLDeleted, logger.JoinStrings("The import deleted it: ", strings.Join(reasons, "; ")), imported
+		return siteDLDeleted, logger.JoinStrings(
+			"The import deleted it: ",
+			strings.Join(reasons, "; "),
+		), imported
+
 	default:
-		return siteDLNotImported, logger.JoinStrings("Left in the import folder: ", strings.Join(reasons, "; ")), imported
+		return siteDLNotImported, logger.JoinStrings(
+			"Left in the import folder: ",
+			strings.Join(reasons, "; "),
+		), imported
 	}
 }
 
 func siteDownloadEnd(id int64, status string, files []string, msg string) {
 	f := strings.Join(files, "\n")
-	database.ExecN("update site_downloads set status = ?, ended_at = datetime('now','localtime'), files = ?, error = ? where id = ?",
-		&status, &f, &msg, &id)
+	database.ExecN(
+		"update site_downloads set status = ?, ended_at = datetime('now','localtime'), files = ?, error = ? where id = ?",
+		new(status),
+		&f,
+		new(msg),
+		new(id),
+	)
 }
 
 // siteDownloadQueueID is the worker job of a waiting or running download.
@@ -256,7 +324,10 @@ func HandleSiteDownloadCancel(c *gin.Context) {
 				siteDownloadEnd(id, siteDLCancelled, nil, "")
 			}
 
-			logger.Logtype("info", 0).Str(logger.StrJob, a.Job).Str("user", accName(accessOf(c))).Msg("External sites: download cancelled")
+			logger.Logtype("info", 0).
+				Str(logger.StrJob, a.Job).
+				Str("user", accName(accessOf(c))).
+				Msg("External sites: download cancelled")
 		}
 	}
 
@@ -274,15 +345,25 @@ func renderSiteDownloads(csrf string) gomponents.Node {
 	siteDownloadsStale.Do(func() {
 		before := siteDownloadsStart.Format(time.DateTime)
 		msg := "The program stopped before the download ended"
-		database.ExecN("update site_downloads set status = 'interrupted', error = ? where status in ('queued', 'running') and created_at < ?",
-			&msg, &before)
+		database.ExecN(
+			"update site_downloads set status = 'interrupted', error = ? where status in ('queued', 'running') and created_at < ?",
+			&msg,
+			&before,
+		)
 	})
 
 	act := sites.Downloads()
 	queues := worker.GetQueues()
 
-	rows := database.StructscanT[database.SiteDownload](false, 0,
-		logger.JoinStrings("select ", siteDownloadColumns, " from site_downloads where status in ('queued', 'running') order by id"))
+	rows := database.StructscanT[database.SiteDownload](
+		false,
+		0,
+		logger.JoinStrings(
+			"select ",
+			siteDownloadColumns,
+			" from site_downloads where status in ('queued', 'running') order by id",
+		),
+	)
 
 	now := time.Now()
 	running := make([]gomponents.Node, 0, len(rows))
@@ -303,9 +384,25 @@ func renderSiteDownloads(csrf string) gomponents.Node {
 			continue
 		}
 
-		since := html.Span(html.Class("small text-muted"), gomponents.Text(logger.JoinStrings("waiting for ", formatDuration(int64(now.Sub(siteDownloadWall(r.CreatedAt.Time)).Seconds())))))
+		since := html.Span(
+			html.Class("small text-muted"),
+			gomponents.Text(
+				logger.JoinStrings(
+					"waiting for ",
+					formatDuration(int64(now.Sub(siteDownloadWall(r.CreatedAt.Time)).Seconds())),
+				),
+			),
+		)
 		if !a.Started.IsZero() {
-			since = html.Span(html.Class("small text-muted"), gomponents.Text(logger.JoinStrings("running for ", formatDuration(int64(now.Sub(a.Started).Seconds())))))
+			since = html.Span(
+				html.Class("small text-muted"),
+				gomponents.Text(
+					logger.JoinStrings(
+						"running for ",
+						formatDuration(int64(now.Sub(a.Started).Seconds())),
+					),
+				),
+			)
 		}
 
 		running = append(running, html.Tr(
@@ -316,7 +413,9 @@ func renderSiteDownloads(csrf string) gomponents.Node {
 			html.Td(html.Class("text-end"), html.Button(
 				html.Type("button"),
 				html.Class("btn btn-sm btn-outline-danger"),
-				html.Title("Cancel the download: a file being downloaded is removed by yt-dlp, a file being imported stays in the import folder"),
+				html.Title(
+					"Cancel the download: a file being downloaded is removed by yt-dlp, a file being imported stays in the import folder",
+				),
 				hx.Post("/admin/sites/downloads/cancel"),
 				hx.Vals(logger.JoinStrings(`{"id": "`, strconv.FormatInt(r.ID, 10), `"}`)),
 				hx.Headers(wizardCSRFHeader(csrf)),
@@ -328,9 +427,16 @@ func renderSiteDownloads(csrf string) gomponents.Node {
 		))
 	}
 
-	hist := database.StructscanT[database.SiteDownload](false, siteDownloadsHistory,
-		logger.JoinStrings("select ", siteDownloadColumns, " from site_downloads where status not in ('queued', 'running') order by id desc limit ",
-			strconv.Itoa(siteDownloadsHistory)))
+	hist := database.StructscanT[database.SiteDownload](
+		false,
+		siteDownloadsHistory,
+		logger.JoinStrings(
+			"select ",
+			siteDownloadColumns,
+			" from site_downloads where status not in ('queued', 'running') order by id desc limit ",
+			strconv.Itoa(siteDownloadsHistory),
+		),
+	)
 
 	history := make([]gomponents.Node, 0, len(hist))
 
@@ -343,7 +449,10 @@ func renderSiteDownloads(csrf string) gomponents.Node {
 		}
 
 		history = append(history, html.Tr(
-			html.Td(html.Class("text-nowrap small"), gomponents.Text(r.CreatedAt.Time.Format("2006-01-02 15:04"))),
+			html.Td(
+				html.Class("text-nowrap small"),
+				gomponents.Text(r.CreatedAt.Time.Format("2006-01-02 15:04")),
+			),
 			html.Td(siteDownloadTitle(r)),
 			html.Td(gomponents.Text(r.Site)),
 			html.Td(siteDownloadInto(r)),
@@ -353,7 +462,7 @@ func renderSiteDownloads(csrf string) gomponents.Node {
 		))
 	}
 
-	clear := gomponents.If(len(history) > 0, html.Button(
+	clearButton := gomponents.If(len(history) > 0, html.Button(
 		html.Type("button"),
 		html.Class("btn btn-sm btn-outline-secondary ms-auto"),
 		hx.Post("/admin/sites/downloads/clear"),
@@ -365,10 +474,30 @@ func renderSiteDownloads(csrf string) gomponents.Node {
 	))
 
 	return html.Div(
-		siteDownloadsCard("fa-download", "Downloads waiting and running", "No download is waiting or running.",
-			[]string{"Title", "Site", "Into", "Progress", ""}, running, nil),
-		siteDownloadsCard("fa-clock-rotate-left", "Download history", "Nothing downloaded yet.",
-			[]string{"Added", "Title", "Site", "Into", "By", "Took", "Result"}, history, clear),
+		siteDownloadsCard(
+			"fa-download",
+			"Downloads waiting and running",
+			"No download is waiting or running.",
+			[]string{"Title", "Site", "Into", "Progress", ""},
+			running,
+			nil,
+		),
+		siteDownloadsCard(
+			"fa-clock-rotate-left",
+			"Download history",
+			"Nothing downloaded yet.",
+			[]string{
+				"Added",
+				"Title",
+				"Site",
+				"Into",
+				"By",
+				"Took",
+				"Result",
+			},
+			history,
+			clearButton,
+		),
 		gomponents.If(len(history) == siteDownloadsHistory, html.P(html.Class("small text-muted"),
 			gomponents.Text(fmt.Sprintf("The last %d downloads.", siteDownloadsHistory)))),
 	)
@@ -377,7 +506,16 @@ func renderSiteDownloads(csrf string) gomponents.Node {
 // siteDownloadWall reads a time of the table, stored as the local wall
 // clock (datetime('now','localtime')) and scanned as UTC, as local time.
 func siteDownloadWall(t time.Time) time.Time {
-	return time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), t.Second(), t.Nanosecond(), time.Local)
+	return time.Date(
+		t.Year(),
+		t.Month(),
+		t.Day(),
+		t.Hour(),
+		t.Minute(),
+		t.Second(),
+		t.Nanosecond(),
+		time.Local,
+	)
 }
 
 func siteDownloadQueued(queues map[uint32]syncops.Job, job string) bool {
@@ -390,20 +528,37 @@ func siteDownloadQueued(queues map[uint32]syncops.Job, job string) bool {
 	return false
 }
 
-func siteDownloadsCard(icon, title, empty string, heads []string, rows []gomponents.Node, action gomponents.Node) gomponents.Node {
+func siteDownloadsCard(
+	icon, title, empty string,
+	heads []string,
+	rows []gomponents.Node,
+	action gomponents.Node,
+) gomponents.Node {
 	th := make([]gomponents.Node, 0, len(heads))
 	for i := range heads {
 		th = append(th, html.Th(gomponents.Text(heads[i])))
 	}
 
 	return html.Div(html.Class("card mb-3"),
-		html.Div(html.Class("card-header d-flex align-items-center"),
-			html.H5(html.Class("card-title mb-0"), html.I(html.Class(logger.JoinStrings("fa-solid ", icon, " me-2 text-primary"))),
-				gomponents.Text(title)),
-			html.Span(html.Class("badge bg-secondary ms-2"), gomponents.Text(strconv.Itoa(len(rows)))),
-			action),
-		html.Div(html.Class("card-body p-0"),
-			gomponents.If(len(rows) == 0, html.P(html.Class("text-muted m-3"), gomponents.Text(empty))),
+		html.Div(
+			html.Class("card-header d-flex align-items-center"),
+			html.H5(
+				html.Class("card-title mb-0"),
+				html.I(html.Class(logger.JoinStrings("fa-solid ", icon, " me-2 text-primary"))),
+				gomponents.Text(title),
+			),
+			html.Span(
+				html.Class("badge bg-secondary ms-2"),
+				gomponents.Text(strconv.Itoa(len(rows))),
+			),
+			action,
+		),
+		html.Div(
+			html.Class("card-body p-0"),
+			gomponents.If(
+				len(rows) == 0,
+				html.P(html.Class("text-muted m-3"), gomponents.Text(empty)),
+			),
 			gomponents.If(len(rows) > 0, html.Div(html.Class("table-responsive"),
 				html.Table(html.Class("table table-sm table-hover align-middle mb-0"),
 					html.THead(html.Tr(th...)),
@@ -415,17 +570,28 @@ func siteDownloadsCard(icon, title, empty string, heads []string, rows []gompone
 func siteDownloadTitle(r *database.SiteDownload) gomponents.Node {
 	title := gomponents.Text(r.Title)
 	if r.URL != "" {
-		title = html.A(html.Href(r.URL), html.Target("_blank"), html.Rel("noopener noreferrer"), gomponents.Text(r.Title))
+		title = html.A(
+			html.Href(r.URL),
+			html.Target("_blank"),
+			html.Rel("noopener noreferrer"),
+			gomponents.Text(r.Title),
+		)
 	}
 
 	return html.Div(
 		html.Div(html.Class("fw-semibold"), title),
-		gomponents.If(r.Uploader != "", html.Div(html.Class("small text-muted"), gomponents.Text(r.Uploader))),
+		gomponents.If(
+			r.Uploader != "",
+			html.Div(html.Class("small text-muted"), gomponents.Text(r.Uploader)),
+		),
 	)
 }
 
 func siteDownloadInto(r *database.SiteDownload) gomponents.Node {
-	return html.Span(html.Class("text-nowrap"), gomponents.Text(logger.JoinStrings(r.MediaType, " → ", r.MediaGroup)))
+	return html.Span(
+		html.Class("text-nowrap"),
+		gomponents.Text(logger.JoinStrings(r.MediaType, " → ", r.MediaGroup)),
+	)
 }
 
 func siteDownloadProgress(a *sites.Active) gomponents.Node {
@@ -433,8 +599,14 @@ func siteDownloadProgress(a *sites.Active) gomponents.Node {
 	case sites.PhaseWaiting:
 		return html.Span(html.Class("badge bg-secondary me-2"), gomponents.Text("Waiting"))
 	case sites.PhaseProcessing:
-		return html.Div(html.Span(html.Class("badge bg-info me-2"), gomponents.Text("Processing")),
-			html.Span(html.Class("small text-muted"), gomponents.Text("merging, converting, tagging")))
+		return html.Div(
+			html.Span(html.Class("badge bg-info me-2"), gomponents.Text("Processing")),
+			html.Span(
+				html.Class("small text-muted"),
+				gomponents.Text("merging, converting, tagging"),
+			),
+		)
+
 	case sites.PhaseImport:
 		return html.Div(html.Span(html.Class("badge bg-info me-2"), gomponents.Text("Importing")))
 	}
@@ -443,7 +615,10 @@ func siteDownloadProgress(a *sites.Active) gomponents.Node {
 	detail := make([]string, 0, 3)
 
 	if a.Total > 0 {
-		detail = append(detail, logger.JoinStrings(siteDownloadBytes(a.Done), " of ", siteDownloadBytes(a.Total)))
+		detail = append(
+			detail,
+			logger.JoinStrings(siteDownloadBytes(a.Done), " of ", siteDownloadBytes(a.Total)),
+		)
 	}
 
 	if a.Speed != "" {
@@ -456,16 +631,28 @@ func siteDownloadProgress(a *sites.Active) gomponents.Node {
 
 	return html.Div(
 		html.Div(html.Class("progress"), html.Style("height: 1rem"),
-			html.Div(html.Class("progress-bar"), html.Role("progressbar"),
+			html.Div(
+				html.Class("progress-bar"),
+				html.Role("progressbar"),
 				html.Style(fmt.Sprintf("width: %d%%", pct)),
-				gomponents.Attr("aria-valuenow", strconv.Itoa(pct)), gomponents.Attr("aria-valuemin", "0"), gomponents.Attr("aria-valuemax", "100"),
-				gomponents.Text(logger.JoinStrings(strconv.Itoa(pct), " %")))),
-		gomponents.If(len(detail) > 0, html.Div(html.Class("small text-muted"), gomponents.Text(strings.Join(detail, " · ")))),
+				gomponents.Attr(
+					"aria-valuenow",
+					strconv.Itoa(pct),
+				),
+				gomponents.Attr("aria-valuemin", "0"),
+				gomponents.Attr("aria-valuemax", "100"),
+				gomponents.Text(logger.JoinStrings(strconv.Itoa(pct), " %")),
+			)),
+		gomponents.If(
+			len(detail) > 0,
+			html.Div(html.Class("small text-muted"), gomponents.Text(strings.Join(detail, " · "))),
+		),
 	)
 }
 
 func siteDownloadBytes(b int64) string {
 	const mib = 1 << 20
+
 	if b >= 1<<30 {
 		return fmt.Sprintf("%.2f GiB", float64(b)/(1<<30))
 	}
@@ -483,12 +670,18 @@ func siteDownloadResult(r *database.SiteDownload) gomponents.Node {
 		siteDLInterrupted: "bg-warning text-dark",
 	}[r.Status]
 
-	files := slices.DeleteFunc(strings.Split(r.Files, "\n"), func(s string) bool { return strings.TrimSpace(s) == "" })
+	files := slices.DeleteFunc(
+		strings.Split(r.Files, "\n"),
+		func(s string) bool { return strings.TrimSpace(s) == "" },
+	)
 	names := make([]gomponents.Node, 0, len(files))
 
 	for i := range files {
-		names = append(names, html.Div(html.Class("small text-muted text-break"), html.Title(files[i]),
-			gomponents.Text(filepath.Base(files[i]))))
+		names = append(
+			names,
+			html.Div(html.Class("small text-muted text-break"), html.Title(files[i]),
+				gomponents.Text(filepath.Base(files[i]))),
+		)
 	}
 
 	label := map[string]string{
@@ -501,14 +694,26 @@ func siteDownloadResult(r *database.SiteDownload) gomponents.Node {
 
 	for target := range strings.SplitSeq(r.Imported, "\n") {
 		if target != "" {
-			into = append(into, html.Div(html.Class("small text-success text-break"), gomponents.Text(logger.JoinStrings("→ ", target))))
+			into = append(
+				into,
+				html.Div(
+					html.Class("small text-success text-break"),
+					gomponents.Text(logger.JoinStrings("→ ", target)),
+				),
+			)
 		}
 	}
 
 	return html.Div(
-		html.Span(html.Class(logger.JoinStrings("badge ", badge)), gomponents.Text(cmp.Or(label, r.Status))),
+		html.Span(
+			html.Class(logger.JoinStrings("badge ", badge)),
+			gomponents.Text(cmp.Or(label, r.Status)),
+		),
 		gomponents.Group(names),
 		gomponents.Group(into),
-		gomponents.If(r.Error != "", html.Div(html.Class("small text-danger text-break"), gomponents.Text(r.Error))),
+		gomponents.If(
+			r.Error != "",
+			html.Div(html.Class("small text-danger text-break"), gomponents.Text(r.Error)),
+		),
 	)
 }

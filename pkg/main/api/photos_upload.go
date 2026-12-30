@@ -330,10 +330,17 @@ func renderPhotoUploadDialog(group string) gomponents.Node {
 							html.ID("phUpFiles"),
 							html.Multiple(),
 							html.Accept(
-								logger.JoinStrings(logger.JoinStringsSep(slices.Sorted(maps.Keys(photos.Extensions)), ","), ",", logger.JoinStringsSep(
-									slices.Sorted(maps.Keys(photos.VideoExtensions)),
+								logger.JoinStrings(
+									logger.JoinStringsSep(
+										slices.Sorted(maps.Keys(photos.Extensions)),
+										",",
+									),
 									",",
-								)),
+									logger.JoinStringsSep(
+										slices.Sorted(maps.Keys(photos.VideoExtensions)),
+										",",
+									),
+								),
 							),
 							gomponents.Attr("onchange", "phUpload(this.files)"),
 						),
@@ -360,7 +367,11 @@ func renderPhotoUploadDialog(group string) gomponents.Node {
 				html.Div(html.ID("phUpStatus"), html.Class("small")),
 			),
 		)),
-		html.Script(gomponents.Raw(logger.JoinStrings("var phUpGroup = ", jsString(group), ";\n"+photoUploadJS))),
+		html.Script(
+			gomponents.Raw(
+				logger.JoinStrings("var phUpGroup = ", jsString(group), ";\n"+photoUploadJS),
+			),
+		),
 	)
 }
 

@@ -1,10 +1,13 @@
 package api
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // Every proxied row button must pass the admin proxy allowlist, and every
@@ -58,6 +61,52 @@ func TestTranslationTables(t *testing.T) {
 
 		if got := database.TranslationMediaType(table); got != mediaType {
 			t.Errorf("table %s maps back to %q, want %q", table, got, mediaType)
+		}
+	}
+}
+
+// TestIDColumnTables: the linked id columns are shown on their table's page,
+// with the column that decides on the target, and lead to tables that have a
+// page.
+func TestIDColumnTables(t *testing.T) {
+	useTestConfig(t, config.MainConfig{Media: config.MediaConfig{Movies: mediaGroup("EN")}})
+
+	shown := func(table, column string) {
+		t.Helper()
+
+		if !slices.ContainsFunc(getAdminTableColumns(&table), func(c ColumnInfo) bool { return c.Name == column }) {
+			t.Errorf("%s doesn't show %s", table, column)
+		}
+	}
+	page := func(from, table string) {
+		t.Helper()
+
+		if d := database.GetTableDefaults(table); d.Table == "" {
+			t.Errorf("%s links to %q, which has no page", from, table)
+		}
+	}
+
+	for column, table := range idColumnTables {
+		page(column, table)
+	}
+
+	for table, columns := range tableIDColumns {
+		for column, target := range columns {
+			shown(table, column)
+			page(table, target)
+		}
+	}
+
+	for table, columns := range typedIDColumns {
+		for column, link := range columns {
+			shown(table, column)
+			shown(table, link.By)
+
+			for kind, target := range link.Tables {
+				if target != "" { // a rated person has no table
+					page(logger.JoinStrings(table, " ", kind), target)
+				}
+			}
 		}
 	}
 }

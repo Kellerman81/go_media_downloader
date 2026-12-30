@@ -55,7 +55,10 @@ func exportSourceText(e *config.ExportConfig) string {
 	for partIndex := range parts {
 		part := parts[partIndex]
 		if len(part.values) > 0 {
-			f = append(f, logger.JoinStrings(part.label, " ", logger.JoinStringsSep(part.values, " or ")))
+			f = append(
+				f,
+				logger.JoinStrings(part.label, " ", logger.JoinStringsSep(part.values, " or ")),
+			)
 		}
 	}
 
@@ -99,13 +102,30 @@ func exportResultText(r utils.ExportResult) gomponents.Node {
 		return html.Span(html.Class("text-muted"), gomponents.Text("never run"))
 	}
 
-	text := logger.JoinStrings(r.Time.Format("2006-01-02 15:04"), ": ", strconv.Itoa(r.Source), " titles, ", strconv.Itoa(r.Added), " added, ", strconv.Itoa(r.Removed), " removed")
+	text := logger.JoinStrings(
+		r.Time.Format("2006-01-02 15:04"),
+		": ",
+		strconv.Itoa(r.Source),
+		" titles, ",
+		strconv.Itoa(r.Added),
+		" added, ",
+		strconv.Itoa(r.Removed),
+		" removed",
+	)
 	if r.NotFound > 0 {
-		text = logger.JoinStrings(text, ", ", strconv.Itoa(r.NotFound), " not on the target's server/service")
+		text = logger.JoinStrings(
+			text,
+			", ",
+			strconv.Itoa(r.NotFound),
+			" not on the target's server/service",
+		)
 	}
 
 	if r.Error != "" {
-		return html.Span(html.Class("text-danger"), gomponents.Text(logger.JoinStrings(text, " - ", r.Error)))
+		return html.Span(
+			html.Class("text-danger"),
+			gomponents.Text(logger.JoinStrings(text, " - ", r.Error)),
+		)
 	}
 
 	return gomponents.Text(text)
@@ -223,7 +243,7 @@ func adminPageExports(c *gin.Context) {
 // HandleExportRun runs an export now (/admin/exports/run: name) and answers
 // the table.
 func HandleExportRun(c *gin.Context) {
-	alert := ""
+	var alert string
 
 	if e := utils.FindExport(c.PostForm("name")); e == nil {
 		alert = renderAlert("Unknown export.", "warning")
@@ -242,5 +262,8 @@ func HandleExportRun(c *gin.Context) {
 	}
 
 	c.Header("Content-Type", "text/html")
-	c.String(http.StatusOK, logger.JoinStrings(alert, renderComponentToString(renderExportsTable(getCSRFToken(c)))))
+	c.String(
+		http.StatusOK,
+		logger.JoinStrings(alert, renderComponentToString(renderExportsTable(getCSRFToken(c)))),
+	)
 }

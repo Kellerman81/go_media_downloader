@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
@@ -44,8 +45,10 @@ func StartFirstRun(port string) string {
 	}
 
 	firstRun.Lock()
+
 	firstRun.token = hex.EncodeToString(b)
 	firstRun.expires = time.Now().Add(firstRunTTL)
+
 	url := logger.JoinStrings("http://localhost:", port, "/login/first?token=", firstRun.token)
 	firstRun.Unlock()
 
@@ -83,7 +86,10 @@ func HandleFirstRunLogin(c *gin.Context) {
 
 	if !takeFirstRunToken(c.Query("token"), time.Now()) {
 		loginLimiter.fail(ip, time.Now())
-		c.Redirect(http.StatusFound, "/login?error=The+setup+link+is+used+up+or+expired.+Sign+in+with+the+password")
+		c.Redirect(
+			http.StatusFound,
+			"/login?error=The+setup+link+is+used+up+or+expired.+Sign+in+with+the+password",
+		)
 
 		return
 	}
@@ -100,9 +106,15 @@ func openBrowser(url string) {
 
 	switch runtime.GOOS {
 	case "windows":
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
+		cmd = exec.CommandContext(
+			context.Background(),
+			"rundll32",
+			"url.dll,FileProtocolHandler",
+			url,
+		)
+
 	case "darwin":
-		cmd = exec.Command("open", url)
+		cmd = exec.CommandContext(context.Background(), "open", url)
 	default:
 		if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
 			return
@@ -114,7 +126,7 @@ func openBrowser(url string) {
 			}
 		}
 
-		cmd = exec.Command("xdg-open", url)
+		cmd = exec.CommandContext(context.Background(), "xdg-open", url)
 	}
 
 	if err := cmd.Start(); err != nil {

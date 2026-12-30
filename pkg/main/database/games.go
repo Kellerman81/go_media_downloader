@@ -79,6 +79,12 @@ func SetGameMeta(id *uint, igdbID *uint, m *GameMeta, cover *string) {
 	)
 }
 
+// SetGameMetaState marks a game looked up without a match; what an earlier
+// lookup found stays.
+func SetGameMetaState(id *uint, state *int) {
+	ExecN("update games set meta_state = ? where id = ?", state, id)
+}
+
 // GameMetaSibling is another file of the same game (system and title)
 // whose metadata was found, nil none.
 func GameMetaSibling(g *Game) *Game {

@@ -313,10 +313,22 @@ func renderDashboardCards() gomponents.Node {
 	}
 
 	items := []simpleType{
-		{media != nil && len(media.Music) > 0, "fas fa-compact-disc", "#d63384", "Albums", "albums"},
+		{
+			media != nil && len(media.Music) > 0,
+			"fas fa-compact-disc",
+			"#d63384",
+			"Albums",
+			"albums",
+		},
 		{media != nil && len(media.Books) > 0, "fas fa-book", "#fd7e14", "Books", "books"},
 		{media != nil && len(media.Comics) > 0, "fas fa-book-open", "#6c757d", "Comics", "comics"},
-		{media != nil && len(media.AudioBooks) > 0, "fas fa-headphones", "#20c997", "Audiobooks", "audiobooks"},
+		{
+			media != nil && len(media.AudioBooks) > 0,
+			"fas fa-headphones",
+			"#20c997",
+			"Audiobooks",
+			"audiobooks",
+		},
 	}
 	for itemIndex := range items {
 		t := items[itemIndex]
@@ -324,11 +336,21 @@ func renderDashboardCards() gomponents.Node {
 			continue
 		}
 
-		missing := countRow(logger.JoinStrings("SELECT COUNT(*) FROM ", t.table, " WHERE missing = 1"))
+		missing := countRow(
+			logger.JoinStrings("SELECT COUNT(*) FROM ", t.table, " WHERE missing = 1"),
+		)
 
-		cards = append(cards, statCard(t.icon, t.color, t.name,
-			countRow(logger.JoinStrings("SELECT COUNT(*) FROM ", t.table)), fmt.Sprintf("%d missing", missing),
-			logger.JoinStrings("/admin/database/", t.table), missing > 0))
+		cards = append(cards, statCard(
+			t.icon,
+			t.color,
+			t.name,
+			countRow(
+				logger.JoinStrings("SELECT COUNT(*) FROM ", t.table),
+			),
+			fmt.Sprintf("%d missing", missing),
+			logger.JoinStrings("/admin/database/", t.table),
+			missing > 0,
+		))
 	}
 
 	cards = append(cards, collectionCards()...)
@@ -381,6 +403,7 @@ func collectionCards() []gomponents.Node {
 		items := database.PictureGroupStats()
 		for itemIndex := range items {
 			g := items[itemIndex]
+
 			pictures += g.Pictures
 			albums += g.Albums
 			persons += g.Persons
@@ -398,12 +421,14 @@ func collectionCards() []gomponents.Node {
 		values := database.GameGroupStats()
 		for valueIndex := range values {
 			g := values[valueIndex]
+
 			count += g.Games
 			wanted += g.Wanted
 
 			entries := database.GameSystemStats(&g.Group)
 			for entryIndex := range entries {
 				s := entries[entryIndex]
+
 				systems[s.System] = true
 			}
 		}
@@ -522,8 +547,14 @@ func dashboardRecentDownloads() gomponents.Node {
 		part("Audiobook", "audiobook", "audiobook_id", "audiobooks", "audiobook_histories"),
 	}
 
-	rows := database.StructscanT[recentDownload](false, 8,
-		logger.JoinStrings(logger.JoinStringsSep(parts, " UNION ALL "), " ORDER BY at DESC LIMIT 8"))
+	rows := database.StructscanT[recentDownload](
+		false,
+		8,
+		logger.JoinStrings(
+			logger.JoinStringsSep(parts, " UNION ALL "),
+			" ORDER BY at DESC LIMIT 8",
+		),
+	)
 
 	var body gomponents.Node
 
@@ -601,8 +632,10 @@ func dashboardUpcoming(schedules map[uint32]syncops.JobSchedule, stopped int) go
 
 	items := make([]gomponents.Node, 0, 6)
 	values := next[:min(len(next), 6)]
+
 	for valueIndex := range values {
 		s := values[valueIndex]
+
 		items = append(items, html.Li(
 			html.Class("d-flex justify-content-between gap-3"),
 			html.Span(
@@ -724,7 +757,10 @@ func dashboardSystemLine() gomponents.Node {
 		html.Span(gomponents.Textf("Memory %.0f MB", sys.MemoryAllocMB)),
 		html.Span(gomponents.Textf("Goroutines %d", sys.NumGoroutine)),
 		html.Span(gomponents.Textf("%d CPUs · %s/%s", sys.NumCPU, sys.GOOS, sys.GOARCH)),
-		html.Span(html.Class("ms-auto"), gomponents.Text(logger.JoinStrings("Updated ", time.Now().Format("15:04:05")))),
+		html.Span(
+			html.Class("ms-auto"),
+			gomponents.Text(logger.JoinStrings("Updated ", time.Now().Format("15:04:05"))),
+		),
 	)
 }
 
@@ -893,8 +929,10 @@ func dashboardGuide() gomponents.Node {
 		s := sections[sectionIndex]
 		links := make([]gomponents.Node, 0, len(s.links))
 		items := s.links
+
 		for itemIndex := range items {
 			l := items[itemIndex]
+
 			links = append(links, html.A(
 				html.Href(l.href),
 				html.Class("dash-guide-item"),
@@ -925,8 +963,11 @@ func dashboardGuide() gomponents.Node {
 					html.Class("card-body"),
 					html.Div(
 						html.Class("d-flex align-items-center gap-2 mb-1"),
-						html.Span(html.Class("dash-icon"), html.Style(logger.JoinStrings("--dash-color:", s.color)),
-							html.I(html.Class(s.icon), gomponents.Attr("aria-hidden", "true"))),
+						html.Span(
+							html.Class("dash-icon"),
+							html.Style(logger.JoinStrings("--dash-color:", s.color)),
+							html.I(html.Class(s.icon), gomponents.Attr("aria-hidden", "true")),
+						),
 						html.H3(html.Class("h6 mb-0"), gomponents.Text(s.title)),
 					),
 					html.P(html.Class("text-muted small mb-2"), gomponents.Text(s.intro)),

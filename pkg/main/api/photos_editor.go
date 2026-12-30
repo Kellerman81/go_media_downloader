@@ -16,7 +16,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// The photo editor (admins): crop, resize and red-eye in the browser, an
+// The photo editor (accounts with the photoedit right): crop, resize and red-eye in the browser, an
 // edit by prompt through an OpenAI-compatible images API (ai_image_url).
 // The result is saved as a new picture next to the original, like the
 // filters' "Save as a new picture".
@@ -57,18 +57,23 @@ func aiImageProvider() *openaiimage.Provider {
 // (GET <url>/models), which needs the key where the service has one.
 func aiImageCheck(ctx context.Context, rawURL, key string) (bool, string) {
 	var headers map[string]string
+
 	if key != "" {
 		headers = map[string]string{"Authorization": logger.JoinStrings("Bearer ", key)}
 	}
 
-	return wizardHTTPCheck(ctx, logger.JoinStrings(strings.TrimRight(strings.TrimSpace(rawURL), "/"), "/models"), headers,
+	return wizardHTTPCheck(
+		ctx,
+		logger.JoinStrings(strings.TrimRight(strings.TrimSpace(rawURL), "/"), "/models"),
+		headers,
 		func(body []byte) (bool, string) {
 			if strings.Contains(string(body), `"data"`) {
 				return true, "OK"
 			}
 
 			return false, "answers, but not like an OpenAI-compatible API"
-		})
+		},
+	)
 }
 
 // aiImageHost is the host pictures go to for AI edits ("" none).
@@ -88,7 +93,7 @@ func aiImageHost() string {
 // HandlePhotoEditAI edits a picture by a prompt (POST /photos/edit/:id/ai:
 // file, prompt) and answers with the edited picture.
 func HandlePhotoEditAI(c *gin.Context) {
-	if photoOf(c) == nil {
+	if editPhotoOf(c) == nil {
 		return
 	}
 
@@ -101,7 +106,10 @@ func HandlePhotoEditAI(c *gin.Context) {
 
 	prompt := strings.TrimSpace(c.PostForm("prompt"))
 	if prompt == "" || utf8.RuneCountInString(prompt) > maxAIPrompt {
-		c.JSON(http.StatusBadRequest, gin.H{"error": t("Describe the change (up to 4000 characters).")})
+		c.JSON(
+			http.StatusBadRequest,
+			gin.H{"error": t("Describe the change (up to 4000 characters).")},
+		)
 
 		return
 	}
@@ -116,7 +124,10 @@ func HandlePhotoEditAI(c *gin.Context) {
 
 	data, err := io.ReadAll(io.LimitReader(f, maxAIPicture+1))
 	if err != nil || len(data) > maxAIPicture {
-		c.JSON(http.StatusBadRequest, gin.H{"error": t("The picture is too big for an AI edit (50 MB).")})
+		c.JSON(
+			http.StatusBadRequest,
+			gin.H{"error": t("The picture is too big for an AI edit (50 MB).")},
+		)
 
 		return
 	}
@@ -138,7 +149,10 @@ func HandlePhotoEditAI(c *gin.Context) {
 	out, err := prov.Edit(ctx, data, mime, prompt, model)
 	if err != nil {
 		logger.Logtype("error", 0).Err(err).Str("model", model).Msg("Photo editor: AI edit failed")
-		c.JSON(http.StatusBadGateway, gin.H{"error": logger.JoinStrings(t("The AI edit failed: "), err.Error())})
+		c.JSON(
+			http.StatusBadGateway,
+			gin.H{"error": logger.JoinStrings(t("The AI edit failed: "), err.Error())},
+		)
 
 		return
 	}
@@ -187,7 +201,6 @@ function peCopy(src) {
 function peOpen() {
 	var t = ph.tiles[ph.i];
 	if (!t || pe) { return; }
-	var shown = document.querySelector('#phViewer .ph-img');
 	var root = document.createElement('div');
 	root.className = 'ph-editor';
 	root.innerHTML = '<div class="pe-bar">' +
@@ -230,9 +243,9 @@ function peOpen() {
 	// A format the browser can't show (HEIC, RAW): the viewer's picture.
 	src.onerror = function () {
 		src.onerror = function () { phNotify('error', _t('The picture could not be loaded.')); peClose(); };
-		src.src = shown.src;
+		src.src = t.getAttribute('href');
 	};
-	src.src = phBase + '/original/' + pe.id;
+	src.src = phBase + '/original/' + pe.id + '?edit=1';
 }
 
 function peClose() {

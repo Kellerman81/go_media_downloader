@@ -47,14 +47,16 @@ func (p *Provider) DownloadStates(
 
 	out := make(map[string]apiexternal_v2.DownloadState, len(resp.Downloads))
 	items := resp.Downloads
+
 	for itemIndex := range items {
 		d := items[itemIndex]
-		out[apiexternal_v2.NormalizeDownloadID(d.Infohash)] = apiexternal_v2.DownloadState{
+
+		apiexternal_v2.PutState(out, d.Infohash, apiexternal_v2.DownloadState{
 			Name:     d.Name,
 			State:    downloadState(d.Status, d.Progress*100),
 			Progress: d.Progress * 100,
 			Message:  d.Error,
-		}
+		})
 	}
 
 	return out, nil

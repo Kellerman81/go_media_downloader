@@ -48,6 +48,7 @@ func metaLinks(links []calendarExtLink) gomponents.Node {
 	nodes := make([]gomponents.Node, 0, len(links))
 	for linkIndex := range links {
 		l := links[linkIndex]
+
 		nodes = append(
 			nodes,
 			html.A(
@@ -73,7 +74,11 @@ func imdbLink(id string) []calendarExtLink {
 	}
 
 	return []calendarExtLink{
-		{Label: "IMDb", Icon: "fa-brands fa-imdb", URL: logger.JoinStrings("https://www.imdb.com/title/", id)},
+		{
+			Label: "IMDb",
+			Icon:  "fa-brands fa-imdb",
+			URL:   logger.JoinStrings("https://www.imdb.com/title/", id),
+		},
 	}
 }
 
@@ -114,11 +119,25 @@ func seriesResultLinks(s *apiexternal_v2.SeriesSearchResult) []calendarExtLink {
 	if s.ID > 0 {
 		switch s.ProviderName {
 		case "tmdb":
-			add("TMDB", "fa-solid fa-film", logger.JoinStrings("https://www.themoviedb.org/tv/", strconv.Itoa(s.ID)))
+			add(
+				"TMDB",
+				"fa-solid fa-film",
+				logger.JoinStrings("https://www.themoviedb.org/tv/", strconv.Itoa(s.ID)),
+			)
+
 		case "tvmaze":
-			add("TVmaze", "fa-solid fa-tv", logger.JoinStrings("https://www.tvmaze.com/shows/", strconv.Itoa(s.ID)))
+			add(
+				"TVmaze",
+				"fa-solid fa-tv",
+				logger.JoinStrings("https://www.tvmaze.com/shows/", strconv.Itoa(s.ID)),
+			)
+
 		case "trakt":
-			add("Trakt", "fa-solid fa-circle-play", logger.JoinStrings("https://trakt.tv/shows/", strconv.Itoa(s.ID)))
+			add(
+				"Trakt",
+				"fa-solid fa-circle-play",
+				logger.JoinStrings("https://trakt.tv/shows/", strconv.Itoa(s.ID)),
+			)
 		}
 	}
 

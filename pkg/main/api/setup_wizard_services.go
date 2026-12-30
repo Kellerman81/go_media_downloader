@@ -58,7 +58,7 @@ var wizardServices = []wizardService{
 		kinds:   []string{"video"},
 		level:   "recommended",
 		why:     "Movie metadata: titles, release dates, posters, alternate titles. Without it movie lookups fail.",
-		link:    "https://www.themoviedb.org/settings/api",
+		link:    tmdbKeysURL,
 		secret:  true,
 		get:     func(g *config.GeneralConfig) string { return g.TheMovieDBApiKey },
 		set:     func(g *config.GeneralConfig, s string) { g.TheMovieDBApiKey = s },
@@ -73,7 +73,10 @@ var wizardServices = []wizardService{
 
 			return wizardHTTPCheck(
 				ctx,
-				logger.JoinStrings("https://api.themoviedb.org/3/configuration?api_key=", url.QueryEscape(key)),
+				logger.JoinStrings(
+					"https://api.themoviedb.org/3/configuration?api_key=",
+					url.QueryEscape(key),
+				),
 				nil,
 				nil,
 			)
@@ -93,7 +96,10 @@ var wizardServices = []wizardService{
 		test: func(ctx context.Context, v func(string) string) (bool, string) {
 			return wizardHTTPCheck(
 				ctx,
-				logger.JoinStrings("https://www.omdbapi.com/?i=tt0111161&apikey=", url.QueryEscape(v("omdb"))),
+				logger.JoinStrings(
+					"https://www.omdbapi.com/?i=tt0111161&apikey=",
+					url.QueryEscape(v("omdb")),
+				),
 				nil,
 				func(body []byte) (bool, string) {
 					var r struct{ Response, Error string }
@@ -113,8 +119,8 @@ var wizardServices = []wizardService{
 		section: "Movies & series",
 		kinds:   []string{"video"},
 		level:   "optional",
-		why:     "Trakt lists (watchlists, popular, trending) and Trakt metadata. Trakt currently requires a paid account (Trakt VIP) for API access. Create an app at Trakt; authorize it afterwards under Settings → Trakt.",
-		link:    "https://trakt.tv/oauth/applications",
+		why:     "Trakt lists (watchlists, popular, trending) and Trakt metadata. Trakt currently requires a paid account (Trakt VIP) for API access. Create an app at Trakt; Config → Trakt Authenticate explains it and authorizes it afterwards.",
+		link:    traktAppsURL,
 		get:     func(g *config.GeneralConfig) string { return g.TraktClientID },
 		set:     func(g *config.GeneralConfig, s string) { g.TraktClientID = s },
 		test: func(ctx context.Context, v func(string) string) (bool, string) {
@@ -156,9 +162,12 @@ var wizardServices = []wizardService{
 		test: func(ctx context.Context, v func(string) string) (bool, string) {
 			return wizardHTTPCheck(
 				ctx,
-				logger.JoinStrings("https://ws.audioscrobbler.com/2.0/?method=chart.gettopartists&limit=1&format=json&api_key=", url.QueryEscape(
-					v("lastfm"),
-				)),
+				logger.JoinStrings(
+					"https://ws.audioscrobbler.com/2.0/?method=chart.gettopartists&limit=1&format=json&api_key=",
+					url.QueryEscape(
+						v("lastfm"),
+					),
+				),
 				nil,
 				func(body []byte) (bool, string) {
 					var r struct {
@@ -191,9 +200,12 @@ var wizardServices = []wizardService{
 			// A wrong fingerprint is fine; only error 4 means the key is wrong.
 			return wizardHTTPCheck(
 				ctx,
-				logger.JoinStrings("https://api.acoustid.org/v2/lookup?format=json&duration=10&fingerprint=AQAA&client=", url.QueryEscape(
-					v("acoustid"),
-				)),
+				logger.JoinStrings(
+					"https://api.acoustid.org/v2/lookup?format=json&duration=10&fingerprint=AQAA&client=",
+					url.QueryEscape(
+						v("acoustid"),
+					),
+				),
 				nil,
 				func(body []byte) (bool, string) {
 					type acoustidError struct {
@@ -231,7 +243,9 @@ var wizardServices = []wizardService{
 			return wizardHTTPCheck(
 				ctx,
 				"https://api.discogs.com/oauth/identity",
-				map[string]string{"Authorization": logger.JoinStrings("Discogs token=", v("discogs"))},
+				map[string]string{
+					"Authorization": logger.JoinStrings("Discogs token=", v("discogs")),
+				},
 				nil,
 			)
 		},
@@ -243,7 +257,7 @@ var wizardServices = []wizardService{
 		kinds:   []string{"music"},
 		level:   "optional",
 		why:     "Artist images; the free public key is used when empty.",
-		link:    "https://www.theaudiodb.com/api_guide.php",
+		link:    "https://www.theaudiodb.com/free_music_api",
 		secret:  true,
 		restart: true,
 		get:     func(g *config.GeneralConfig) string { return g.TheAudioDBAPIKey },
@@ -310,7 +324,11 @@ var wizardServices = []wizardService{
 
 			// Not igdb.Get: its clients are kept per ID and secret, a test
 			// with a typo would stay among them.
-			c := &igdb.Client{ClientID: v("igdbid"), Secret: v("igdbsecret"), HTTP: &http.Client{Timeout: wizardTestTimeout}}
+			c := &igdb.Client{
+				ClientID: v("igdbid"),
+				Secret:   v("igdbsecret"),
+				HTTP:     &http.Client{Timeout: wizardTestTimeout},
+			}
 			if _, err := c.Search(ctx, "zelda", nil, 1); err != nil {
 				return false, err.Error()
 			}
@@ -345,7 +363,10 @@ var wizardServices = []wizardService{
 			ctx, cancel := context.WithTimeout(ctx, wizardTestTimeout)
 			defer cancel()
 
-			c := &thegamesdb.Client{Key: v("thegamesdb"), HTTP: &http.Client{Timeout: wizardTestTimeout}}
+			c := &thegamesdb.Client{
+				Key:  v("thegamesdb"),
+				HTTP: &http.Client{Timeout: wizardTestTimeout},
+			}
 
 			left, _, err := c.Allowance(ctx)
 			if err != nil {
@@ -409,14 +430,18 @@ var wizardServices = []wizardService{
 		get:     func(g *config.GeneralConfig) string { return g.PhotoAIURL },
 		set:     func(g *config.GeneralConfig, s string) { g.PhotoAIURL = strings.TrimRight(s, "/") },
 		test: func(ctx context.Context, v func(string) string) (bool, string) {
-			return wizardHTTPCheck(ctx, logger.JoinStrings(strings.TrimRight(v("photoai"), "/"), "/ping"), nil,
+			return wizardHTTPCheck(
+				ctx,
+				logger.JoinStrings(strings.TrimRight(v("photoai"), "/"), "/ping"),
+				nil,
 				func(body []byte) (bool, string) {
 					if strings.Contains(string(body), "pong") {
 						return true, "OK"
 					}
 
 					return false, "answers, but not like the Immich machine-learning service"
-				})
+				},
+			)
 		},
 	},
 	{
@@ -508,8 +533,12 @@ var wizardServices = []wizardService{
 				return false, "enter the API key too"
 			}
 
-			return wizardHTTPCheck(ctx, logger.JoinStrings(strings.TrimRight(v("jellyfinurl"), "/"), "/System/Info"),
-				mediaBrowserAuth(v("jellyfintoken")), nil)
+			return wizardHTTPCheck(
+				ctx,
+				logger.JoinStrings(strings.TrimRight(v("jellyfinurl"), "/"), "/System/Info"),
+				mediaBrowserAuth(v("jellyfintoken")),
+				nil,
+			)
 		},
 	},
 	{
@@ -571,6 +600,7 @@ func wizardHTTPCheck(ctx context.Context, rawURL string, headers map[string]stri
 func wizardServicesFor(kinds map[string]bool) []wizardService {
 	out := make([]wizardService, 0, len(wizardServices))
 	items := wizardServices
+
 	for itemIndex := range items {
 		s := items[itemIndex]
 		if len(s.kinds) == 0 || wizardAnyKind(kinds, s.kinds...) {
@@ -659,7 +689,10 @@ func renderWizardStepServices(csrfToken string, state wizardState) gomponents.No
 				html.Class("form-label mb-1"),
 				html.For(logger.JoinStrings("wizardSvc", s.key)),
 				gomponents.Text(logger.JoinStrings(s.label, " ")),
-				html.Span(html.Class(logger.JoinStrings("badge ", badge)), gomponents.Text(s.level)),
+				html.Span(
+					html.Class(logger.JoinStrings("badge ", badge)),
+					gomponents.Text(s.level),
+				),
 			),
 			html.Input(
 				html.Type(typ),
@@ -695,6 +728,7 @@ func renderWizardStepServices(csrfToken string, state wizardState) gomponents.No
 
 	for orderIndex := range order {
 		sec := order[orderIndex]
+
 		sections = append(
 			sections,
 			html.Div(html.Class("card mb-3"), html.Div(html.Class("card-body"),
@@ -711,8 +745,10 @@ func renderWizardStepServices(csrfToken string, state wizardState) gomponents.No
 	// the video kind, the note is about series only.
 	chosen := make(map[string]bool)
 	values := wizardEnabledGroups(state)
+
 	for valueIndex := range values {
 		d := values[valueIndex]
+
 		chosen[d.label] = true
 	}
 
@@ -739,7 +775,10 @@ func renderWizardStepServices(csrfToken string, state wizardState) gomponents.No
 			gomponents.Group(sections),
 			gomponents.If(
 				len(notes) > 0,
-				html.P(html.Class("small text-muted"), gomponents.Text(logger.JoinStringsSep(notes, " · "))),
+				html.P(
+					html.Class("small text-muted"),
+					gomponents.Text(logger.JoinStringsSep(notes, " · ")),
+				),
 			),
 			html.Div(
 				html.Class("form-group submit-group mt-3"),
@@ -798,15 +837,11 @@ func HandleWizardTestServices(c *gin.Context) {
 			continue
 		}
 
-		wg.Add(1)
-
-		go func(i int, s wizardService) {
-			defer wg.Done()
-
+		wg.Go(func() {
 			ok, msg := s.test(c.Request.Context(), v)
 
-			results[i] = result{label: s.label, ok: ok, msg: msg}
-		}(wizardServiceIndex, *s)
+			results[wizardServiceIndex] = result{label: s.label, ok: ok, msg: msg}
+		})
 	}
 
 	wg.Wait()
@@ -864,6 +899,7 @@ func wizardSaveServicesStep(c *gin.Context) string {
 	for itemIndex := range items {
 		s := items[itemIndex]
 		v, ok := c.GetPostForm(logger.JoinStrings("wizard_svc_", s.key))
+
 		if !ok {
 			continue
 		}
@@ -879,6 +915,7 @@ func wizardSaveServicesStep(c *gin.Context) string {
 	for valueIndex := range values {
 		l := values[valueIndex]
 		p := logger.JoinStrings("wizard_limit_", l.key, "_")
+
 		if _, ok := c.GetPostForm(logger.JoinStrings(p, "calls")); !ok {
 			continue
 		}
@@ -896,7 +933,10 @@ func wizardSaveServicesStep(c *gin.Context) string {
 	}
 
 	if err := wizardSaveImdb(c); err != nil {
-		return renderAlert(logger.JoinStrings("Failed to save the IMDb settings: ", err.Error()), "danger")
+		return renderAlert(
+			logger.JoinStrings("Failed to save the IMDb settings: ", err.Error()),
+			"danger",
+		)
 	}
 
 	// TMDb, OMDb, Trakt and the media servers pick their keys up now.
@@ -909,7 +949,10 @@ func wizardSaveServicesStep(c *gin.Context) string {
 	}
 
 	if restart {
-		msg = logger.JoinStrings(msg, " Restart the downloader once to use the changed music/book keys.")
+		msg = logger.JoinStrings(
+			msg,
+			" Restart the downloader once to use the changed music/book keys.",
+		)
 	}
 
 	return renderAlert(msg, "success")
@@ -1019,6 +1062,7 @@ func renderWizardLimits(g *config.GeneralConfig) gomponents.Node {
 
 	rows := make([]gomponents.Node, 0, len(wizardLimits))
 	items := wizardLimits
+
 	for itemIndex := range items {
 		l := items[itemIndex]
 		c, s, t := wizardLimitValues(l, g)
@@ -1032,8 +1076,13 @@ func renderWizardLimits(g *config.GeneralConfig) gomponents.Node {
 			l.rec[2],
 		), " s")
 
-		rows = append(rows, html.Tr(html.Td(gomponents.Text(l.label)),
-			html.Td(num(logger.JoinStrings(p, "calls"), c)), html.Td(num(logger.JoinStrings(p, "seconds"), s)), html.Td(num(logger.JoinStrings(p, "timeout"), t)),
+		rows = append(rows, html.Tr(
+			html.Td(gomponents.Text(l.label)),
+			html.Td(
+				num(logger.JoinStrings(p, "calls"), c),
+			),
+			html.Td(num(logger.JoinStrings(p, "seconds"), s)),
+			html.Td(num(logger.JoinStrings(p, "timeout"), t)),
 			html.Td(
 				html.Class("small text-muted wiz-limit-rec"),
 				html.Data(
@@ -1044,7 +1093,8 @@ func renderWizardLimits(g *config.GeneralConfig) gomponents.Node {
 				html.Data("timeout", strconv.Itoa(l.rec[2])),
 				html.Data("prefix", p),
 				gomponents.Text(logger.JoinStrings(rec, " (", l.note, ")")),
-			)))
+			),
+		))
 	}
 
 	return html.Div(html.Class("card mb-3"), html.Div(html.Class("card-body"),
@@ -1230,7 +1280,10 @@ func wizardImdbChecks(name string, choices [][2]string, on []string) gomponents.
 	for chIndex := range choices {
 		ch := &choices[chIndex]
 
-		id := logger.JoinStrings("wiz", strings.NewReplacer("\\", "", "_", "").Replace(logger.JoinStrings(name, ch[0])))
+		id := logger.JoinStrings(
+			"wiz",
+			strings.NewReplacer("\\", "", "_", "").Replace(logger.JoinStrings(name, ch[0])),
+		)
 
 		boxes = append(boxes, html.Div(
 			html.Class("form-check form-check-inline"),

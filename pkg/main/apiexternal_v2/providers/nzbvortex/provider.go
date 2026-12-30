@@ -55,7 +55,14 @@ func is(value, want string) bool {
 func NewProvider(host string, port int, apiKey, urlBase string) *Provider {
 	cfg := base.ServiceConfig(
 		"nzbvortex",
-		logger.JoinStrings("https://", host, ":", strconv.Itoa(port), strings.TrimRight(urlBase, "/"), "/api"),
+		logger.JoinStrings(
+			"https://",
+			host,
+			":",
+			strconv.Itoa(port),
+			strings.TrimRight(urlBase, "/"),
+			"/api",
+		),
 	)
 
 	cfg.DisableTLSVerify = true
@@ -162,8 +169,15 @@ func (p *Provider) upload(
 
 	var res result
 
-	err = p.MakeRequestWithHeaders(ctx, http.MethodPost, logger.JoinStrings("/nzb/add?", q.Encode()), &body, &res, nil,
-		map[string]string{"Content-Type": mw.FormDataContentType()})
+	err = p.MakeRequestWithHeaders(
+		ctx,
+		http.MethodPost,
+		logger.JoinStrings("/nzb/add?", q.Encode()),
+		&body,
+		&res,
+		nil,
+		map[string]string{"Content-Type": mw.FormDataContentType()},
+	)
 
 	return res, err
 }

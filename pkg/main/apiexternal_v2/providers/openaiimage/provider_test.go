@@ -26,7 +26,15 @@ func TestEdit(t *testing.T) {
 			}
 
 			body, _ := io.ReadAll(f)
-			got.auth, got.prompt, got.model, got.format = r.Header.Get("Authorization"), r.FormValue("prompt"), r.FormValue("model"), r.FormValue("response_format")
+			got.auth, got.prompt, got.model, got.format = r.Header.Get(
+				"Authorization",
+			), r.FormValue(
+				"prompt",
+			), r.FormValue(
+				"model",
+			), r.FormValue(
+				"response_format",
+			)
 			got.mime = h.Header.Get("Content-Type")
 
 			if string(body) != "jpegdata" {
@@ -34,12 +42,14 @@ func TestEdit(t *testing.T) {
 			}
 
 			if r.FormValue("model") == "url-model" {
-				_ = json.NewEncoder(w).Encode(map[string]any{"data": []map[string]string{{"url": "http://" + r.Host + "/result.png"}}})
+				_ = json.NewEncoder(w).
+					Encode(map[string]any{"data": []map[string]string{{"url": "http://" + r.Host + "/result.png"}}})
 
 				return
 			}
 
-			_ = json.NewEncoder(w).Encode(map[string]any{"data": []map[string]string{{"b64_json": base64.StdEncoding.EncodeToString([]byte("pngdata"))}}})
+			_ = json.NewEncoder(w).
+				Encode(map[string]any{"data": []map[string]string{{"b64_json": base64.StdEncoding.EncodeToString([]byte("pngdata"))}}})
 		case "/result.png":
 			_, _ = w.Write([]byte("fetched"))
 		default:
@@ -50,7 +60,13 @@ func TestEdit(t *testing.T) {
 
 	p := NewProvider(srv.URL+"/v1", "sk-test", "test")
 
-	out, err := p.Edit(context.Background(), []byte("jpegdata"), "image/jpeg", "make it sunset", "gpt-image-1")
+	out, err := p.Edit(
+		context.Background(),
+		[]byte("jpegdata"),
+		"image/jpeg",
+		"make it sunset",
+		"gpt-image-1",
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

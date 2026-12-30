@@ -1,6 +1,8 @@
 package api
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
@@ -49,6 +51,24 @@ func TestItemFavorites(t *testing.T) {
 
 	if obj[favGamesKey] != "[2]" || obj["theme"] != "dark" {
 		t.Errorf("kept settings: %v", obj)
+	}
+
+	// Nor does it bring back a dismissed suggestion or a series taken out
+	// of Next up.
+	if err := hideSuggestion(new("anna"), "movie", 7); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := database.HideNextUp(new("anna"), new(uint64(3))); err != nil {
+		t.Fatal(err)
+	}
+
+	obj = map[string]any{"volume": "0.5"}
+	keepOwnedSettings("anna", obj)
+
+	if obj[settingSuggestHidden] != `{"movie":[7]}` ||
+		!strings.Contains(fmt.Sprint(obj[database.NextUpHiddenSetting]), `"3"`) {
+		t.Errorf("dismissed titles lost: %v", obj)
 	}
 
 	rows := gameRows(

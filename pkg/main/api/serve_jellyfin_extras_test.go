@@ -55,7 +55,10 @@ func TestJellyfinBoxSets(t *testing.T) {
 	items := []string{
 		"insert into dbmovies (id, title, year, moviedb_id) values (3, 'Aliens', 1986, 679)",
 		"insert into movies (id, dbmovie_id, listname) values (3, 3, 'EN List')",
-		"insert into movie_files (id, movie_id, dbmovie_id, location) values (13, 3, 3, '" + filepath.Join(f.dir, "movie.mkv") + "')",
+		"insert into movie_files (id, movie_id, dbmovie_id, location) values (13, 3, 3, '" + filepath.Join(
+			f.dir,
+			"movie.mkv",
+		) + "')",
 		"update dbmovies set collection_id = 8091, collection_name = 'Alien Collection' where moviedb_id in (348, 679)",
 	}
 	for itemIndex := range items {

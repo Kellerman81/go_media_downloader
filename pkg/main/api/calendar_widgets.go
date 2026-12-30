@@ -65,7 +65,7 @@ var calendarTypeFilters = []struct {
 // calendarLink is a toolbar control that reloads the calendar with another state.
 func calendarLink(
 	st calendarState,
-	change func(*calendarState),
+	change func(calendarState) calendarState,
 	class string,
 	nodes ...gomponents.Node,
 ) gomponents.Node {
@@ -163,8 +163,15 @@ func calendarSearchButton(st calendarState, events []calendarEvent, label string
 
 	// The button searches by ID; the menu picks ID or title.
 	item := func(byTitle bool, icon, text string) gomponents.Node {
-		return html.Li(html.Button(html.Type("button"), html.Class("dropdown-item"), run(byTitle),
-			html.I(html.Class(logger.JoinStrings("fa-solid ", icon, " me-2"))), gomponents.Text(text)))
+		return html.Li(html.Button(
+			html.Type("button"),
+			html.Class("dropdown-item"),
+			run(byTitle),
+			html.I(
+				html.Class(logger.JoinStrings("fa-solid ", icon, " me-2")),
+			),
+			gomponents.Text(text),
+		))
 	}
 
 	return html.Div(
@@ -210,7 +217,11 @@ func calendarSelects(st calendarState, genres []string) gomponents.Node {
 			html.Data("query", st.Query(nil)),
 			gomponents.Attr(
 				"onchange",
-				logger.JoinStrings("calendarSetParam(this.dataset.query, ", jsString(param), ", this.value)"),
+				logger.JoinStrings(
+					"calendarSetParam(this.dataset.query, ",
+					jsString(param),
+					", this.value)",
+				),
 			),
 			gomponents.Group(nodes),
 		)
@@ -229,6 +240,7 @@ func calendarSelects(st calendarState, genres []string) gomponents.Node {
 	gen := make([][2]string, 0, len(genres)+1)
 	for genreIndex := range genres {
 		g := genres[genreIndex]
+
 		gen = append(gen, [2]string{g, g})
 	}
 
@@ -264,17 +276,22 @@ func renderCalendarToolbar(
 	items := calendarViews
 	for itemIndex := range items {
 		v := items[itemIndex]
+
 		views = append(
 			views,
-			calendarLink(st, func(s *calendarState) { s.View = v }, button(st.View == v),
-				gomponents.Text(viewLabels[v])),
+			calendarLink(
+				st,
+				func(s calendarState) calendarState { s.View = v; return s },
+				button(st.View == v),
+				gomponents.Text(viewLabels[v]),
+			),
 		)
 	}
 
 	types := []gomponents.Node{
 		calendarLink(
 			st,
-			func(s *calendarState) { s.Filter = "all" },
+			func(s calendarState) calendarState { s.Filter = "all"; return s },
 			button(st.Filter == "all"),
 			gomponents.Text(t("All")),
 		),
@@ -288,7 +305,7 @@ func renderCalendarToolbar(
 					types,
 					calendarLink(
 						st,
-						func(s *calendarState) { s.Filter = tp.Key },
+						func(s calendarState) calendarState { s.Filter = tp.Key; return s },
 						button(st.Filter == tp.Key),
 						html.I(
 							html.Class(logger.JoinStrings("fa-solid ", tp.Icon, " me-1")),
@@ -326,7 +343,10 @@ func renderCalendarToolbar(
 
 	summary := tf("%d events", len(events))
 	if !st.OnlyMissing {
-		summary = logger.JoinStrings(summary, tf(" · %d downloaded · %d missing", downloaded, len(events)-downloaded-partial))
+		summary = logger.JoinStrings(
+			summary,
+			tf(" · %d downloaded · %d missing", downloaded, len(events)-downloaded-partial),
+		)
 	}
 
 	if partial > 0 {
@@ -355,13 +375,13 @@ func renderCalendarToolbar(
 			gomponents.If(st.OnlyMissing, html.Checked()),
 			hx.Get(
 				logger.JoinStrings("/calendar/content?", st.Query(
-					func(s *calendarState) { s.OnlyMissing = !s.OnlyMissing },
+					func(s calendarState) calendarState { s.OnlyMissing = !s.OnlyMissing; return s },
 				)),
 			),
 			hx.Target("#calendar-content"),
 			hx.PushURL(
 				logger.JoinStrings("/calendar?", st.Query(
-					func(s *calendarState) { s.OnlyMissing = !s.OnlyMissing },
+					func(s calendarState) calendarState { s.OnlyMissing = !s.OnlyMissing; return s },
 				)),
 			),
 			hx.Trigger("change"),
@@ -386,7 +406,7 @@ func renderCalendarToolbar(
 				html.Class("d-flex align-items-center gap-2"),
 				calendarLink(
 					st,
-					func(s *calendarState) { s.Date = s.Step(-1) },
+					func(s calendarState) calendarState { s.Date = s.Step(-1); return s },
 					"btn btn-sm btn-outline-secondary",
 					gomponents.Attr(
 						"aria-label",
@@ -396,13 +416,13 @@ func renderCalendarToolbar(
 				),
 				calendarLink(
 					st,
-					func(s *calendarState) { s.Date = todayDate },
+					func(s calendarState) calendarState { s.Date = todayDate; return s },
 					"btn btn-sm btn-outline-secondary",
 					gomponents.Text(t("Today")),
 				),
 				calendarLink(
 					st,
-					func(s *calendarState) { s.Date = s.Step(1) },
+					func(s calendarState) calendarState { s.Date = s.Step(1); return s },
 					"btn btn-sm btn-outline-secondary",
 					gomponents.Attr(
 						"aria-label",
@@ -485,6 +505,7 @@ func eventsByDay(events []calendarEvent) map[string][]calendarEvent {
 	out := make(map[string][]calendarEvent)
 	for eventIndex := range events {
 		e := events[eventIndex]
+
 		out[dayKey(e.Date)] = append(out[dayKey(e.Date)], e)
 	}
 
@@ -510,6 +531,7 @@ func renderAgendaView(events []calendarEvent) gomponents.Node {
 	for eventIndex := range events {
 		e := events[eventIndex]
 		day := dayKey(e.Date)
+
 		if seen[day] {
 			continue
 		}
@@ -549,6 +571,7 @@ func renderEventRows(events []calendarEvent) []gomponents.Node {
 	for eventIndex := range events {
 		event := events[eventIndex]
 		title := []gomponents.Node{html.Strong(gomponents.Text(event.Title))}
+
 		if ep := episodeCode(event); ep != "" {
 			title = append(title, html.Span(html.Class("text-muted ms-2"), gomponents.Text(ep)))
 		}
@@ -583,7 +606,11 @@ func renderEventRows(events []calendarEvent) []gomponents.Node {
 			)
 		}
 
-		thumb := html.I(html.Class(logger.JoinStrings("fa-solid ", calendarTypeIcon(event.Type), " text-muted mt-1")))
+		thumb := html.I(
+			html.Class(
+				logger.JoinStrings("fa-solid ", calendarTypeIcon(event.Type), " text-muted mt-1"),
+			),
+		)
 
 		if event.ThumbURL != "" {
 			thumb = html.Img(
@@ -599,7 +626,9 @@ func renderEventRows(events []calendarEvent) []gomponents.Node {
 			html.Class(
 				"list-group-item list-group-item-action d-flex align-items-start gap-3 py-2",
 			),
-			html.Style(logger.JoinStrings("border-left: 4px solid ", getEventBadgeColor(event), ";")),
+			html.Style(
+				logger.JoinStrings("border-left: 4px solid ", getEventBadgeColor(event), ";"),
+			),
 			calendarEventAttrs(event),
 			thumb,
 			html.Div(
@@ -616,7 +645,9 @@ func renderEventRows(events []calendarEvent) []gomponents.Node {
 			),
 			html.Span(
 				html.Class("badge"),
-				html.Style(logger.JoinStrings("background-color: ", getEventBadgeColor(event), ";")),
+				html.Style(
+					logger.JoinStrings("background-color: ", getEventBadgeColor(event), ";"),
+				),
 				gomponents.Text(calendarStatusLabel(event)),
 			),
 		))
@@ -654,8 +685,10 @@ func renderMonthView(st calendarState, events []calendarEvent) gomponents.Node {
 
 	header := make([]gomponents.Node, 0, 7)
 	items := []string{t("Sun"), t("Mon"), t("Tue"), t("Wed"), t("Thu"), t("Fri"), t("Sat")}
+
 	for itemIndex := range items {
-		d := items[itemIndex]
+		d := items[(itemIndex+int(st.WeekStart))%7]
+
 		header = append(header, html.Div(html.Class("col py-2"), gomponents.Text(d)))
 	}
 
@@ -666,7 +699,7 @@ func renderMonthView(st calendarState, events []calendarEvent) gomponents.Node {
 		),
 	}
 
-	day := first.AddDate(0, 0, -int(first.Weekday()))
+	day := st.weekStart(first)
 	for day.Compare(last) <= 0 {
 		cells := make([]gomponents.Node, 0, 7)
 
@@ -745,7 +778,13 @@ func renderMonthCell(
 
 			return html.Div(
 				html.Class("badge d-block text-start text-truncate mb-1 fw-normal"),
-				html.Style(logger.JoinStrings("cursor: pointer; background-color: ", getEventBadgeColor(event), ";")),
+				html.Style(
+					logger.JoinStrings(
+						"cursor: pointer; background-color: ",
+						getEventBadgeColor(event),
+						";",
+					),
+				),
 				html.Title(label),
 				calendarEventAttrs(event),
 				gomponents.Text(label),
@@ -815,13 +854,21 @@ func renderWeekView(st calendarState, events []calendarEvent) gomponents.Node {
 			return html.Div(
 				html.Class("rounded p-2 mb-2 small"),
 				html.Style(
-					logger.JoinStrings("cursor: pointer; border-left: 4px solid ", getEventBadgeColor(
-						event,
-					), "; background-color: ", getEventBackgroundColor(
-						event,
-					), "; color: ", getEventTextColor(
-						event,
-					), ";"),
+					logger.JoinStrings(
+						"cursor: pointer; border-left: 4px solid ",
+						getEventBadgeColor(
+							event,
+						),
+						"; background-color: ",
+						getEventBackgroundColor(
+							event,
+						),
+						"; color: ",
+						getEventTextColor(
+							event,
+						),
+						";",
+					),
 				),
 				calendarEventAttrs(event),
 				gomponents.Group(label),
@@ -830,6 +877,7 @@ func renderWeekView(st calendarState, events []calendarEvent) gomponents.Node {
 
 		items := make([]gomponents.Node, 0)
 		grpList := groupCalendarEvents(byDay[dayKey(day)])
+
 		for grpIndex := range grpList {
 			if len(grpList[grpIndex]) == 1 {
 				items = append(items, card(grpList[grpIndex][0]))
@@ -903,6 +951,7 @@ func groupCalendarEvents(events []calendarEvent) [][]calendarEvent {
 	for eventIndex := range events {
 		e := events[eventIndex]
 		key := ""
+
 		if e.Type == "series" {
 			key = e.Show
 			if key == "" {
@@ -956,13 +1005,20 @@ func calendarGroupNode(
 	children := make([]gomponents.Node, 0, len(grp))
 	for grpIndex := range grp {
 		e := grp[grpIndex]
+
 		children = append(children, item(e))
 	}
 
 	return html.Div(html.Class("calendar-group"),
 		html.Div(
 			html.Class("badge d-block text-start text-truncate mb-1 fw-normal"),
-			html.Style(logger.JoinStrings("cursor: pointer; background-color: ", getEventBadgeColor(worst), ";")),
+			html.Style(
+				logger.JoinStrings(
+					"cursor: pointer; background-color: ",
+					getEventBadgeColor(worst),
+					";",
+				),
+			),
 			html.Title(fmt.Sprintf("%s: %d episodes (click to show them)", name, len(grp))),
 			gomponents.Attr("onclick", "this.parentElement.classList.toggle('open')"),
 			html.I(html.Class("fa-solid fa-layer-group me-1")),
@@ -976,18 +1032,35 @@ func calendarGroupNode(
 // functions as the events, so the two can't drift apart) and the badges.
 func renderCalendarLegend() gomponents.Node {
 	item := func(e calendarEvent, label, help string) gomponents.Node {
-		return html.Span(html.Class("d-inline-flex align-items-center me-3 mb-1"), html.Title(help),
-			html.Span(html.Class("d-inline-block rounded me-1"),
-				html.Style(logger.JoinStrings("width:.9rem;height:.9rem;background-color:", getEventBadgeColor(e), ";"))),
+		return html.Span(
+			html.Class("d-inline-flex align-items-center me-3 mb-1"),
+			html.Title(help),
+			html.Span(
+				html.Class("d-inline-block rounded me-1"),
+				html.Style(
+					logger.JoinStrings(
+						"width:.9rem;height:.9rem;background-color:",
+						getEventBadgeColor(e),
+						";",
+					),
+				),
+			),
 			html.Span(gomponents.Text(label)),
-			html.Span(html.Class("text-muted ms-1"), gomponents.Text(logger.JoinStrings("– ", help))))
+			html.Span(
+				html.Class("text-muted ms-1"),
+				gomponents.Text(logger.JoinStrings("– ", help)),
+			),
+		)
 	}
 
 	return html.Div(
 		html.Class("calendar-legend small d-flex flex-wrap align-items-center mb-3"),
 		html.Role("note"),
 		gomponents.Attr("aria-label", t("Legend")),
-		html.Span(html.Class("fw-semibold me-2 mb-1"), gomponents.Text(logger.JoinStrings(t("Legend"), ":"))),
+		html.Span(
+			html.Class("fw-semibold me-2 mb-1"),
+			gomponents.Text(logger.JoinStrings(t("Legend"), ":")),
+		),
 		item(calendarEvent{Downloaded: true}, t("Downloaded"), t("all files are there")),
 		item(
 			calendarEvent{Partial: true},
@@ -1005,9 +1078,14 @@ func renderCalendarLegend() gomponents.Node {
 				gomponents.Text(logger.JoinStrings("– ", t("a file came in the last 24 hours"))),
 			),
 		),
-		html.Span(html.Class("d-inline-flex align-items-center mb-1"),
+		html.Span(
+			html.Class("d-inline-flex align-items-center mb-1"),
 			html.Span(html.Class("badge rounded-pill bg-primary me-1"), gomponents.Text("1")),
-			html.Span(html.Class("text-muted"), gomponents.Text(logger.JoinStrings("– ", t("today"))))),
+			html.Span(
+				html.Class("text-muted"),
+				gomponents.Text(logger.JoinStrings("– ", t("today"))),
+			),
+		),
 	)
 }
 

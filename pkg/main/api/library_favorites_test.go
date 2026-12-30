@@ -24,8 +24,16 @@ func TestLibraryFavorite(t *testing.T) {
 		code int
 	}{
 		{admin, url.Values{"kind": {"movie"}, "entry": {"1"}, "on": {"1"}}, http.StatusOK},
-		{admin, url.Values{"kind": {"episode"}, "entry": {"1"}, "item": {"6"}, "on": {"1"}}, http.StatusOK},
-		{admin, url.Values{"kind": {"nothing"}, "entry": {"1"}, "on": {"1"}}, http.StatusBadRequest},
+		{
+			admin,
+			url.Values{"kind": {"episode"}, "entry": {"1"}, "item": {"6"}, "on": {"1"}},
+			http.StatusOK,
+		},
+		{
+			admin,
+			url.Values{"kind": {"nothing"}, "entry": {"1"}, "on": {"1"}},
+			http.StatusBadRequest,
+		},
 		{anna, url.Values{"kind": {"series"}, "entry": {"1"}, "on": {"1"}}, http.StatusNotFound},
 	}
 	for testCaseIndex := range tcs {

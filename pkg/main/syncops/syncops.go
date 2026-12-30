@@ -91,8 +91,8 @@ const (
 	OpSyncMapCheckExpires      OpType = "syncMapCheckExpires"
 	OpSyncMapDeleteFunc        OpType = "syncMapDeleteFunc"
 	OpSyncMapDeleteFuncExpires OpType = "syncMapDeleteFuncExpires"
-	OpAtomicAppendString       OpType = "atomicAppendString"
-	OpAtomicRemoveString       OpType = "atomicRemoveString"
+	OpAtomicAppendHash         OpType = "atomicAppendHash"
+	OpAtomicRemoveHash         OpType = "atomicRemoveHash"
 
 	// OpFunc runs an arbitrary function inside the writer goroutine,
 	// serializing it with all other cache operations.
@@ -103,8 +103,8 @@ const (
 type MapType string
 
 const (
-	// MapTypeString and related constants are logger SyncMap types.
-	MapTypeString      MapType = "string"
+	// MapTypeHash (64-bit hashes of cached strings) and related constants are logger SyncMap types.
+	MapTypeHash        MapType = "hash"
 	MapTypeTwoString   MapType = "twostring"
 	MapTypeThreeString MapType = "threestring"
 	MapTypeTwoInt      MapType = "twoint"
@@ -257,7 +257,10 @@ func QueueOperation(op SyncOperation) bool {
 		return false
 	}
 
-	ch := resultChPool.Get().(chan bool)
+	ch, ok := resultChPool.Get().(chan bool)
+	if !ok {
+		ch = make(chan bool, 1)
+	}
 
 	op.ResultCh = ch
 
@@ -471,24 +474,21 @@ func QueueSyncMapDeleteFuncExpires(mapType MapType, filterFunc any) bool {
 	})
 }
 
-// QueueAtomicAppendString queues an atomic string append operation for string slice values.
-// Safely appends a string to a string slice stored in a SyncMap while checking for duplicates.
-// Pre-allocates extra capacity to reduce future allocations for better performance.
-func QueueAtomicAppendString(mapType MapType, key string, value string) bool {
+// QueueAtomicAppendHash queues an atomic append of a hash to a hash slice,
+// skipping values already present.
+func QueueAtomicAppendHash(mapType MapType, key string, value uint64) bool {
 	return QueueOperation(SyncOperation{
-		OpType:  OpAtomicAppendString,
+		OpType:  OpAtomicAppendHash,
 		MapType: mapType,
 		Key:     key,
 		Value:   value,
 	})
 }
 
-// QueueAtomicRemoveString queues an atomic string removal operation for string slice values.
-// Safely removes a specific string from a string slice stored in a SyncMap.
-// Creates a new slice without the specified value, maintaining order of remaining elements.
-func QueueAtomicRemoveString(mapType MapType, key string, value string) bool {
+// QueueAtomicRemoveHash queues an atomic removal of a hash from a hash slice.
+func QueueAtomicRemoveHash(mapType MapType, key string, value uint64) bool {
 	return QueueOperation(SyncOperation{
-		OpType:  OpAtomicRemoveString,
+		OpType:  OpAtomicRemoveHash,
 		MapType: mapType,
 		Key:     key,
 		Value:   value,
@@ -679,10 +679,10 @@ func processRegisteredOp(syncMapInterface any, op SyncOperation) bool {
 		return processSyncMapDeleteFunc(syncMapInterface, op)
 	case OpSyncMapDeleteFuncExpires:
 		return processSyncMapDeleteFuncExpires(syncMapInterface, op)
-	case OpAtomicAppendString:
-		return processAtomicAppendString(syncMapInterface, op)
-	case OpAtomicRemoveString:
-		return processAtomicRemoveString(syncMapInterface, op)
+	case OpAtomicAppendHash:
+		return processAtomicAppendHash(syncMapInterface, op)
+	case OpAtomicRemoveHash:
+		return processAtomicRemoveHash(syncMapInterface, op)
 	default:
 		return false
 	}
@@ -708,8 +708,8 @@ func syncMapAdd[T any](syncMapInterface any, op SyncOperation) bool {
 // processSyncMapAdd handles Add operations for SyncMap instances.
 func processSyncMapAdd(syncMapInterface any, op SyncOperation) bool {
 	switch op.MapType {
-	case MapTypeString:
-		return syncMapAdd[[]string](syncMapInterface, op)
+	case MapTypeHash:
+		return syncMapAdd[[]uint64](syncMapInterface, op)
 	case MapTypeTwoString:
 		return syncMapAdd[[]DbstaticTwoStringOneInt](syncMapInterface, op)
 	case MapTypeThreeString:
@@ -743,8 +743,8 @@ func syncMapUpdateVal[T any](syncMapInterface any, op SyncOperation) bool {
 // processSyncMapUpdateVal handles value update operations for SyncMap instances.
 func processSyncMapUpdateVal(syncMapInterface any, op SyncOperation) bool {
 	switch op.MapType {
-	case MapTypeString:
-		return syncMapUpdateVal[[]string](syncMapInterface, op)
+	case MapTypeHash:
+		return syncMapUpdateVal[[]uint64](syncMapInterface, op)
 	case MapTypeTwoString:
 		return syncMapUpdateVal[[]DbstaticTwoStringOneInt](syncMapInterface, op)
 	case MapTypeThreeString:
@@ -777,8 +777,8 @@ func syncMapMetaOp[T any](syncMapInterface any, fn func(*SyncMap[T])) bool {
 // because Go generics cannot abstract over the type parameter at runtime.
 func processSyncMapUpdateExpire(syncMapInterface any, op SyncOperation) bool {
 	switch op.MapType {
-	case MapTypeString:
-		return syncMapMetaOp(syncMapInterface, func(s *SyncMap[[]string]) {
+	case MapTypeHash:
+		return syncMapMetaOp(syncMapInterface, func(s *SyncMap[[]uint64]) {
 			s.UpdateExpire(op.Key, op.Expires)
 		})
 
@@ -810,8 +810,8 @@ func processSyncMapUpdateExpire(syncMapInterface any, op SyncOperation) bool {
 // processSyncMapUpdateLastscan handles last scan timestamp update operations for SyncMap instances.
 func processSyncMapUpdateLastscan(syncMapInterface any, op SyncOperation) bool {
 	switch op.MapType {
-	case MapTypeString:
-		return syncMapMetaOp(syncMapInterface, func(s *SyncMap[[]string]) {
+	case MapTypeHash:
+		return syncMapMetaOp(syncMapInterface, func(s *SyncMap[[]uint64]) {
 			s.UpdateLastscan(op.Key, op.Lastscan)
 		})
 
@@ -843,8 +843,8 @@ func processSyncMapUpdateLastscan(syncMapInterface any, op SyncOperation) bool {
 // processSyncMapDelete handles complete deletion operations for SyncMap instances.
 func processSyncMapDelete(syncMapInterface any, op SyncOperation) bool {
 	switch op.MapType {
-	case MapTypeString:
-		return syncMapMetaOp(syncMapInterface, func(s *SyncMap[[]string]) {
+	case MapTypeHash:
+		return syncMapMetaOp(syncMapInterface, func(s *SyncMap[[]uint64]) {
 			s.Delete(op.Key)
 		})
 
@@ -1011,8 +1011,8 @@ func sliceAppend[T comparable](syncMapInterface any, op SyncOperation) bool {
 // processSliceAppend handles atomic append operations for slice-based SyncMap values.
 func processSliceAppend(syncMapInterface any, op SyncOperation) bool {
 	switch op.MapType {
-	case MapTypeString:
-		return sliceAppend[string](syncMapInterface, op)
+	case MapTypeHash:
+		return sliceAppend[uint64](syncMapInterface, op)
 	case MapTypeTwoString:
 		return sliceAppend[DbstaticTwoStringOneInt](syncMapInterface, op)
 	case MapTypeThreeString:

@@ -41,7 +41,15 @@ func TestJobTypesFor(t *testing.T) {
 	useWantedConfig(t)
 
 	types := jobTypesFor(config.GetSettingsMedia("movie_DE"))
-	wants := []string{"data", "datafull", "searchmissinginc", "feeds", "checkreachedflag", "clearhistory", "refresh"}
+	wants := []string{
+		"data",
+		"datafull",
+		"searchmissinginc",
+		"feeds",
+		"checkreachedflag",
+		"clearhistory",
+		"refresh",
+	}
 	for wantIndex := range wants {
 		want := wants[wantIndex]
 		if !slices.Contains(types, want) {

@@ -4,6 +4,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/mediatype"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/searcher"
 )
 
@@ -65,6 +66,13 @@ func specForType(isType uint) (dupTableSpec, bool) {
 			label: "album", table: "albums", idCol: "dbalbum_id",
 			fileTable: "album_files", fileFK: "album_id",
 			histTable: "album_histories", histFK: "album_id",
+		}, true
+
+	case config.MediaTypeComic:
+		return dupTableSpec{
+			label: "comic", table: "comics", idCol: "dbcomic_id",
+			fileTable: "comic_files", fileFK: "comic_id",
+			histTable: "comic_histories", histFK: "comic_id",
 		}, true
 	}
 
@@ -214,7 +222,15 @@ func dedupTableForConfig(
 	var groups, deleted int
 
 	for dupIDIndex := range dupIDs {
-		if g, d := dedupeGroup(spec, cfgp.Name, inClause, dupIDs[dupIDIndex], listargs, isType, apply); g {
+		if g, d := dedupeGroup(
+			spec,
+			cfgp.Name,
+			inClause,
+			dupIDs[dupIDIndex],
+			listargs,
+			isType,
+			apply,
+		); g {
 			groups++
 
 			deleted += d
@@ -239,8 +255,16 @@ func dedupeGroup(
 	args = append(args, &dbid)
 	args = append(args, listargs...)
 
-	ids := database.Getrowssize[uint](false,
-		logger.JoinStrings("select count() from ", spec.table, " where ", spec.idCol, " = ? and ", inClause),
+	ids := database.Getrowssize[uint](
+		false,
+		logger.JoinStrings(
+			"select count() from ",
+			spec.table,
+			" where ",
+			spec.idCol,
+			" = ? and ",
+			inClause,
+		),
 		logger.JoinStrings(
 			"select id from ",
 			spec.table,
@@ -271,8 +295,17 @@ func dedupeGroup(
 				ref := &spec.refs[refIndex]
 
 				database.ExecN(
-					logger.JoinStrings("update ", ref[0], " set ", ref[1], " = ? where ", ref[1], " = ?"),
-					&keeper, &ids[id],
+					logger.JoinStrings(
+						"update ",
+						ref[0],
+						" set ",
+						ref[1],
+						" = ? where ",
+						ref[1],
+						" = ?",
+					),
+					&keeper,
+					&ids[id],
 				)
 			}
 
@@ -311,8 +344,17 @@ func pickKeeper(spec dupTableSpec, ids []uint, isType uint) uint {
 	var withFiles []uint
 
 	for _, id := range ids {
-		if database.Getdatarow[uint](false,
-			logger.JoinStrings("select count() from ", spec.fileTable, " where ", spec.fileFK, " = ?"), &id) > 0 {
+		if database.Getdatarow[uint](
+			false,
+			logger.JoinStrings(
+				"select count() from ",
+				spec.fileTable,
+				" where ",
+				spec.fileFK,
+				" = ?",
+			),
+			&id,
+		) > 0 {
 			withFiles = append(withFiles, id)
 		}
 	}
@@ -325,13 +367,9 @@ func pickKeeper(spec dupTableSpec, ids []uint, isType uint) uint {
 		return withFiles[0]
 	}
 
-	// Books/audiobooks/music are scored on audio attributes (format/bitrate/
-	// sample rate); movies/series on resolution/quality/codec - matches the
-	// same audio-vs-video split used elsewhere in this codebase (e.g.
-	// searcher.go's priority-selection branches).
-	audio := isType == config.MediaTypeMusic ||
-		isType == config.MediaTypeAudiobook ||
-		isType == config.MediaTypeBook
+	// Types without video files (books, comics, audiobooks, music) are
+	// scored by GetpriobyfilesAudio; movies/series on resolution/quality/codec.
+	audio := !mediatype.SupportsVideoFile(isType)
 
 	best := withFiles[0]
 	bestPrio := -1
@@ -339,8 +377,15 @@ func pickKeeper(spec dupTableSpec, ids []uint, isType uint) uint {
 	scored := false
 
 	for id := range withFiles {
-		profile := database.Getdatarow[string](false,
-			logger.JoinStrings("select quality_profile from ", spec.table, " where id = ?"), &withFiles[id])
+		profile := database.Getdatarow[string](
+			false,
+			logger.JoinStrings(
+				"select quality_profile from ",
+				spec.table,
+				" where id = ?",
+			),
+			&withFiles[id],
+		)
 		if profile == "" {
 			continue
 		}
@@ -418,15 +463,24 @@ func seriesFileScore(serieID *uint, qualcfg *config.QualityConfig) (int, int) {
 // is deleted explicitly.
 func deleteParentRow(spec dupTableSpec, id *uint) {
 	if spec.fileTable != "" {
-		database.ExecN(logger.JoinStrings("delete from ", spec.fileTable, " where ", spec.fileFK, " = ?"), id)
+		database.ExecN(
+			logger.JoinStrings("delete from ", spec.fileTable, " where ", spec.fileFK, " = ?"),
+			id,
+		)
 	}
 
 	if spec.histTable != "" {
-		database.ExecN(logger.JoinStrings("delete from ", spec.histTable, " where ", spec.histFK, " = ?"), id)
+		database.ExecN(
+			logger.JoinStrings("delete from ", spec.histTable, " where ", spec.histFK, " = ?"),
+			id,
+		)
 	}
 
 	if spec.childTable != "" {
-		database.ExecN(logger.JoinStrings("delete from ", spec.childTable, " where ", spec.childFK, " = ?"), id)
+		database.ExecN(
+			logger.JoinStrings("delete from ", spec.childTable, " where ", spec.childFK, " = ?"),
+			id,
+		)
 	}
 
 	database.ExecN(logger.JoinStrings("delete from ", spec.table, " where id = ?"), id)

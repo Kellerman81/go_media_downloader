@@ -278,7 +278,26 @@ func TestAudiobookDescription(t *testing.T) {
 		t.Errorf("summary when no description: got %q", got)
 	}
 
-	if got := AudiobookDescription(ctx, &AudiobookDescriptionSources{AudnexAsked: true}); got != "" {
+	if got := AudiobookDescription(
+		ctx,
+		&AudiobookDescriptionSources{AudnexAsked: true},
+	); got != "" {
 		t.Errorf("nothing known: got %q", got)
+	}
+}
+
+func TestGoodreadsFindBestMatchRejectsUnrelated(t *testing.T) {
+	results := []apiexternal_v2.BookSearchResult{
+		{ID: "1", Title: "Der Schwarm", Authors: []string{"Frank Schätzing"}},
+		{ID: "2", Title: "Die Säulen der Erde", Authors: []string{"Ken Follett"}},
+	}
+
+	if m := goodreadsFindBestMatch(results, "Tod und Teufel", "Frank Schätzing"); m != nil {
+		t.Errorf("unrelated title matched %q", m.Title)
+	}
+
+	if m := goodreadsFindBestMatch(results, "Der Schwarm (Ungekürzt)", "Frank Schätzing"); m == nil ||
+		m.ID != "1" {
+		t.Errorf("own title not matched: %+v", m)
 	}
 }

@@ -49,6 +49,41 @@ func TestContinueAndWatched(t *testing.T) {
 		t.Errorf("file of another group: %d", w.Code)
 	}
 
+	// The account's own days, in the Jellyfin apps too.
+	if err := database.ExecNErr("insert into users (username, password_hash, role) values ('anna', 'x', 'user')"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := database.ExecNErr("update play_history set updated_at = datetime('now', 'localtime', '-10 days')"); err != nil {
+		t.Fatal(err)
+	}
+
+	for days, want := range map[string]bool{"": true, "7": false, "14": true, "0": true} {
+		if !accountSettingAllowed(database.ContinueDaysSetting, days) {
+			t.Errorf("%q days not allowed", days)
+		}
+
+		if err := database.SetUserSetting(new("anna"), new(string(database.ContinueDaysSetting)), &days); err != nil {
+			t.Fatal(err)
+		}
+
+		if got := libContinueRow(new("anna"), de) != nil; got != want {
+			t.Errorf("%q days: in Continue %v", days, got)
+		}
+
+		w := callAs(anna, func(c *gin.Context) { jfResume(c, nil) }, nil)
+		if got := strings.Contains(w.Body.String(), "Deutsch"); got != want {
+			t.Errorf("%q days: in the apps %v: %d %s", days, got, w.Code, w.Body)
+		}
+	}
+
+	for _, days := range []string{"-1", "x", "3651"} {
+		if accountSettingAllowed(database.ContinueDaysSetting, days) ||
+			accountSettingAllowed(database.NextUpDaysSetting, days) {
+			t.Errorf("%q days allowed", days)
+		}
+	}
+
 	callAs(
 		anna,
 		HandleLibraryWatched,
@@ -311,6 +346,34 @@ func TestNextUpDrop(t *testing.T) {
 	if rows := nextEpisodes(groups, new("admin"), nil, 10, true); len(rows) != 0 {
 		t.Errorf("stale series in Next up: %+v", rows)
 	}
+
+	// The account's own days, with the series no longer removed.
+	if err := database.SetUserSetting(new("admin"), new(string(database.NextUpHiddenSetting)), new("")); err != nil {
+		t.Fatal(err)
+	}
+
+	for days, want := range map[string]int{"": 0, "30": 0, "90": 1, "0": 1} {
+		if err := database.SetUserSetting(new("admin"), new(string(database.NextUpDaysSetting)), &days); err != nil {
+			t.Fatal(err)
+		}
+
+		if rows := nextEpisodes(groups, new("admin"), nil, 10, true); len(rows) != want {
+			t.Errorf("%q days: %d series in Next up, want %d", days, len(rows), want)
+		}
+	}
+
+	// Removed ones stay away however long ago they were played.
+	if err := database.SetUserSetting(new("admin"), new(string(database.NextUpDaysSetting)), new("0")); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := database.HideNextUp(new("admin"), new(uint64(1))); err != nil {
+		t.Fatal(err)
+	}
+
+	if rows := nextEpisodes(groups, new("admin"), nil, 10, true); len(rows) != 0 {
+		t.Errorf("old removed series in Next up: %+v", rows)
+	}
 }
 
 // TestWatchedMany: "Mark all shown" sends the files of all shown rows at
@@ -367,7 +430,9 @@ func TestWatchedAcrossGroups(t *testing.T) {
 	for serverIndex := range serverList {
 		useTestConfig(t, config.MainConfig{
 			General: config.GeneralConfig{
-				WatchedSyncSettings: config.WatchedSyncSettings{WatchedAcrossGroups: serverList[serverIndex]},
+				WatchedSyncSettings: config.WatchedSyncSettings{
+					WatchedAcrossGroups: serverList[serverIndex],
+				},
 			},
 			Media: config.MediaConfig{Movies: mediaGroup("EN")},
 		})
@@ -377,7 +442,11 @@ func TestWatchedAcrossGroups(t *testing.T) {
 		}
 
 		for value, want := range map[string]bool{"1": true, "0": false, "": serverList[serverIndex]} {
-			if err := database.SetUserSetting(new("admin"), new(settingWatchedGroups), &value); err != nil {
+			if err := database.SetUserSetting(
+				new("admin"),
+				new(settingWatchedGroups),
+				&value,
+			); err != nil {
 				t.Fatal(err)
 			}
 

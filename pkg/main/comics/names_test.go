@@ -38,6 +38,11 @@ func TestParseName(t *testing.T) {
 		{"Batman 001 2016.cbz", "Batman", "1", "issue", 2016},
 		{"100 Bullets 050 (2004).cbz", "100 Bullets", "50", "issue", 2004},
 		{"Batman Annual 001 (2017).cbz", "Batman Annual", "1", "issue", 2017},
+		// A year before the number is the year; a future one is the title.
+		{"Batman 2016 001.cbz", "Batman", "1", "issue", 2016},
+		{"Spider-Man 2099 001 (1992).cbz", "Spider-Man 2099", "1", "issue", 1992},
+		// An issue of a volume is the issue.
+		{"Batman Vol. 2 #3 (2012).cbz", "Batman", "3", "issue", 2012},
 	}
 	for testCaseIndex := range tcs {
 		tc := tcs[testCaseIndex]
@@ -45,6 +50,10 @@ func TestParseName(t *testing.T) {
 		if n.Title != tc.title || n.Number != tc.num || n.Unit != tc.unit || n.Year != tc.year {
 			t.Errorf("%q: %+v", tc.in, n)
 		}
+	}
+
+	if n := ParseName("Batman Vol. 2 #3.cbz"); n.Volume != "2" {
+		t.Errorf("volume of an issue: %+v", n)
 	}
 
 	if name, year := SeriesName("Batman (2016) [DC]"); name != "Batman" || year != 2016 {

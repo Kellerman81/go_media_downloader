@@ -149,8 +149,8 @@ func ConvertImage(
 
 	tmp := convert.Temp(path, t.Ext)
 
-	output := append(append([]string{}, t.Args...), "-update", "1", tmp)
-	if _, err := renderImage(
+	output := append(append(make([]string, 0), t.Args...), "-update", "1", tmp)
+	if _, err := renderIntact(
 		ctx,
 		&database.Picture{Location: path, Orientation: m.Orientation},
 		chain,
@@ -229,7 +229,9 @@ func addJPEGMeta(path string, tiff, xmp []byte) error {
 }
 
 func jpegSegment(marker byte, payload []byte) []byte {
-	seg := []byte{0xFF, marker, 0, 0}
+	seg := make([]byte, 4, 4+len(payload))
+
+	seg[0], seg[1] = 0xFF, marker
 	binary.BigEndian.PutUint16(seg[2:], uint16(len(payload)+2))
 
 	return append(seg, payload...)
@@ -265,6 +267,33 @@ func uprightTIFF(tiff []byte) []byte {
 		if bo.Uint16(b[e:]) == 0x0112 {
 			bo.PutUint16(b[e+8:], 1)
 		}
+	}
+
+	return b
+}
+
+// withoutThumbnail is a copy of the EXIF block without its small preview
+// (IFD1), which shows another picture than the one it goes into.
+func withoutThumbnail(tiff []byte) []byte {
+	if !isTIFF(tiff) {
+		return tiff
+	}
+
+	b := append([]byte(nil), tiff...)
+
+	var bo binary.ByteOrder = binary.LittleEndian
+
+	if b[0] == 'M' {
+		bo = binary.BigEndian
+	}
+
+	ifd := int(bo.Uint32(b[4:8]))
+	if ifd+2 > len(b) {
+		return b
+	}
+
+	if next := ifd + 2 + int(bo.Uint16(b[ifd:]))*12; next+4 <= len(b) {
+		bo.PutUint32(b[next:], 0)
 	}
 
 	return b

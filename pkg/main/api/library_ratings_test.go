@@ -11,8 +11,8 @@ import (
 )
 
 // TestLibraryRate: an account rates a title and the detail dialog shows
-// its stars; ratings are the account's own; unknown items and kinds are
-// refused.
+// its stars; ratings are the account's own; unknown items and kinds, and
+// titles the account doesn't see, are refused.
 func TestLibraryRate(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	accessTestData(t)
@@ -37,6 +37,7 @@ func TestLibraryRate(t *testing.T) {
 
 	forms := []url.Values{
 		{"kind": {"movie"}, "id": {"999"}, "rating": {"4"}},
+		{"kind": {"movie"}, "id": {"1"}, "rating": {"4"}}, // movie_EN only
 		{"kind": {"game"}, "id": {"2"}, "rating": {"4"}},
 		{"kind": {"movie"}, "id": {"2"}, "rating": {"9"}},
 	}
@@ -48,7 +49,13 @@ func TestLibraryRate(t *testing.T) {
 	}
 
 	btn := renderComponentToString(
-		libRateButton("movie", 2, database.RatingOf(new("anna"), new("movie"), new(uint(2))), false, ""),
+		libRateButton(
+			"movie",
+			2,
+			database.RatingOf(new("anna"), new("movie"), new(uint(2))),
+			false,
+			"",
+		),
 	)
 	if !strings.Contains(btn, "btn-warning") || !strings.Contains(btn, `lib-rate-n ms-1">4<`) ||
 		!strings.Contains(btn, "★★★★☆") {

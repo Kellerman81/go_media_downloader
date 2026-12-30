@@ -122,7 +122,7 @@ func mailFieldsOf(kind *providers.MailKind) []mailField {
 	names := strings.Fields(kind.Fields)
 
 	out := make([]mailField, 0, len(names)+len(mailLayoutFields))
-	seen := map[string]bool{}
+	seen := make(map[string]bool)
 
 	add := func(name string) {
 		if seen[name] {
@@ -132,7 +132,9 @@ func mailFieldsOf(kind *providers.MailKind) []mailField {
 		seen[name] = true
 
 		f := mailFieldInfo[name]
+
 		f.Name = name
+
 		if f.Kind == "" {
 			f.Kind = "text"
 		}
@@ -250,6 +252,7 @@ func mailSpansSourceLink(spans []mailSpan, asHTML bool, linkStyle string) (strin
 			}
 
 			b.WriteString(a)
+
 		case s.BR:
 			b.WriteString(map[bool]string{true: "<br>", false: "\n"}[asHTML])
 		case s.If != nil:
@@ -264,6 +267,7 @@ func mailSpansSourceLink(spans []mailSpan, asHTML bool, linkStyle string) (strin
 			}
 
 			b.WriteString(w)
+
 		case s.Href != "":
 			kids, err := mailSpansSourceLink(s.Kids, asHTML, linkStyle)
 			if err != nil {
@@ -276,10 +280,13 @@ func mailSpansSourceLink(spans []mailSpan, asHTML bool, linkStyle string) (strin
 			}
 
 			if asHTML {
-				b.WriteString(logger.JoinStrings(`<a href="`, a, `" style="`, linkStyle, `">`, kids, "</a>"))
+				b.WriteString(
+					logger.JoinStrings(`<a href="`, a, `" style="`, linkStyle, `">`, kids, "</a>"),
+				)
 			} else {
 				b.WriteString(logger.JoinStrings(kids, " (", a, ")"))
 			}
+
 		case s.B:
 			kids, err := mailSpansSourceLink(s.Kids, asHTML, linkStyle)
 			if err != nil {
@@ -291,6 +298,7 @@ func mailSpansSourceLink(spans []mailSpan, asHTML bool, linkStyle string) (strin
 			}
 
 			b.WriteString(kids)
+
 		default:
 			t := s.T
 			if asHTML {
@@ -325,7 +333,12 @@ func mailBlockSource(bl *mailBlock) (string, string, error) {
 
 	switch bl.Type {
 	case "heading":
-		return logger.JoinStrings(`<p style="margin:0 0 8px;font-size:18px;font-weight:600">`, h, "</p>"), t, nil
+		return logger.JoinStrings(
+			`<p style="margin:0 0 8px;font-size:18px;font-weight:600">`,
+			h,
+			"</p>",
+		), t, nil
+
 	case "text":
 		css, ok := mailTextStyles[bl.Style]
 		if !ok {
@@ -333,13 +346,22 @@ func mailBlockSource(bl *mailBlock) (string, string, error) {
 		}
 
 		return logger.JoinStrings(`<p style="`, css, `">`, h, "</p>"), t, nil
+
 	case "badge":
 		color := bl.Color
 		if !mailColorRe.MatchString(color) {
 			color = mailBlueColor
 		}
 
-		return logger.JoinStrings(`<p style="margin:0 0 12px"><span style="`, mailBadgeCSS, color, `">`, h, "</span></p>"), "", nil
+		return logger.JoinStrings(
+			`<p style="margin:0 0 12px"><span style="`,
+			mailBadgeCSS,
+			color,
+			`">`,
+			h,
+			"</span></p>",
+		), "", nil
+
 	case "note":
 		css, ok := mailNoteStyles[bl.Style]
 		if !ok {
@@ -347,6 +369,7 @@ func mailBlockSource(bl *mailBlock) (string, string, error) {
 		}
 
 		return logger.JoinStrings(`<div style="`, css, `">`, h, "</div>"), t, nil
+
 	case "value":
 		vh, vt, err := spans(bl.Value)
 		if err != nil {
@@ -354,13 +377,25 @@ func mailBlockSource(bl *mailBlock) (string, string, error) {
 		}
 
 		return logger.JoinStrings(
-			`<p style="margin:0 0 16px;padding:12px 16px;background:`, mailBoxBack, `;border-radius:8px"><span style="color:`, mailMutedColor, `">`, h,
-			`</span><br><span style="font-size:18px;font-weight:600;`, mailMono, `">`, vh, "</span></p>",
+			`<p style="margin:0 0 16px;padding:12px 16px;background:`,
+			mailBoxBack,
+			`;border-radius:8px"><span style="color:`,
+			mailMutedColor,
+			`">`,
+			h,
+			`</span><br><span style="font-size:18px;font-weight:600;`,
+			mailMono,
+			`">`,
+			vh,
+			"</span></p>",
 		), logger.JoinStrings(t, ": ", vt), nil
+
 	case "details":
 		var hb, tb strings.Builder
 
-		hb.WriteString(`<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 16px;background:` + mailBoxBack + `;border-radius:8px;width:100%">`)
+		hb.WriteString(
+			`<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 16px;background:` + mailBoxBack + `;border-radius:8px;width:100%">`,
+		)
 
 		for i := range bl.Rows {
 			r := &bl.Rows[i]
@@ -401,6 +436,7 @@ func mailBlockSource(bl *mailBlock) (string, string, error) {
 		hb.WriteString("</table>")
 
 		return hb.String(), strings.TrimSuffix(tb.String(), "\n"), nil
+
 	case "button":
 		a, err := mailFieldAction(bl.Field, "")
 		if err != nil {
@@ -408,17 +444,38 @@ func mailBlockSource(bl *mailBlock) (string, string, error) {
 		}
 
 		// A button shows only when it has an address.
-		bh, _ := mailWrap(&mailCond{F: bl.Field}, logger.JoinStrings(`<p style="margin:0 0 16px"><a href="`, a, `" style="`, mailButtonCSS, `">`, h, "</a></p>"))
+		bh, _ := mailWrap(
+			&mailCond{F: bl.Field},
+			logger.JoinStrings(
+				`<p style="margin:0 0 16px"><a href="`,
+				a,
+				`" style="`,
+				mailButtonCSS,
+				`">`,
+				h,
+				"</a></p>",
+			),
+		)
 		bt, _ := mailWrap(&mailCond{F: bl.Field}, logger.JoinStrings(t, ": ", a))
 
 		return bh, bt, nil
+
 	case "list":
 		if !mailFieldRe.MatchString(bl.Field) {
 			return "", "", errors.New("a list without a field")
 		}
 
-		return logger.JoinStrings(`<ul style="margin:0 0 16px;padding-left:20px">{{range .`, bl.Field, "}}<li>{{.}}</li>{{end}}</ul>"),
-			logger.JoinStrings("{{range .", bl.Field, "}}- {{.}}\n{{end}}"), nil
+		return logger.JoinStrings(
+				`<ul style="margin:0 0 16px;padding-left:20px">{{range .`,
+				bl.Field,
+				"}}<li>{{.}}</li>{{end}}</ul>",
+			),
+			logger.JoinStrings(
+				"{{range .",
+				bl.Field,
+				"}}- {{.}}\n{{end}}",
+			), nil
+
 	case "divider":
 		return `<hr style="margin:0 0 16px;border:0;border-top:1px solid #e9ecef">`, "", nil
 	}
@@ -514,20 +571,30 @@ func mailCondOf(p *parse.PipeNode) (*mailCond, error) {
 		if f, ok := mailFieldName(args[0]); ok {
 			return &mailCond{F: f, Op: "set"}, nil
 		}
+
 	case 2:
-		if id, ok := args[0].(*parse.IdentifierNode); ok && id.Ident == "not" {
-			if f, ok := mailFieldName(args[1]); ok {
-				return &mailCond{F: f, Op: "unset"}, nil
-			}
+		id, ok := args[0].(*parse.IdentifierNode)
+		if !ok || id.Ident != "not" {
+			break
 		}
+
+		if f, ok := mailFieldName(args[1]); ok {
+			return &mailCond{F: f, Op: "unset"}, nil
+		}
+
 	case 3:
 		id, ok := args[0].(*parse.IdentifierNode)
 		num, isNum := args[2].(*parse.NumberNode)
 
-		if ok && isNum && num.Text == "1" && (id.Ident == "eq" || id.Ident == "ne") {
-			if f, ok := mailFieldName(args[1]); ok {
-				return &mailCond{F: f, Op: map[bool]string{true: "one", false: "notone"}[id.Ident == "eq"]}, nil
-			}
+		if !ok || !isNum || num.Text != "1" || (id.Ident != "eq" && id.Ident != "ne") {
+			break
+		}
+
+		if f, ok := mailFieldName(args[1]); ok {
+			return &mailCond{
+				F:  f,
+				Op: map[bool]string{true: "one", false: "notone"}[id.Ident == "eq"],
+			}, nil
 		}
 	}
 
@@ -552,7 +619,13 @@ func mailInvert(c *mailCond) *mailCond {
 
 // mailFlatten writes the nodes of a template as one string, actions as
 // \x00n\x00 into refs; {{template}} calls are written out.
-func mailFlatten(t *texttemplate.Template, nodes []parse.Node, refs *[]mailActionRef, b *strings.Builder, depth int) error {
+func mailFlatten(
+	t *texttemplate.Template,
+	nodes []parse.Node,
+	refs *[]mailActionRef,
+	b *strings.Builder,
+	depth int,
+) error {
 	if depth > 5 {
 		return errMailNotVisual
 	}
@@ -570,6 +643,7 @@ func mailFlatten(t *texttemplate.Template, nodes []parse.Node, refs *[]mailActio
 			}
 
 			b.Write(n.Text)
+
 		case *parse.CommentNode:
 		case *parse.ActionNode:
 			if len(n.Pipe.Decl) > 0 || len(n.Pipe.Cmds) != 1 {
@@ -598,6 +672,7 @@ func mailFlatten(t *texttemplate.Template, nodes []parse.Node, refs *[]mailActio
 				}
 
 				ref(mailActionRef{kind: "field", field: f})
+
 			case len(args) == 2:
 				id, ok := args[0].(*parse.IdentifierNode)
 				f, isField := mailFieldName(args[1])
@@ -607,9 +682,11 @@ func mailFlatten(t *texttemplate.Template, nodes []parse.Node, refs *[]mailActio
 				}
 
 				ref(mailActionRef{kind: "field", field: f, fn: "count"})
+
 			default:
 				return errMailNotVisual
 			}
+
 		case *parse.IfNode:
 			c, err := mailCondOf(n.Pipe)
 			if err != nil {
@@ -631,8 +708,10 @@ func mailFlatten(t *texttemplate.Template, nodes []parse.Node, refs *[]mailActio
 			}
 
 			ref(mailActionRef{kind: "end"})
+
 		case *parse.RangeNode:
-			if n.ElseList != nil || len(n.Pipe.Decl) > 0 || len(n.Pipe.Cmds) != 1 || len(n.Pipe.Cmds[0].Args) != 1 {
+			if n.ElseList != nil || len(n.Pipe.Decl) > 0 || len(n.Pipe.Cmds) != 1 ||
+				len(n.Pipe.Cmds[0].Args) != 1 {
 				return errMailNotVisual
 			}
 
@@ -648,15 +727,17 @@ func mailFlatten(t *texttemplate.Template, nodes []parse.Node, refs *[]mailActio
 			}
 
 			ref(mailActionRef{kind: "end"})
+
 		case *parse.TemplateNode:
 			sub := t.Lookup(n.Name)
 			if sub == nil || sub.Tree == nil {
 				return errMailNotVisual
 			}
 
-			if err := mailFlatten(t, sub.Tree.Root.Nodes, refs, b, depth+1); err != nil {
+			if err := mailFlatten(t, sub.Root.Nodes, refs, b, depth+1); err != nil {
 				return err
 			}
+
 		default:
 			return errMailNotVisual
 		}
@@ -711,11 +792,15 @@ func mailTree(s string, refs []mailActionRef) ([]*mailNode, error) {
 			case "if":
 				n := &mailNode{If: r.cond}
 				add(n)
+
 				stack = append(stack, n)
+
 			case "range":
 				n := &mailNode{Range: r.field}
 				add(n)
+
 				stack = append(stack, n)
+
 			case "else":
 				top := stack[len(stack)-1]
 				if top.If == nil || top.inElse {
@@ -723,6 +808,7 @@ func mailTree(s string, refs []mailActionRef) ([]*mailNode, error) {
 				}
 
 				top.inElse = true
+
 			case "end":
 				top := stack[len(stack)-1]
 				if top.If == nil && top.Range == "" {
@@ -748,6 +834,7 @@ func mailTree(s string, refs []mailActionRef) ([]*mailNode, error) {
 		}
 
 		pos = m[1]
+
 		closing, tag, attrs := s[m[2]:m[3]] == "/", strings.ToLower(s[m[4]:m[5]]), s[m[6]:m[7]]
 
 		if closing {
@@ -817,7 +904,8 @@ func mailHrefField(attrs string, refs []mailActionRef) string {
 // mailBlank reports whether nodes are only white space.
 func mailBlank(nodes []*mailNode) bool {
 	for _, n := range nodes {
-		if n.Tag != "" || n.Field != "" || n.Dot || n.If != nil || n.Range != "" || strings.TrimSpace(n.Text) != "" {
+		if n.Tag != "" || n.Field != "" || n.Dot || n.If != nil || n.Range != "" ||
+			strings.TrimSpace(n.Text) != "" {
 			return false
 		}
 	}
@@ -845,14 +933,17 @@ func mailInline(nodes []*mailNode, refs []mailActionRef) ([]mailSpan, error) {
 				out = append(out, mailSpan{If: n.If, Kids: kids})
 			}
 
-			if len(n.Else) > 0 {
-				other, err := mailInline(n.Else, refs)
-				if err != nil {
-					return nil, err
-				}
-
-				out = append(out, mailSpan{If: mailInvert(n.If), Kids: other})
+			if len(n.Else) == 0 {
+				break
 			}
+
+			other, err := mailInline(n.Else, refs)
+			if err != nil {
+				return nil, err
+			}
+
+			out = append(out, mailSpan{If: mailInvert(n.If), Kids: other})
+
 		case n.Tag == "br":
 			out = append(out, mailSpan{BR: true})
 		case n.Tag == "strong" || n.Tag == "b":
@@ -862,6 +953,7 @@ func mailInline(nodes []*mailNode, refs []mailActionRef) ([]mailSpan, error) {
 			}
 
 			out = append(out, mailSpan{B: true, Kids: kids})
+
 		case n.Tag == "a":
 			f := mailHrefField(n.Attrs, refs)
 			if f == "" {
@@ -874,6 +966,7 @@ func mailInline(nodes []*mailNode, refs []mailActionRef) ([]mailSpan, error) {
 			}
 
 			out = append(out, mailSpan{Href: f, Kids: kids})
+
 		case n.Tag == "span" || n.Tag == "em" || n.Tag == "i":
 			kids, err := mailInline(n.Kids, refs)
 			if err != nil {
@@ -881,6 +974,7 @@ func mailInline(nodes []*mailNode, refs []mailActionRef) ([]mailSpan, error) {
 			}
 
 			out = append(out, kids...)
+
 		case n.Tag != "":
 			return nil, errMailNotVisual
 		default:
@@ -943,6 +1037,7 @@ func mailBlockOf(n *mailNode, refs []mailActionRef) (mailBlock, error) {
 		}
 
 		return mailBlock{Type: "list", Field: rng.Range}, nil
+
 	case "div":
 		spans, err := mailInline(n.Kids, refs)
 		if err != nil {
@@ -957,6 +1052,7 @@ func mailBlockOf(n *mailNode, refs []mailActionRef) (mailBlock, error) {
 		}
 
 		return mailBlock{Type: "note", Style: st, Spans: spans}, nil
+
 	case "table":
 		return mailDetailsOf(n, refs)
 	case "p":
@@ -1004,7 +1100,10 @@ func mailBlockOf(n *mailNode, refs []mailActionRef) (mailBlock, error) {
 	}
 
 	// A highlighted value: label <br> value in a box.
-	if strings.Contains(style, "background:") && onlyElems && len(elems) == 3 && elems[0].Tag == "span" && elems[1].Tag == "br" && elems[2].Tag == "span" {
+	if strings.Contains(style, "background:") && onlyElems && len(elems) == 3 &&
+		elems[0].Tag == "span" &&
+		elems[1].Tag == "br" &&
+		elems[2].Tag == "span" {
 		label, err := mailInline(elems[0].Kids, refs)
 		if err != nil {
 			return mailBlock{}, err
@@ -1058,10 +1157,12 @@ func mailDetailsOf(n *mailNode, refs []mailActionRef) (mailBlock, error) {
 				if err := rows(k.Else, mailInvert(k.If)); err != nil {
 					return err
 				}
+
 			case k.Tag == "tbody":
 				if err := rows(k.Kids, cond); err != nil {
 					return err
 				}
+
 			case k.Tag == "tr":
 				tds, ok := mailElems(k.Kids)
 				if !ok || len(tds) != 2 || tds[0].Tag != "td" || tds[1].Tag != "td" {
@@ -1087,6 +1188,7 @@ func mailDetailsOf(n *mailNode, refs []mailActionRef) (mailBlock, error) {
 					If: cond, Label: label, Value: value,
 					Mono: strings.Contains(vs, "monospace"),
 				})
+
 			case k.Tag != "" || !mailBlank([]*mailNode{k}):
 				return errMailNotVisual
 			}
@@ -1125,6 +1227,7 @@ func mailBlocksOf(nodes []*mailNode, cond *mailCond, refs []mailActionRef) ([]ma
 			}
 
 			out = append(append(out, then...), other...)
+
 		case n.Tag != "":
 			bl, err := mailBlockOf(n, refs)
 			if err != nil {
@@ -1138,6 +1241,7 @@ func mailBlocksOf(nodes []*mailNode, cond *mailCond, refs []mailActionRef) ([]ma
 			}
 
 			out = append(out, bl)
+
 		case !mailBlank([]*mailNode{n}):
 			return nil, errMailNotVisual
 		}
@@ -1162,11 +1266,12 @@ func mailVisualImport(src string) (*mailVisual, error) {
 
 	// The subject: the brand's name in front (not of push titles), then
 	// text, fields and conditions.
-	nodes := subject.Tree.Root.Nodes
+	nodes := subject.Root.Nodes
 	if len(nodes) > 0 {
 		if n, ok := nodes[0].(*parse.IfNode); ok && n.ElseList == nil {
 			c, err := mailCondOf(n.Pipe)
-			if err == nil && c.F == "Push" && c.Op == "unset" && strings.TrimSpace(n.List.String()) == "{{.Brand.Name}}:" {
+			if err == nil && c.F == "Push" && c.Op == "unset" &&
+				strings.TrimSpace(n.List.String()) == "{{.Brand.Name}}:" {
 				m.Brand = true
 				nodes = nodes[1:]
 			}
@@ -1204,7 +1309,7 @@ func mailVisualImport(src string) (*mailVisual, error) {
 
 	b.Reset()
 
-	if err := mailFlatten(t, content.Tree.Root.Nodes, &refs, &b, 0); err != nil {
+	if err := mailFlatten(t, content.Root.Nodes, &refs, &b, 0); err != nil {
 		return nil, err
 	}
 
@@ -1217,11 +1322,11 @@ func mailVisualImport(src string) (*mailVisual, error) {
 	}
 
 	if m.Subject == nil {
-		m.Subject = []mailSpan{}
+		m.Subject = make([]mailSpan, 0)
 	}
 
 	if m.Blocks == nil {
-		m.Blocks = []mailBlock{}
+		m.Blocks = make([]mailBlock, 0)
 	}
 
 	return m, nil

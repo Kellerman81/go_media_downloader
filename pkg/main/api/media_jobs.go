@@ -39,12 +39,20 @@ type mediaJobDispatchConfig struct {
 // already queued (or was submitted within the duplicate window), 500 otherwise.
 func sendDispatchError(c *gin.Context, err error) {
 	if errors.Is(err, worker.ErrNotQueued) {
-		sendJSONError(c, http.StatusConflict, logger.JoinStrings("Job already queued: ", err.Error()))
+		sendJSONError(
+			c,
+			http.StatusConflict,
+			logger.JoinStrings("Job already queued: ", err.Error()),
+		)
 
 		return
 	}
 
-	sendJSONError(c, http.StatusInternalServerError, logger.JoinStrings("Job not started: ", err.Error()))
+	sendJSONError(
+		c,
+		http.StatusInternalServerError,
+		logger.JoinStrings("Job not started: ", err.Error()),
+	)
 }
 
 // findMediaConfigByName resolves a media config of one type by its configured
@@ -57,7 +65,8 @@ func findMediaConfigByName(prefix, name string) *config.MediaTypeConfig {
 	var found *config.MediaTypeConfig
 
 	config.RangeSettingsMediaBreak(func(_ string, media *config.MediaTypeConfig) bool {
-		if strings.HasPrefix(media.NamePrefix, logger.JoinStrings(prefix, "_")) && strings.EqualFold(media.Name, name) {
+		if strings.HasPrefix(media.NamePrefix, logger.JoinStrings(prefix, "_")) &&
+			strings.EqualFold(media.Name, name) {
 			found = media
 			return true
 		}
@@ -258,9 +267,13 @@ func dispatchNamedConfigJob(
 	}
 
 	cfgpstr := media.NamePrefix
-	if err := worker.Dispatch(logger.JoinStrings(jobnamePrefix, cfgpstr), func(key uint32, ctx context.Context) error {
-		return utils.SingleJobs(ctx, job, cfgpstr, "", true, key)
-	}, queue); err != nil {
+	if err := worker.Dispatch(
+		logger.JoinStrings(jobnamePrefix, cfgpstr),
+		func(key uint32, ctx context.Context) error {
+			return utils.SingleJobs(ctx, job, cfgpstr, "", true, key)
+		},
+		queue,
+	); err != nil {
 		sendDispatchError(c, err)
 
 		return
@@ -440,12 +453,22 @@ func dispatchJobAllConfigs(c *gin.Context, prefix, typeName, job, successMsg str
 func dispatchMediaAllJobs(c *gin.Context, mt mediaJobDispatchConfig) {
 	jobParam := c.Param(StrJobLower)
 	if !validateJobParam(jobParam, mt.AllowedJobs) {
-		sendJSONError(c, http.StatusBadRequest, logger.JoinStrings("Job ", jobParam, " not allowed!"))
+		sendJSONError(
+			c,
+			http.StatusBadRequest,
+			logger.JoinStrings("Job ", jobParam, " not allowed!"),
+		)
 
 		return
 	}
 
-	dispatchJobAllConfigs(c, mt.NamePrefix, mt.TypeName, jobParam, logger.JoinStrings("Job ", jobParam, " started"))
+	dispatchJobAllConfigs(
+		c,
+		mt.NamePrefix,
+		mt.TypeName,
+		jobParam,
+		logger.JoinStrings("Job ", jobParam, " started"),
+	)
 }
 
 // dispatchMediaJob implements the shared "start a job for one named
@@ -453,7 +476,11 @@ func dispatchMediaAllJobs(c *gin.Context, mt mediaJobDispatchConfig) {
 func dispatchMediaJob(c *gin.Context, mt mediaJobDispatchConfig) {
 	jobParam := c.Param(StrJobLower)
 	if !validateJobParam(jobParam, mt.AllowedJobs) {
-		sendJSONError(c, http.StatusBadRequest, logger.JoinStrings("Job ", jobParam, " not allowed!"))
+		sendJSONError(
+			c,
+			http.StatusBadRequest,
+			logger.JoinStrings("Job ", jobParam, " not allowed!"),
+		)
 
 		return
 	}
@@ -600,8 +627,20 @@ func StartPictureGameJobs() {
 		delay            time.Duration
 		on               func() bool
 	}{
-		{"Scan Photos", photoScanJob, worker.QueueData, time.Minute, func() bool { return len(config.GetSettingsPictureAll()) > 0 }},
-		{"Scan Games", gameScanJob, worker.QueueData, 2 * time.Minute, func() bool { return len(config.GetSettingsGameAll()) > 0 }},
+		{
+			"Scan Photos",
+			photoScanJob,
+			worker.QueueData,
+			time.Minute,
+			func() bool { return len(config.GetSettingsPictureAll()) > 0 },
+		},
+		{
+			"Scan Games",
+			gameScanJob,
+			worker.QueueData,
+			2 * time.Minute,
+			func() bool { return len(config.GetSettingsGameAll()) > 0 },
+		},
 		{
 			"Games: Downloads and Covers", gameDownloadsJob, worker.QueueFeeds, 3 * time.Minute,
 			func() bool { return len(config.GetSettingsGameAll()) > 0 },

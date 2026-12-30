@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 )
 
 func TestMovieScrapeErrorsAndNoPattern(t *testing.T) {
@@ -67,5 +69,21 @@ func TestMovieScrapeErrorsAndNoPattern(t *testing.T) {
 	ids, err = newScraper(srv.URL+"/missing/{page}").Scrape(ctx, 3)
 	if err == nil || ids != nil {
 		t.Errorf("expected (nil, error), got ids=%v err=%v", ids, err)
+	}
+}
+
+// TestMovieIMDbIDRegex: the id is a whole token, not part of a longer one.
+func TestMovieIMDbIDRegex(t *testing.T) {
+	re := database.GetCachedRegexp(reMovieIMDbID)
+
+	for in, want := range map[string]string{
+		"https://www.imdb.com/title/tt1234567/": "tt1234567",
+		"tt12345678":                            "tt12345678",
+		"xtt1234567":                            "",
+		"tt12345678901":                         "",
+	} {
+		if got := re.FindString(in); got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
 	}
 }

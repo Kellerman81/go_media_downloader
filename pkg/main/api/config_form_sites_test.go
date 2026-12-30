@@ -12,7 +12,12 @@ import (
 // TestSiteForm: the form offers only the groups of the site's media type,
 // shows the choices with their labels and reads them back.
 func TestSiteForm(t *testing.T) {
-	useTestConfig(t, config.MainConfig{Media: config.MediaConfig{Movies: mediaGroup("EN"), Music: mediaGroup("Songs")}})
+	useTestConfig(
+		t,
+		config.MainConfig{
+			Media: config.MediaConfig{Movies: mediaGroup("EN"), Music: mediaGroup("Songs")},
+		},
+	)
 
 	out := renderComponentToString(renderSiteForm(0, &config.SiteConfig{
 		Name: "Tube", MediaType: "movie", MediaGroup: "EN", MaxResolution: 1080, VideoCodec: "h264",

@@ -21,3 +21,22 @@ func GetStringsMap(isType uint, key string) string {
 
 	return ""
 }
+
+// refusedForGood finds the files of the *_file_unmatcheds tables the import
+// refuses because of the file itself (structure's errWrongRuntime and
+// errCheckSubFiles end parsed_data): trying them again gives the same answer.
+const refusedForGood = "(parsed_data like '% Error: wrong runtime' or parsed_data like '% Error: check sub files')"
+
+const (
+	// UnmatchedFresh ends the queries for the unmatched files that aren't tried
+	// again yet: those of the last ? hours, and files refused for good a day
+	// after they were first refused only every 3 days.
+	UnmatchedFresh = "where (last_checked > datetime('now','-'||?||' hours') or last_checked is null" +
+		" or (" + refusedForGood + " and created_at < datetime('now','-1 days') and last_checked > datetime('now','-3 days')))"
+
+	// UnmatchedOld ends the query that drops the unmatched files not tried
+	// for ? hours; the ones refused for good stay as long as UnmatchedFresh
+	// needs them.
+	UnmatchedOld = "where (last_checked < datetime('now','-'||?||' hours') and last_checked is not null" +
+		" and (last_checked < datetime('now','-4 days') or not " + refusedForGood + "))"
+)

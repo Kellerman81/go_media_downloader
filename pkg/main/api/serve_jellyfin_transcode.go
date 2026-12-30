@@ -115,6 +115,7 @@ func jfQuality(p playProbe, maxBps int64) string {
 	for profileIndex2 := range profiles {
 		vp := profiles[profileIndex2]
 		kbps := vp.VKbps + vp.AKbps
+
 		if int64(kbps)*1000 <= maxBps && kbps > bestKbps &&
 			(p.Height == 0 || vp.Height <= max(p.Height, 240)) {
 			best, bestKbps = vp.Name, kbps
@@ -220,6 +221,8 @@ func jfMaster(c *gin.Context, p map[string]string) {
 
 	sel := defaultSel
 
+	sel.Boost = downmixBoostOf(new(accName(acc)))
+
 	// Stream indexes as jfStreamsOf numbers them: the video first.
 	if a, err := strconv.Atoi(
 		jfParam(c, "audioStreamIndex"),
@@ -274,6 +277,7 @@ func jfMaster(c *gin.Context, p map[string]string) {
 
 	kbps := probe.Kbps
 	vps := videoProfiles()
+
 	for vpIndex := range vps {
 		vp := vps[vpIndex]
 		if vp.Name == quality {
@@ -285,7 +289,15 @@ func jfMaster(c *gin.Context, p map[string]string) {
 	c.Data(
 		http.StatusOK,
 		"application/vnd.apple.mpegurl",
-		[]byte(logger.JoinStrings("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-STREAM-INF:BANDWIDTH=", strconv.Itoa(max(kbps, 1)*1000), "\n/jellyfin/hls/", id, "/index.m3u8\n")),
+		[]byte(
+			logger.JoinStrings(
+				"#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-STREAM-INF:BANDWIDTH=",
+				strconv.Itoa(max(kbps, 1)*1000),
+				"\n/jellyfin/hls/",
+				id,
+				"/index.m3u8\n",
+			),
+		),
 	)
 }
 

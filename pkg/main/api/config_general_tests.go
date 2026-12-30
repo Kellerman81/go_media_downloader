@@ -29,11 +29,12 @@ type generalTest func(ctx context.Context, v func(field string) string) (bool, s
 
 // generalTests are the tests by General field name (struct field).
 var generalTests = sync.OnceValue(func() map[string]generalTest {
-	tests := map[string]generalTest{}
+	tests := make(map[string]generalTest)
 
 	// The setup wizard's service tests, found by the field each one sets.
-	fields := map[string]string{}
+	fields := make(map[string]string)
 	items := wizardServices
+
 	for itemIndex := range items {
 		s := items[itemIndex]
 		if f := wizardServiceField(s); f != "" {
@@ -45,6 +46,7 @@ var generalTests = sync.OnceValue(func() map[string]generalTest {
 	for valueIndex := range values {
 		s := values[valueIndex]
 		test := s.test
+
 		if s.testWith != "" {
 			entries := wizardServices
 			for entryIndex := range entries {
@@ -102,8 +104,12 @@ var generalTests = sync.OnceValue(func() map[string]generalTest {
 			return false, "enter the address and the token"
 		}
 
-		return wizardHTTPCheck(ctx, logger.JoinStrings(strings.TrimRight(v("EmbyServerURL"), "/"), "/System/Info"),
-			mediaBrowserAuth(v("EmbyToken")), nil)
+		return wizardHTTPCheck(
+			ctx,
+			logger.JoinStrings(strings.TrimRight(v("EmbyServerURL"), "/"), "/System/Info"),
+			mediaBrowserAuth(v("EmbyToken")),
+			nil,
+		)
 	}
 
 	tests["EmbyServerURL"], tests["EmbyToken"] = emby, emby
@@ -162,9 +168,16 @@ var generalTests = sync.OnceValue(func() map[string]generalTest {
 			User: v("ScreenScraperUser"), Password: v("ScreenScraperPassword"),
 		}))
 	}
-	items2 := []string{"ScreenScraperDevID", "ScreenScraperDevPassword", "ScreenScraperUser", "ScreenScraperPassword"}
+	items2 := []string{
+		"ScreenScraperDevID",
+		"ScreenScraperDevPassword",
+		"ScreenScraperUser",
+		"ScreenScraperPassword",
+	}
+
 	for items2Index := range items2 {
 		f := items2[items2Index]
+
 		tests[f] = ss
 	}
 
@@ -186,14 +199,16 @@ func wizardServiceField(s wizardService) string {
 	items := reflect.VisibleFields(reflect.TypeOf(g))
 	for itemIndex := range items {
 		f := items[itemIndex]
-		if f.Type.Kind() == reflect.String && !f.Anonymous {
-			if v := reflect.ValueOf(g).
-				FieldByIndex(f.Index); strings.TrimRight(
-				v.String(),
-				"/",
-			) == marker {
-				return f.Name
-			}
+		if f.Type.Kind() != reflect.String || f.Anonymous {
+			continue
+		}
+
+		if v := reflect.ValueOf(g).
+			FieldByIndex(f.Index); strings.TrimRight(
+			v.String(),
+			"/",
+		) == marker {
+			return f.Name
 		}
 	}
 
@@ -248,10 +263,17 @@ func generalFieldAddon(name string) gomponents.Node {
 		return nil
 	}
 
-	return html.Button(html.Class("btn btn-outline-info"), html.Type("button"),
+	return html.Button(
+		html.Class("btn btn-outline-info"),
+		html.Type("button"),
 		html.Title("Tests the service with the values in this form (also before saving)"),
-		gomponents.Attr("onclick", logger.JoinStrings("gmdTestSetting(this, ", string(jsonValue(name)), ")")),
-		html.I(html.Class("fa-solid fa-plug-circle-check me-1")), gomponents.Text("Test"))
+		gomponents.Attr(
+			"onclick",
+			logger.JoinStrings("gmdTestSetting(this, ", string(jsonValue(name)), ")"),
+		),
+		html.I(html.Class("fa-solid fa-plug-circle-check me-1")),
+		gomponents.Text("Test"),
+	)
 }
 
 // generalTestScript posts the form with the field to test and shows the
@@ -270,12 +292,43 @@ const generalTestScript = `function gmdTestSetting(btn, field) {
 		.catch(function (e) { out.textContent = e.message; });
 }`
 
+// pathBrowserScript carries a version, so a browser that keeps the script
+// loads it again after a change.
+const pathBrowserScript = "/static/js/path-browser.js?v=2"
+
+// fileBrowseAddon is the button that picks a file of the configured paths
+// for the field; picking one also ticks the checkboxes of these names.
+func fileBrowseAddon(fieldName string, tick ...string) gomponents.Node {
+	return gomponents.Group{
+		html.Button(
+			html.Class("btn btn-outline-secondary"),
+			html.Type("button"),
+			gomponents.Attr(
+				"onclick",
+				logger.JoinStrings(
+					"gmdFileBrowse(", jsString(fieldName), ", ", string(jsonValue(tick)), ")",
+				),
+			),
+			html.I(html.Class("fa-solid fa-folder-tree me-1")),
+			gomponents.Text("Browse…"),
+		),
+		html.Script(html.Src(pathBrowserScript)),
+	}
+}
+
 func pathBrowseAddon(fieldName string) gomponents.Node {
 	return gomponents.Group{
-		html.Button(html.Class("btn btn-outline-secondary"), html.Type("button"),
-			gomponents.Attr("onclick", logger.JoinStrings("gmdPathBrowse(", jsString(fieldName), ")")),
-			html.I(html.Class("fa-solid fa-folder-tree me-1")), gomponents.Text("Browse…")),
-		html.Script(html.Src("/static/js/path-browser.js")),
+		html.Button(
+			html.Class("btn btn-outline-secondary"),
+			html.Type("button"),
+			gomponents.Attr(
+				"onclick",
+				logger.JoinStrings("gmdPathBrowse(", jsString(fieldName), ")"),
+			),
+			html.I(html.Class("fa-solid fa-folder-tree me-1")),
+			gomponents.Text("Browse…"),
+		),
+		html.Script(html.Src(pathBrowserScript)),
 	}
 }
 

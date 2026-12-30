@@ -335,7 +335,13 @@ func TestUnsupportedQueryError(t *testing.T) {
 		_, _ = w.Write([]byte(body))
 	})
 
-	_, err := p.ExecuteRequest(context.Background(), p.baseURL+"/api?t=movie&imdbid=1", "", nil, nil)
+	_, err := p.ExecuteRequest(
+		context.Background(),
+		p.baseURL+"/api?t=movie&imdbid=1",
+		"",
+		nil,
+		nil,
+	)
 	if !errors.Is(err, ErrUnsupportedQuery) || !errors.Is(err, ErrIndexerAPI) {
 		t.Fatalf("err = %v, want ErrUnsupportedQuery", err)
 	}
@@ -371,11 +377,18 @@ func TestSupportsSearch(t *testing.T) {
 	}
 
 	for name, body := range caps {
-		p := newTestProvider(t, ProviderConfig{Enabled: true}, func(w http.ResponseWriter, _ *http.Request) {
-			_, _ = w.Write([]byte(body))
-		})
+		p := newTestProvider(
+			t,
+			ProviderConfig{Enabled: true},
+			func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte(body))
+			},
+		)
 
-		got := [2]bool{p.SupportsSearch("movie-search", "imdbid"), p.SupportsSearch("tv-search", "TVDBID")}
+		got := [2]bool{
+			p.SupportsSearch("movie-search", "imdbid"),
+			p.SupportsSearch("tv-search", "TVDBID"),
+		}
 		if got != want[name] {
 			t.Errorf("%s: %v, want %v", name, got, want[name])
 		}
@@ -390,9 +403,13 @@ const capsWithCategories = `<caps><searching><search available="yes" supportedPa
 // those its caps don't list; none of them listed means skip; unknown caps
 // keep them all.
 func TestSupportedCategories(t *testing.T) {
-	p := newTestProvider(t, ProviderConfig{Enabled: true}, func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(capsWithCategories))
-	})
+	p := newTestProvider(
+		t,
+		ProviderConfig{Enabled: true},
+		func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(capsWithCategories))
+		},
+	)
 
 	for cats, want := range map[string]struct {
 		kept string
@@ -408,9 +425,13 @@ func TestSupportedCategories(t *testing.T) {
 		}
 	}
 
-	unknown := newTestProvider(t, ProviderConfig{Enabled: true}, func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte("not xml"))
-	})
+	unknown := newTestProvider(
+		t,
+		ProviderConfig{Enabled: true},
+		func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte("not xml"))
+		},
+	)
 	if kept, ok := unknown.supportedCategories("2045"); kept != "2045" || !ok {
 		t.Errorf("unknown caps: %q %v", kept, ok)
 	}
@@ -422,17 +443,21 @@ func TestRefreshCaps(t *testing.T) {
 	var fail atomic.Bool
 
 	reads := make(chan struct{}, 10)
-	p := newTestProvider(t, ProviderConfig{Enabled: true}, func(w http.ResponseWriter, _ *http.Request) {
-		reads <- struct{}{}
+	p := newTestProvider(
+		t,
+		ProviderConfig{Enabled: true},
+		func(w http.ResponseWriter, _ *http.Request) {
+			reads <- struct{}{}
 
-		if fail.Load() {
-			_, _ = w.Write([]byte("not xml"))
+			if fail.Load() {
+				_, _ = w.Write([]byte("not xml"))
 
-			return
-		}
+				return
+			}
 
-		_, _ = w.Write([]byte(capsWithCategories))
-	})
+			_, _ = w.Write([]byte(capsWithCategories))
+		},
+	)
 	<-reads
 
 	scan, readAt, _, err := p.RememberedCaps()
@@ -460,7 +485,9 @@ func TestRefreshCaps(t *testing.T) {
 
 	// Never read: retried once the wait is over.
 	fail.Store(false)
-	p.caps.Store(&capsState{triedAt: time.Now().Add(-capsRetryAfter - time.Minute), err: errors.New("down")})
+	p.caps.Store(
+		&capsState{triedAt: time.Now().Add(-capsRetryAfter - time.Minute), err: errors.New("down")},
+	)
 	p.SupportsSearch("search", "q")
 
 	select {
@@ -480,5 +507,22 @@ func TestRefreshCaps(t *testing.T) {
 		}
 
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// TestParseXMLPubDate: an XML item's pubDate is read, as the JSON path does.
+func TestParseXMLPubDate(t *testing.T) {
+	p := newTestProvider(t, ProviderConfig{}, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`<?xml version="1.0"?><rss><channel><item><title>A.2020.1080p</title>` +
+			`<link>http://x/a.nzb</link><pubDate>Tue, 22 Dec 2026 10:30:00 +0100</pubDate></item></channel></rss>`))
+	})
+
+	res, err := p.ExecuteRequest(context.Background(), p.baseURL+"/api?t=search", "", nil, nil)
+	if err != nil || len(res) != 1 {
+		t.Fatalf("results %d, error %v", len(res), err)
+	}
+
+	if got := res[0].NZB.PubDate.UTC().Format(time.RFC3339); got != "2026-12-22T09:30:00Z" {
+		t.Errorf("pubDate %s", got)
 	}
 }

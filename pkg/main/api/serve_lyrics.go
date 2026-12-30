@@ -41,21 +41,24 @@ func tagLyrics(ctx context.Context, loc string) string {
 	return ""
 }
 
-// fetchLyrics returns cached lyrics or loads them.
-func fetchLyrics(key string, load func() string) string {
+// fetchLyrics returns cached lyrics or loads them; what a request that
+// ended early (ctx) found isn't kept.
+func fetchLyrics(ctx context.Context, key string, load func() string) string {
 	if v, ok := lyricsCache.Load(key); ok && time.Now().Before(v.(lyricsEntry).until) {
 		return v.(lyricsEntry).text
 	}
 
 	text := strings.TrimSpace(load())
-	lyricsCache.Store(key, lyricsEntry{text: text, until: time.Now().Add(lyricsCacheTime)})
+	if ctx.Err() == nil {
+		lyricsCache.Store(key, lyricsEntry{text: text, until: time.Now().Add(lyricsCacheTime)})
+	}
 
 	return text
 }
 
 // trackLyrics returns the lyrics of a track row (jfTrack).
 func trackLyrics(ctx context.Context, r *jfRow, title string) string {
-	return fetchLyrics(logger.JoinStrings("file|", r.Location), func() string {
+	return fetchLyrics(ctx, logger.JoinStrings("file|", r.Location), func() string {
 		if text := tagLyrics(ctx, r.Location); text != "" {
 			return text
 		}
@@ -77,12 +80,16 @@ func subGetLyrics(c *gin.Context) {
 
 	text := ""
 	if artist != "" && title != "" {
-		text = fetchLyrics(logger.JoinStrings("song|", strings.ToLower(logger.JoinStrings(artist, "|", title))), func() string {
-			ctx, cancel := context.WithTimeout(c.Request.Context(), 15*time.Second)
-			defer cancel()
+		text = fetchLyrics(
+			c.Request.Context(),
+			logger.JoinStrings("song|", strings.ToLower(logger.JoinStrings(artist, "|", title))),
+			func() string {
+				ctx, cancel := context.WithTimeout(c.Request.Context(), 15*time.Second)
+				defer cancel()
 
-			return lyrics.Fetch(ctx, artist, title, "")
-		})
+				return lyrics.Fetch(ctx, artist, title, "")
+			},
+		)
 	}
 
 	r := newSubResp()

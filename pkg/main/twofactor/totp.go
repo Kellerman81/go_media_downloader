@@ -6,7 +6,7 @@ package twofactor
 import (
 	"crypto/hmac"
 	"crypto/rand"
-	"crypto/sha1" //nolint:gosec // RFC 6238 codes are HMAC-SHA1; every authenticator app expects it.
+	"crypto/sha1" // RFC 6238 codes are HMAC-SHA1; every authenticator app expects it.
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base32"
@@ -32,6 +32,7 @@ var b32 = base32.StdEncoding.WithPadding(base32.NoPadding)
 // authenticator app.
 func NewSecret() string {
 	b := make([]byte, 20)
+
 	_, _ = rand.Read(b)
 
 	return b32.EncodeToString(b)
@@ -48,10 +49,12 @@ func Code(secret string, step int64) (string, error) {
 	}
 
 	var msg [8]byte
+
 	binary.BigEndian.PutUint64(msg[:], uint64(step))
 
 	mac := hmac.New(sha1.New, key)
 	mac.Write(msg[:])
+
 	sum := mac.Sum(nil)
 
 	off := sum[len(sum)-1] & 0x0f
@@ -94,7 +97,12 @@ func URI(issuer, account, secret string) string {
 	v.Set("period", strconv.Itoa(Period))
 	v.Set("digits", strconv.Itoa(Digits))
 
-	return logger.JoinStrings("otpauth://totp/", url.PathEscape(logger.JoinStrings(issuer, ":", account)), "?", v.Encode())
+	return logger.JoinStrings(
+		"otpauth://totp/",
+		url.PathEscape(logger.JoinStrings(issuer, ":", account)),
+		"?",
+		v.Encode(),
+	)
 }
 
 // NewRecoveryCodes are n one-time codes ("abcd-efgh-ijkl") and their
@@ -104,9 +112,12 @@ func NewRecoveryCodes(n int) (codes, hashes []string) {
 
 	for range n {
 		b := make([]byte, 8)
+
 		_, _ = rand.Read(b)
+
 		s := enc.EncodeToString(b)[:12]
 		code := logger.JoinStrings(s[:4], "-", s[4:8], "-", s[8:])
+
 		codes = append(codes, code)
 		hashes = append(hashes, HashRecoveryCode(code))
 	}
@@ -118,7 +129,9 @@ func NewRecoveryCodes(n int) (codes, hashes []string) {
 // dashes don't matter.
 func HashRecoveryCode(code string) string {
 	c := strings.ToLower(code)
+
 	c = strings.NewReplacer("-", "", " ", "").Replace(c)
+
 	sum := sha256.Sum256([]byte(c))
 
 	return hex.EncodeToString(sum[:])
@@ -129,12 +142,15 @@ func HashRecoveryCode(code string) string {
 func UseRecoveryCode(hashes []string, code string) ([]string, bool) {
 	h := HashRecoveryCode(code)
 	for i := range hashes {
-		if subtle.ConstantTimeCompare([]byte(hashes[i]), []byte(h)) == 1 {
-			rest := make([]string, 0, len(hashes)-1)
-			rest = append(rest, hashes[:i]...)
-
-			return append(rest, hashes[i+1:]...), true
+		if subtle.ConstantTimeCompare([]byte(hashes[i]), []byte(h)) != 1 {
+			continue
 		}
+
+		rest := make([]string, 0, len(hashes)-1)
+
+		rest = append(rest, hashes[:i]...)
+
+		return append(rest, hashes[i+1:]...), true
 	}
 
 	return hashes, false

@@ -31,9 +31,10 @@ func CopyToMySQL(ctx context.Context) (map[string]int64, error) {
 		return nil, errors.New("database_dsn and imdb_database_dsn are not set")
 	}
 
-	counts := map[string]int64{}
+	counts := make(map[string]int64)
 
 	readWriteMu.Lock()
+
 	err := copySQLiteToMySQL(ctx, dbData, g.DatabaseDSN, "./schema/mysqldb", false, counts)
 	readWriteMu.Unlock()
 
@@ -42,7 +43,14 @@ func CopyToMySQL(ctx context.Context) (map[string]int64, error) {
 	}
 
 	if dbImdb != nil {
-		if err := copySQLiteToMySQL(ctx, dbImdb, g.ImdbDatabaseDSN, "./schema/mysqlimdbdb", true, counts); err != nil {
+		if err := copySQLiteToMySQL(
+			ctx,
+			dbImdb,
+			g.ImdbDatabaseDSN,
+			"./schema/mysqlimdbdb",
+			true,
+			counts,
+		); err != nil {
 			return counts, fmt.Errorf("imdb database: %w", err)
 		}
 	}
@@ -54,7 +62,13 @@ func CopyToMySQL(ctx context.Context) (map[string]int64, error) {
 // swap the rows go into a copy of each table first, which then takes the
 // table's place (the IMDb tables stay usable during the copy; they have no
 // triggers, which a copy would lose).
-func copySQLiteToMySQL(ctx context.Context, src *sqlx.DB, dsn, schemaDir string, swap bool, counts map[string]int64) error {
+func copySQLiteToMySQL(
+	ctx context.Context,
+	src *sqlx.DB,
+	dsn, schemaDir string,
+	swap bool,
+	counts map[string]int64,
+) error {
 	if _, err := migrateMySQL(dsn, schemaDir); err != nil {
 		return err
 	}
@@ -66,13 +80,22 @@ func copySQLiteToMySQL(ctx context.Context, src *sqlx.DB, dsn, schemaDir string,
 	defer dst.Close()
 
 	var tables []string
-	if err := dst.SelectContext(ctx, &tables,
-		"select table_name from information_schema.tables where table_schema = database() and table_type = 'BASE TABLE' and table_name <> 'schema_migrations'"); err != nil {
+
+	if err := dst.SelectContext(
+		ctx,
+		&tables,
+		"select table_name from information_schema.tables where table_schema = database() and table_type = 'BASE TABLE' and table_name <> 'schema_migrations'",
+	); err != nil {
 		return err
 	}
 
 	var srcTables []string
-	if err := src.SelectContext(ctx, &srcTables, "select name from sqlite_master where type = 'table'"); err != nil {
+
+	if err := src.SelectContext(
+		ctx,
+		&srcTables,
+		"select name from sqlite_master where type = 'table'",
+	); err != nil {
 		return err
 	}
 
@@ -100,13 +123,24 @@ func copySQLiteToMySQL(ctx context.Context, src *sqlx.DB, dsn, schemaDir string,
 
 func copyTable(ctx context.Context, src, dst *sqlx.DB, table string, swap bool) (int64, error) {
 	var dstCols []string
-	if err := dst.SelectContext(ctx, &dstCols,
-		"select column_name from information_schema.columns where table_schema = database() and table_name = ? order by ordinal_position", table); err != nil {
+
+	if err := dst.SelectContext(
+		ctx,
+		&dstCols,
+		"select column_name from information_schema.columns where table_schema = database() and table_name = ? order by ordinal_position",
+		table,
+	); err != nil {
 		return 0, err
 	}
 
 	var srcCols []string
-	if err := src.SelectContext(ctx, &srcCols, "select name from pragma_table_info(?)", table); err != nil {
+
+	if err := src.SelectContext(
+		ctx,
+		&srcCols,
+		"select name from pragma_table_info(?)",
+		table,
+	); err != nil {
 		return 0, err
 	}
 
@@ -124,11 +158,17 @@ func copyTable(ctx context.Context, src, dst *sqlx.DB, table string, swap bool) 
 	target := table
 	if swap {
 		target = table + "_gmdnew"
-		if _, err := dst.ExecContext(ctx, logger.JoinStrings("DROP TABLE IF EXISTS `", target, "`")); err != nil {
+		if _, err := dst.ExecContext(
+			ctx,
+			logger.JoinStrings("DROP TABLE IF EXISTS `", target, "`"),
+		); err != nil {
 			return 0, err
 		}
 
-		if _, err := dst.ExecContext(ctx, logger.JoinStrings("CREATE TABLE `", target, "` LIKE `", table, "`")); err != nil {
+		if _, err := dst.ExecContext(
+			ctx,
+			logger.JoinStrings("CREATE TABLE `", target, "` LIKE `", table, "`"),
+		); err != nil {
 			return 0, err
 		}
 	} else if _, err := dst.ExecContext(ctx, logger.JoinStrings("TRUNCATE TABLE `", table, "`")); err != nil {
@@ -166,6 +206,7 @@ func copyTable(ctx context.Context, src, dst *sqlx.DB, table string, swap bool) 
 		}
 
 		n += int64(cnt)
+
 		args = args[:0]
 		cnt = 0
 
@@ -187,10 +228,12 @@ func copyTable(ctx context.Context, src, dst *sqlx.DB, table string, swap bool) 
 		args = append(args, vals...)
 		cnt++
 
-		if cnt == batch {
-			if err := flush(); err != nil {
-				return n, err
-			}
+		if cnt != batch {
+			continue
+		}
+
+		if err := flush(); err != nil {
+			return n, err
 		}
 	}
 
@@ -204,11 +247,27 @@ func copyTable(ctx context.Context, src, dst *sqlx.DB, table string, swap bool) 
 
 	if swap {
 		old := table + "_gmdold"
-		if _, err := dst.ExecContext(ctx, logger.JoinStrings("RENAME TABLE `", table, "` TO `", old, "`, `", target, "` TO `", table, "`")); err != nil {
+		if _, err := dst.ExecContext(
+			ctx,
+			logger.JoinStrings(
+				"RENAME TABLE `",
+				table,
+				"` TO `",
+				old,
+				"`, `",
+				target,
+				"` TO `",
+				table,
+				"`",
+			),
+		); err != nil {
 			return n, err
 		}
 
-		if _, err := dst.ExecContext(ctx, logger.JoinStrings("DROP TABLE `", old, "`")); err != nil {
+		if _, err := dst.ExecContext(
+			ctx,
+			logger.JoinStrings("DROP TABLE `", old, "`"),
+		); err != nil {
 			return n, err
 		}
 	}
@@ -220,20 +279,34 @@ func copyTable(ctx context.Context, src, dst *sqlx.DB, table string, swap bool) 
 // into the MySQL IMDb database, table by table in place of the old ones.
 func exchangeImdbMySQL(path string) {
 	if err := validateImdbDBFile(path); err != nil {
-		logger.Logtype("error", 1).Str(logger.StrFile, path).Err(err).Msg("New imdb database not usable - keeping current one")
+		logger.Logtype("error", 1).
+			Str(logger.StrFile, path).
+			Err(err).
+			Msg("New imdb database not usable - keeping current one")
 
 		return
 	}
 
-	src, err := sqlx.Connect("sqlite", logger.JoinStrings("file:", path, "?mode=ro&_pragma=busy_timeout(10000)"))
+	src, err := sqlx.Connect(
+		"sqlite",
+		logger.JoinStrings("file:", path, "?mode=ro&_pragma=busy_timeout(10000)"),
+	)
 	if err != nil {
 		logger.Logtype("error", 1).Str(logger.StrFile, path).Err(err).Msg("open imdb import")
 
 		return
 	}
 
-	counts := map[string]int64{}
-	err = copySQLiteToMySQL(context.Background(), src, config.GetSettingsGeneral().ImdbDatabaseDSN, "./schema/mysqlimdbdb", true, counts)
+	counts := make(map[string]int64)
+
+	err = copySQLiteToMySQL(
+		context.Background(),
+		src,
+		config.GetSettingsGeneral().ImdbDatabaseDSN,
+		"./schema/mysqlimdbdb",
+		true,
+		counts,
+	)
 
 	src.Close()
 	InvalidateImdbStmt()
@@ -245,5 +318,7 @@ func exchangeImdbMySQL(path string) {
 	}
 
 	os.Remove(path)
-	logger.Logtype("info", 0).Int64("titles", counts["imdb_titles"]).Msg("IMDb data loaded into MySQL")
+	logger.Logtype("info", 0).
+		Int64("titles", counts["imdb_titles"]).
+		Msg("IMDb data loaded into MySQL")
 }

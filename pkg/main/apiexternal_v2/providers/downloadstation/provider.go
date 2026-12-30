@@ -63,7 +63,10 @@ func (e apiError) Error() string {
 // NewProvider returns a provider for the DiskStation at baseURL (e.g.
 // "http://nas:5000") and a DSM account allowed to use Download Station.
 func NewProvider(baseURL, username, password string) *Provider {
-	cfg := base.ServiceConfig("downloadstation", logger.JoinStrings(strings.TrimRight(baseURL, "/"), "/webapi"))
+	cfg := base.ServiceConfig(
+		"downloadstation",
+		logger.JoinStrings(strings.TrimRight(baseURL, "/"), "/webapi"),
+	)
 
 	return &Provider{BaseClient: base.NewBaseClient(cfg), username: username, password: password}
 }
@@ -206,7 +209,6 @@ func (p *Provider) AddTorrent(
 
 	return &apiexternal_v2.TorrentAddResponse{
 		Success:  true,
-		Hash:     base.InfoHashFromURL(req.URL),
 		Provider: string(apiexternal_v2.DownloadProviderStation),
 	}, nil
 }

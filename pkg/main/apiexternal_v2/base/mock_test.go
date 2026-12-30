@@ -37,7 +37,12 @@ func TestMockTransport(t *testing.T) {
 		t.Fatalf("redirected request: %+v", got)
 	}
 
-	items := []string{"http://localhost:9090/x", "http://127.0.0.1:3003/x", "http://[::1]:80/x", srv.URL + "/x"}
+	items := []string{
+		"http://localhost:9090/x",
+		"http://127.0.0.1:3003/x",
+		"http://[::1]:80/x",
+		srv.URL + "/x",
+	}
 	for itemIndex := range items {
 		u := items[itemIndex]
 		p, _ := url.Parse(u)
@@ -46,7 +51,11 @@ func TestMockTransport(t *testing.T) {
 		}
 	}
 
-	values := []string{"http://sabnzbd.mock:8080/api", "http://192.168.1.59:8080/", "https://api.trakt.tv/"}
+	values := []string{
+		"http://sabnzbd.mock:8080/api",
+		"http://192.168.1.59:8080/",
+		"https://api.trakt.tv/",
+	}
 	for valueIndex := range values {
 		u := values[valueIndex]
 		p, _ := url.Parse(u)

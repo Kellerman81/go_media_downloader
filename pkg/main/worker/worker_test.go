@@ -192,6 +192,23 @@ func TestCheckQueue(t *testing.T) {
 			},
 			expected: true,
 		},
+		{
+			// Real names: the config prefix holds an underscore too.
+			name:    "alternative job names with config",
+			jobName: "searchmissinginc_movie_EN_Watchlist",
+			setup: func() {
+				jobNameIndex.Add("searchmissingfull_movie_EN_Watchlist", 1, 0, false, 0)
+			},
+			expected: true,
+		},
+		{
+			name:    "alternative of another list",
+			jobName: "searchmissinginc_movie_EN_Watchlist",
+			setup: func() {
+				jobNameIndex.Add("searchmissingfull_movie_DE_Watchlist", 1, 0, false, 0)
+			},
+			expected: false,
+		},
 	}
 
 	for testIndex := range tests {
@@ -1476,7 +1493,9 @@ func TestIsScheduled(t *testing.T) {
 		t.Error("plain context marked as scheduled")
 	}
 
-	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), scheduledCtxKey{}, true))
+	ctx, cancel := context.WithCancel(
+		context.WithValue(context.Background(), scheduledCtxKey{}, true),
+	)
 	defer cancel()
 
 	if !IsScheduled(ctx) {

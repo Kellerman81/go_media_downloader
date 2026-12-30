@@ -156,6 +156,7 @@ func HandleLibraryCollection(c *gin.Context) {
 
 	parts := make([]collectionPart, 0, len(coll.Parts))
 	items := coll.Parts
+
 	for itemIndex := range items {
 		p := items[itemIndex]
 		year, _, _ := strings.Cut(p.ReleaseDate, "-")
@@ -181,8 +182,10 @@ func saveCollectionParts(coll *tmdb.MovieCollection) {
 
 	args := []any{coll.ID, coll.Name}
 	items := coll.Parts
+
 	for itemIndex := range items {
 		p := items[itemIndex]
+
 		args = append(args, p.ID)
 	}
 
@@ -328,6 +331,7 @@ func checkMonitoredCollections(ctx context.Context) {
 	items := database.GetMonitoredCollections()
 	for itemIndex := range items {
 		m := items[itemIndex]
+
 		if ctx.Err() != nil {
 			return
 		}

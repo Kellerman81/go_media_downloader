@@ -8,13 +8,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"io"
 	"net/http"
 	"net/url"
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // APIURL is ThePornDB's API (tests replace it).
@@ -34,28 +35,34 @@ var (
 
 // Site is a studio site.
 type Site struct {
-	ID        int    `json:"id"`
-	UUID      string `json:"uuid"`
-	Name      string `json:"name"`
-	ShortName string `json:"short_name"`
-	URL       string `json:"url"`
-	NetworkID int    `json:"network_id"`
-	Network   *struct {
-		Name string `json:"name"`
-	} `json:"network"`
+	ID        int          `json:"id"`
+	UUID      string       `json:"uuid"`
+	Name      string       `json:"name"`
+	ShortName string       `json:"short_name"`
+	URL       string       `json:"url"`
+	NetworkID int          `json:"network_id"`
+	Network   *SiteNetwork `json:"network"`
+}
+
+// SiteNetwork is the network a site belongs to.
+type SiteNetwork struct {
+	Name string `json:"name"`
 }
 
 // Scene is one release of a site.
 type Scene struct {
-	ID          string `json:"id"`
-	Title       string `json:"title"`
-	Date        string `json:"date"` // YYYY-MM-DD
-	Description string `json:"description"`
-	URL         string `json:"url"`
-	Duration    int    `json:"duration"` // seconds
-	Performers  []struct {
-		Name string `json:"name"`
-	} `json:"performers"`
+	ID          string           `json:"id"`
+	Title       string           `json:"title"`
+	Date        string           `json:"date"` // YYYY-MM-DD
+	Description string           `json:"description"`
+	URL         string           `json:"url"`
+	Duration    int              `json:"duration"` // seconds
+	Performers  []ScenePerformer `json:"performers"`
+}
+
+// ScenePerformer is a performer of a scene.
+type ScenePerformer struct {
+	Name string `json:"name"`
 }
 
 type meta struct {

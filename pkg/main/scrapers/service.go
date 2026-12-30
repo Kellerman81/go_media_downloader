@@ -47,6 +47,7 @@ func scraperTypeOf(cfg *config.ManualConfig) (ScraperType, error) {
 			cfg.Name,
 			cfg.Source,
 		)
+
 	case cfg.ScraperType == "":
 		return "", fmt.Errorf(
 			"series %s has scraper source but no scraper_type configured",

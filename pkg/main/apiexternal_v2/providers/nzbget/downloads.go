@@ -18,9 +18,12 @@ type nzbGetHistoryItem struct {
 }
 
 // historyState maps an NZBGet history status. A skipped URL never became an
-// NZB download. Other warnings indicate a finished download with issues.
+// NZB download; a password-protected or damaged download and an unpack that
+// ran out of space leave no usable files. Other warnings (a failed script,
+// a skipped repair) indicate a finished download with issues.
 func historyState(status string) string {
-	if status == "WARNING/SKIPPED" {
+	switch status {
+	case "WARNING/SKIPPED", "WARNING/PASSWORD", "WARNING/DAMAGED", "WARNING/SPACE":
 		return apiexternal_v2.DownloadFailed
 	}
 

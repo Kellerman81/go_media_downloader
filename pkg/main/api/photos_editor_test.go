@@ -60,7 +60,12 @@ func TestPhotoEditAI(t *testing.T) {
 	}
 
 	id, err := database.UpsertPicture(&database.Picture{
-		MediaGroup: "family", Location: orig, FileSize: int64(buf.Len()), FileMtime: time.Now().Unix(), Width: 4, Height: 4,
+		MediaGroup: "family",
+		Location:   orig,
+		FileSize:   int64(buf.Len()),
+		FileMtime:  time.Now().Unix(),
+		Width:      4,
+		Height:     4,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -69,8 +74,9 @@ func TestPhotoEditAI(t *testing.T) {
 	admin := &userAccess{Name: "root", Role: database.RoleAdmin}
 	anna := &userAccess{Name: "anna", Role: database.RoleUser, Groups: []string{"picture_family"}}
 
-	if anna.allowsPath(http.MethodPost, "/photos/edit/1/ai") || !admin.allowsPath(http.MethodPost, "/photos/edit/1/ai") {
-		t.Fatal("the AI edit is not admins only")
+	if anna.allowsPath(http.MethodPost, "/photos/edit/1/ai") ||
+		!admin.allowsPath(http.MethodPost, "/photos/edit/1/ai") {
+		t.Fatal("the AI edit is open without the right")
 	}
 
 	send := func(promptText string, file []byte) *httptest.ResponseRecorder {
@@ -87,9 +93,17 @@ func TestPhotoEditAI(t *testing.T) {
 		_ = mw.Close()
 
 		r := gin.New()
-		r.POST("/photos/edit/:id/ai", func(c *gin.Context) { setClientSession(c, admin) }, HandlePhotoEditAI)
+		r.POST(
+			"/photos/edit/:id/ai",
+			func(c *gin.Context) { setClientSession(c, admin) },
+			HandlePhotoEditAI,
+		)
 
-		req := httptest.NewRequest(http.MethodPost, "/photos/edit/"+strconv.FormatUint(uint64(id), 10)+"/ai", &body)
+		req := httptest.NewRequest(
+			http.MethodPost,
+			"/photos/edit/"+strconv.FormatUint(uint64(id), 10)+"/ai",
+			&body,
+		)
 		req.Header.Set("Content-Type", mw.FormDataContentType())
 
 		w := httptest.NewRecorder()
@@ -98,7 +112,11 @@ func TestPhotoEditAI(t *testing.T) {
 		return w
 	}
 
-	if w := send("sunset", buf.Bytes()); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "ai_image_url") {
+	if w := send(
+		"sunset",
+		buf.Bytes(),
+	); w.Code != http.StatusBadRequest ||
+		!strings.Contains(w.Body.String(), "ai_image_url") {
 		t.Fatalf("without a service: %d %s", w.Code, w.Body)
 	}
 
@@ -114,7 +132,8 @@ func TestPhotoEditAI(t *testing.T) {
 	}
 
 	w := send("make it sunset", buf.Bytes())
-	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "image/png" || !strings.HasSuffix(w.Body.String(), "edited") {
+	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "image/png" ||
+		!strings.HasSuffix(w.Body.String(), "edited") {
 		t.Fatalf("edit: %d %s %q", w.Code, w.Header().Get("Content-Type"), w.Body)
 	}
 

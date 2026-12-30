@@ -26,11 +26,13 @@ func PeopleCond(libType, dbID string) string {
 			"' AND x.db_id = ",
 			dbID,
 		)
+
 	case "album":
 		from = logger.JoinStrings(
 			"dbalbum_artists aa INNER JOIN dbartists x ON x.id = aa.dbartist_id WHERE aa.dbalbum_id = ",
 			dbID,
 		)
+
 	case "audiobook":
 		from = logger.JoinStrings(
 			"dbaudiobook_authors ba INNER JOIN dbauthors x ON x.id = ba.dbauthor_id ",
@@ -43,6 +45,7 @@ func PeopleCond(libType, dbID string) string {
 			"dbbooks bk INNER JOIN dbauthors x ON x.id = bk.dbauthor_id WHERE bk.id = ",
 			dbID,
 		)
+
 	default:
 		return ""
 	}
@@ -93,6 +96,7 @@ func YearsFilter(year string, years []string) (string, []any) {
 	for yearIndex := range years {
 		y := years[yearIndex]
 		from, to, ok := config.ExportYearRange(y)
+
 		if !ok {
 			continue
 		}
@@ -128,7 +132,15 @@ func FoldersFilter(files, fk, id string, folders []string) (string, []any) {
 		if d = strings.TrimRight(strings.TrimSpace(d), `/\`); d != "" {
 			conds = append(
 				conds,
-				logger.JoinStrings("EXISTS (SELECT 1 FROM ", files, " f WHERE f.", fk, " = ", id, " AND f.location LIKE ? ESCAPE '\\')"),
+				logger.JoinStrings(
+					"EXISTS (SELECT 1 FROM ",
+					files,
+					" f WHERE f.",
+					fk,
+					" = ",
+					id,
+					" AND f.location LIKE ? ESCAPE '\\')",
+				),
 			)
 			args = append(args, LikePrefix(d))
 		}

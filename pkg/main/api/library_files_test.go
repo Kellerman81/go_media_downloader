@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
@@ -65,8 +66,14 @@ func TestLibraryDownload(t *testing.T) {
 	items := []string{
 		"insert into dbalbums (id, title) values (1, 'Album')",
 		"insert into albums (id, dbalbum_id, listname) values (1, 1, 'Music List')",
-		"insert into album_files (id, album_id, dbalbum_id, location, track_number) values (1, 1, 1, '" + filepath.Join(dir, "01.flac") +
-			"', 1), (2, 1, 1, '" + filepath.Join(dir, "02.flac") + "', 2)",
+		"insert into album_files (id, album_id, dbalbum_id, location, track_number) values (1, 1, 1, '" + filepath.Join(
+			dir,
+			"01.flac",
+		) +
+			"', 1), (2, 1, 1, '" + filepath.Join(
+			dir,
+			"02.flac",
+		) + "', 2)",
 	}
 	for itemIndex := range items {
 		q := items[itemIndex]
@@ -157,7 +164,7 @@ func TestLibraryReport(t *testing.T) {
 		"type":   {"movie"},
 		"id":     {"12"},
 		"reason": {"language"},
-		"note":   {"English audio"},
+		"note":   {strings.Repeat("ä", 501)},
 	}
 
 	if w := callAs(plain, HandleLibraryReport, form); w.Code != http.StatusForbidden {
@@ -183,6 +190,11 @@ func TestLibraryReport(t *testing.T) {
 	reports := database.GetMediaReports()
 	if len(reports) != 1 || reports[0].Reason != "language" || reports[0].Title != "de.mkv" {
 		t.Fatalf("reports: %+v", reports)
+	}
+
+	// Cut by characters: MySQL refuses half of one.
+	if reports[0].Note != strings.Repeat("ä", 500) {
+		t.Errorf("note of %d bytes, valid %t", len(reports[0].Note), utf8.ValidString(reports[0].Note))
 	}
 
 	// The inbox links the reported file's entry in the Library.

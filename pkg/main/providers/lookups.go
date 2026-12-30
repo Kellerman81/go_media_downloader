@@ -129,7 +129,7 @@ var ErrNoTVDBSearch = errors.New(
 func TMDBSeriesTVDB(
 	ctx context.Context,
 	name string,
-	max int,
+	limit int,
 ) ([]apiexternal_v2.SeriesSearchResult, error) {
 	tm := GetTMDB()
 	if tm == nil || config.GetSettingsGeneral().TheMovieDBApiKey == "" {
@@ -141,11 +141,12 @@ func TMDBSeriesTVDB(
 		return nil, err
 	}
 
-	out := make([]apiexternal_v2.SeriesSearchResult, 0, min(len(res), max))
+	out := make([]apiexternal_v2.SeriesSearchResult, 0, min(len(res), limit))
 
-	items := res[:min(len(res), max)]
+	items := res[:min(len(res), limit)]
 	for itemIndex := range items {
 		r := items[itemIndex]
+
 		ext, err := tm.GetTVExternal(ctx, r.ID)
 		if err != nil {
 			return out, err
@@ -166,7 +167,7 @@ func TMDBSeriesTVDB(
 func SeriesTVDBSearch(
 	ctx context.Context,
 	name string,
-	max int,
+	limit int,
 ) (results []apiexternal_v2.SeriesSearchResult, source string, err error) {
 	if tr := GetTrakt(); tr != nil && config.GetSettingsGeneral().TraktClientID != "" {
 		res, err := tr.SearchSeries(ctx, name, 0)
@@ -184,7 +185,7 @@ func SeriesTVDBSearch(
 		return results, "Trakt", nil
 	}
 
-	results, err = TMDBSeriesTVDB(ctx, name, max)
+	results, err = TMDBSeriesTVDB(ctx, name, limit)
 
 	return results, "TMDB", err
 }

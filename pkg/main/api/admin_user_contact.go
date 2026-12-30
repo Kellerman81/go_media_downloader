@@ -201,6 +201,7 @@ func HandleAdminUserContact(c *gin.Context) {
 	ids := c.PostFormArray("recipient")
 	for idIndex := range ids {
 		id := ids[idIndex]
+
 		draft.selected[id] = true
 	}
 

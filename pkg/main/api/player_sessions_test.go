@@ -290,7 +290,11 @@ func TestContinueIsNotANewPlay(t *testing.T) {
 			false,
 			"select count() from play_sessions where resumed = 1",
 		) != 1 {
-		t.Fatalf("after continuing: %d plays, sessions %v", plays(), database.PlaySessionsSince(new(1)))
+		t.Fatalf(
+			"after continuing: %d plays, sessions %v",
+			plays(),
+			database.PlaySessionsSince(new(1)),
+		)
 	}
 
 	play("third123", "990") // finished

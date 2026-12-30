@@ -73,20 +73,22 @@ func ParseNZBContents(r io.Reader) (NZBContents, error) {
 			values := el.Attr
 			for valueIndex := range values {
 				a := values[valueIndex]
-				if a.Name.Local == "bytes" {
-					var n int64
+				if a.Name.Local != "bytes" {
+					continue
+				}
 
-					for _, c := range a.Value {
-						if c < '0' || c > '9' {
-							n = 0
-							break
-						}
+				var n int64
 
-						n = n*10 + int64(c-'0')
+				for _, c := range a.Value {
+					if c < '0' || c > '9' {
+						n = 0
+						break
 					}
 
-					out.Size += n
+					n = n*10 + int64(c-'0')
 				}
+
+				out.Size += n
 			}
 		}
 	}

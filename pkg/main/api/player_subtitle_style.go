@@ -130,6 +130,7 @@ func subStyleOf(user string) subStyle {
 
 	z := database.GetUserSetting(new(user), new(string(settingSubSize)))
 	items := subSizes
+
 	for itemIndex := range items {
 		x := items[itemIndex]
 		if x.Key == z {
@@ -137,7 +138,11 @@ func subStyleOf(user string) subStyle {
 		}
 	}
 
-	if p := database.GetUserSetting(new(user), new(string(settingSubPos))); p == "raised" || p == "top" {
+	if p := database.GetUserSetting(
+		new(user),
+		new(string(settingSubPos)),
+	); p == "raised" ||
+		p == "top" {
 		st.Pos = p
 	}
 
@@ -153,7 +158,10 @@ func assColour(css string) string {
 		return "&H00FFFFFF"
 	}
 
-	return logger.JoinStrings("&H00", strings.ToUpper(logger.JoinStrings(css[4:6], css[2:4], css[0:2])))
+	return logger.JoinStrings(
+		"&H00",
+		strings.ToUpper(logger.JoinStrings(css[4:6], css[2:4], css[0:2])),
+	)
 }
 
 func assTime(sec float64) string {
@@ -245,7 +253,10 @@ func burnSubFile(path string, sel playSel, start float64) (string, error) {
 	}
 
 	sum := sha1.Sum(fmt.Appendf(nil, "%s|%s|%.3f|%+v", path, sel.BurnSub, start, st))
-	out := filepath.Join(subCacheDir(), logger.JoinStrings("burn-", hex.EncodeToString(sum[:10]), ".ass"))
+	out := filepath.Join(
+		subCacheDir(),
+		logger.JoinStrings("burn-", hex.EncodeToString(sum[:10]), ".ass"),
+	)
 
 	if err := os.MkdirAll(subCacheDir(), 0o755); err != nil {
 		return "", err
@@ -284,7 +295,11 @@ func renderSubStyleSettings(setting func(string) string, save string) gomponents
 
 		return html.Div(
 			html.Class("col-sm-6 mb-3"),
-			html.Label(html.Class("form-label"), html.For(logger.JoinStrings("acc_", key)), gomponents.Text(label)),
+			html.Label(
+				html.Class("form-label"),
+				html.For(logger.JoinStrings("acc_", key)),
+				gomponents.Text(label),
+			),
 			html.Select(
 				html.Class("form-select"),
 				html.ID(logger.JoinStrings("acc_", key)),
@@ -305,6 +320,7 @@ func renderSubStyleSettings(setting func(string) string, save string) gomponents
 	// "normal" first: the default when nothing is set.
 	sizes := [][2]string{{"normal", t("Normal")}}
 	items := subSizes
+
 	for itemIndex := range items {
 		s := items[itemIndex]
 		if s.Key != "normal" {

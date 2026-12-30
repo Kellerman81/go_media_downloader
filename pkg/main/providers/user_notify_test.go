@@ -101,13 +101,29 @@ func TestNotifyUserChannels(t *testing.T) {
 	}
 
 	// Push without a recipient sends nothing; with one, to the account's topic.
-	NotifyUser(new("ann"), EventRequest, new("Request approved: A"), new("A was approved."), new(""))
+	NotifyUser(
+		new("ann"),
+		EventRequest,
+		new("Request approved: A"),
+		new("A was approved."),
+		new(""),
+	)
 
-	if err := database.SetUserSetting(new("ann"), new(PushTargetSetting), new("ann-topic")); err != nil {
+	if err := database.SetUserSetting(
+		new("ann"),
+		new(PushTargetSetting),
+		new("ann-topic"),
+	); err != nil {
 		t.Fatal(err)
 	}
 
-	NotifyUser(new("ann"), EventRequest, new("Request approved: B"), new("B was approved."), new(""))
+	NotifyUser(
+		new("ann"),
+		EventRequest,
+		new("Request approved: B"),
+		new("B was approved."),
+		new(""),
+	)
 
 	select {
 	case got := <-topics:
@@ -297,7 +313,11 @@ func TestPushFromTemplates(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := database.SetUserSetting(new("ann"), new(PushTargetSetting), new("ann-topic")); err != nil {
+	if err := database.SetUserSetting(
+		new("ann"),
+		new(PushTargetSetting),
+		new("ann-topic"),
+	); err != nil {
 		t.Fatal(err)
 	}
 

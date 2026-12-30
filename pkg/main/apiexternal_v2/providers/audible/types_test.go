@@ -2,9 +2,10 @@ package audible
 
 import (
 	"encoding/json"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"testing"
 	"time"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 func TestConvertProductChaptersFillsBothFieldSets(t *testing.T) {

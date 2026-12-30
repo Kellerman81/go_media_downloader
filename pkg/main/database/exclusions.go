@@ -164,10 +164,18 @@ func SearchExclusionCandidates(
 
 	listed := "0"
 	if len(lists) > 0 {
-		listed = logger.JoinStrings("EXISTS(SELECT 1 FROM ", ext.entries, " e WHERE e.", ext.entryFK, " = d.id AND e.listname COLLATE NOCASE IN (?", strings.Repeat(
-			",?",
-			len(lists)-1,
-		), "))")
+		listed = logger.JoinStrings(
+			"EXISTS(SELECT 1 FROM ",
+			ext.entries,
+			" e WHERE e.",
+			ext.entryFK,
+			" = d.id AND e.listname COLLATE NOCASE IN (?",
+			strings.Repeat(
+				",?",
+				len(lists)-1,
+			),
+			"))",
+		)
 	}
 
 	// The rows are found and cut to limit first; only those are checked
@@ -175,6 +183,7 @@ func SearchExclusionCandidates(
 	args := []any{kind, mediaGroup}
 	for listIndex := range lists {
 		l := lists[listIndex]
+
 		args = append(args, l)
 	}
 
@@ -220,7 +229,13 @@ func ExclusionTitle(kind string, dbID *uint) (title string, ok bool) {
 	rows := GetrowsN[string](
 		false,
 		1,
-		logger.JoinStrings("SELECT COALESCE(", ext.title, ", '') FROM ", ext.table, " WHERE id = ?"),
+		logger.JoinStrings(
+			"SELECT COALESCE(",
+			ext.title,
+			", '') FROM ",
+			ext.table,
+			" WHERE id = ?",
+		),
 		dbID,
 	)
 	if len(rows) == 0 {

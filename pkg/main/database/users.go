@@ -40,6 +40,8 @@ const (
 	FeatureApps          = "apps"          // log in from apps and devices (WebDAV, Jellyfin, Subsonic, OPDS)
 	FeatureUpload        = "upload"        // upload pictures into an album of its own, other files into upload_dir
 	FeatureShare         = "share"         // create temporary share links of what it may see
+	FeaturePhotoEdit     = "photoedit"     // save edited pictures and frames of live photos as new pictures
+	FeaturePhotoInfo     = "photoinfo"     // see the place and camera of pictures
 )
 
 // Features in the order the user page offers them.
@@ -51,6 +53,8 @@ var Features = []string{
 	FeatureApps,
 	FeatureUpload,
 	FeatureShare,
+	FeaturePhotoEdit,
+	FeaturePhotoInfo,
 }
 
 // RoleFeatures are the features a role pre-sets; each can then be switched
@@ -160,6 +164,7 @@ func UserActivities() map[string]UserActivity {
 	for rowIndex := range rows {
 		r := rows[rowIndex]
 		a := out[r.Username]
+
 		switch r.What {
 		case "plays":
 			a.Plays = r.N
@@ -229,6 +234,7 @@ func CheckPasswordRules(password string) error {
 
 	n := 0
 	hasList := []bool{lower, upper, digit, other}
+
 	for hasIndex := range hasList {
 		if hasList[hasIndex] {
 			n++
@@ -268,7 +274,8 @@ func validUser(u *User) error {
 		return ErrUserInvalid
 	}
 
-	if strings.EqualFold(u.Username, SystemAdmin) || logger.HasPrefixI(u.Username, SharePlayUser) {
+	if strings.EqualFold(u.Username, SystemAdmin) || logger.HasPrefixI(u.Username, SharePlayUser) ||
+		logger.HasPrefixI(u.Username, DeletedUser) {
 		return ErrUserReserved
 	}
 
@@ -305,7 +312,7 @@ func InsertUser(u *User, password string) error {
 		return err
 	}
 
-	u.ID, u.PasswordHash = uint(id), hash //nolint:gosec // row ids are positive
+	u.ID, u.PasswordHash = uint(id), hash // row ids are positive
 
 	return nil
 }
@@ -350,7 +357,8 @@ func SetUserPassword(id *uint, password string) error {
 	)
 }
 
-// DeleteUser removes an account and its second factor.
+// DeleteUser removes an account and its second factor, without its data
+// (DeleteAccount): for account requests, which have none.
 func DeleteUser(id *uint) error {
 	if err := DeleteUserTwoFactor(id); err != nil {
 		return err

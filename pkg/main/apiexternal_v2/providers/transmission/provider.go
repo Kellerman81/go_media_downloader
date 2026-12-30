@@ -430,7 +430,9 @@ func (p *Provider) sendRPC(
 	}
 
 	if p.username != "" && p.password != "" {
-		auth := base64.StdEncoding.EncodeToString([]byte(logger.JoinStrings(p.username, ":", p.password)))
+		auth := base64.StdEncoding.EncodeToString(
+			[]byte(logger.JoinStrings(p.username, ":", p.password)),
+		)
 
 		headers["Authorization"] = logger.JoinStrings("Basic ", auth)
 	}

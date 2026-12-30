@@ -51,7 +51,7 @@ func setAppMode(c *gin.Context) bool {
 	}
 
 	if p := c.Request.URL.Path; appMode(c) && c.Request.Method == http.MethodGet &&
-		(p == "/admin" || p == "/admin/" || p == "/") {
+		(p == "/admin" || p == "/admin/") {
 		c.Redirect(http.StatusFound, appHome)
 		c.Abort()
 

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
-
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
@@ -183,6 +182,7 @@ func missingEpisodesQualityOptions() []string {
 
 	for qualIndex := range quals {
 		qc := quals[qualIndex]
+
 		opts = append(opts, qc.Name)
 	}
 
@@ -196,7 +196,10 @@ const maxMissingEpisodeSearches = 100
 // HandleMissingEpisodes handles missing episodes finder requests.
 func HandleMissingEpisodes(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
-		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"))
+		c.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"),
+		)
 
 		return
 	}
@@ -276,13 +279,19 @@ func HandleMissingEpisodes(c *gin.Context) {
 		"dbserie_episodes.first_aired LIKE '0001-01-01%')"
 
 	if onlyAired {
-		queryWhere = logger.JoinStrings(queryWhere, " AND ("+unknownAired+" OR substr(dbserie_episodes.first_aired, 1, 10) <= ?)")
+		queryWhere = logger.JoinStrings(
+			queryWhere,
+			" AND ("+unknownAired+" OR substr(dbserie_episodes.first_aired, 1, 10) <= ?)",
+		)
 
 		queryArgs = append(queryArgs, time.Now().Format("2006-01-02"))
 	}
 
 	if dateRangeDays > 0 {
-		queryWhere = logger.JoinStrings(queryWhere, " AND ("+unknownAired+" OR substr(dbserie_episodes.first_aired, 1, 10) >= ?)")
+		queryWhere = logger.JoinStrings(
+			queryWhere,
+			" AND ("+unknownAired+" OR substr(dbserie_episodes.first_aired, 1, 10) >= ?)",
+		)
 
 		queryArgs = append(queryArgs, time.Now().AddDate(0, 0, -dateRangeDays).Format("2006-01-02"))
 	}
@@ -341,7 +350,10 @@ func HandleMissingEpisodes(c *gin.Context) {
 			jobEpisodes := toSearch
 
 			err := worker.Dispatch(
-				logger.JoinStrings("missing_episodes_search_", strconv.FormatInt(time.Now().UnixNano(), 10)),
+				logger.JoinStrings(
+					"missing_episodes_search_",
+					strconv.FormatInt(time.Now().UnixNano(), 10),
+				),
 				func(_ uint32, ctx context.Context) error {
 					res := triggerEpisodeDownloads(ctx, jobEpisodes, profile)
 					logger.Logtype("info", 0).
@@ -358,7 +370,10 @@ func HandleMissingEpisodes(c *gin.Context) {
 			if err != nil {
 				c.String(
 					http.StatusOK,
-					renderAlert(logger.JoinStrings("Failed to queue episode searches: ", err.Error()), "danger"),
+					renderAlert(
+						logger.JoinStrings("Failed to queue episode searches: ", err.Error()),
+						"danger",
+					),
 				)
 
 				return
@@ -429,11 +444,11 @@ func HandleMissingEpisodes(c *gin.Context) {
 		),
 		html.Tr(
 			html.Td(gomponents.Text("Series Scanned:")),
-			html.Td(gomponents.Text(fmt.Sprintf("%d", seriesScanned))),
+			html.Td(gomponents.Text(strconv.Itoa(seriesScanned))),
 		),
 		html.Tr(
 			html.Td(gomponents.Text("Missing Episodes:")),
-			html.Td(gomponents.Text(fmt.Sprintf("%d", totalMissing))),
+			html.Td(gomponents.Text(strconv.Itoa(totalMissing))),
 		),
 	}
 
@@ -462,7 +477,7 @@ func HandleMissingEpisodes(c *gin.Context) {
 					"SELECT season, episode, title FROM dbserie_episodes WHERE id = ?",
 					&missingEpisodes[limitIndex].DbserieEpisodeID)
 
-				if len(episodeDetails) <= 0 {
+				if len(episodeDetails) == 0 {
 					continue
 				}
 

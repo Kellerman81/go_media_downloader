@@ -11,9 +11,6 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
-// GetSettingsGeneral returns the general settings. Before a config is loaded
-// (startup, tests) it returns a zero-value config rather than nil: ~190 call
-// sites read fields off it directly, and a fresh value per call means no caller
 // TemplateUses are the references to the template of that kind ("path",
 // "downloader", "indexer", "list", "notification", "quality", "regex",
 // "scheduler") and name, in config order: where it is used.
@@ -37,14 +34,19 @@ func Issues() []string {
 
 	out := make([]string, 0, len(snap.issues))
 	items := snap.issues
+
 	for itemIndex := range items {
 		is := items[itemIndex]
+
 		out = append(out, is.msg)
 	}
 
 	return out
 }
 
+// GetSettingsGeneral returns the general settings. Before a config is loaded
+// (startup, tests) it returns a zero-value config rather than nil: ~190 call
+// sites read fields off it directly, and a fresh value per call means no caller
 // can mutate shared state through it.
 func GetSettingsGeneral() *GeneralConfig {
 	currentSnapshot := getCurrentConfig()
@@ -591,9 +593,12 @@ func AudiobookMetaSources() []string {
 
 	out := make([]string, 0, len(cfg.AudiobookMetaSourcePriority))
 	items := cfg.AudiobookMetaSourcePriority
+
 	for itemIndex := range items {
 		s := items[itemIndex]
+
 		s = strings.ToLower(strings.TrimSpace(s))
+
 		if slices.Contains(defaultAudiobookMetaSources, s) && !slices.Contains(out, s) {
 			out = append(out, s)
 		}

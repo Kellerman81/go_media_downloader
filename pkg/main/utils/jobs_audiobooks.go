@@ -10,7 +10,6 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/mediatype/audiobooks"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/parser_v2"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/structure"
 )
 
 var errNoFilesFoundForAudiobook = errors.New("no files found for audiobook")
@@ -21,14 +20,20 @@ func init() {
 
 func refreshAudiobooksWrapper(ctx context.Context, cfgp *config.MediaTypeConfig, data any) error {
 	if arr, ok := data.([]string); ok {
-		return refreshaudiobooks(ctx, cfgp, arr)
+		return refreshaudiobooks(ctx, cfgp, arr, false)
 	}
 
 	return nil
 }
 
 // refreshaudiobooks refreshes audiobook metadata by re-importing from Audnex for each ASIN.
-func refreshaudiobooks(ctx context.Context, cfgp *config.MediaTypeConfig, arr []string) error {
+// force re-reads entries updated within the last hour (manual refresh).
+func refreshaudiobooks(
+	ctx context.Context,
+	cfgp *config.MediaTypeConfig,
+	arr []string,
+	force bool,
+) error {
 	if len(arr) == 0 {
 		return nil
 	}
@@ -49,12 +54,12 @@ func refreshaudiobooks(ctx context.Context, cfgp *config.MediaTypeConfig, arr []
 			continue
 		}
 
-		_, errsub := importfeed.JobImportAudiobooks(
-			ctx, &arr[elementIndex],
-			cfgp,
-			listid,
-			false,
-		)
+		var errsub error
+		if force {
+			_, errsub = importfeed.JobRefreshAudiobooks(ctx, &arr[elementIndex], cfgp, listid)
+		} else {
+			_, errsub = importfeed.JobImportAudiobooks(ctx, &arr[elementIndex], cfgp, listid, false)
+		}
 		if errsub != nil {
 			err = errsub
 		}
@@ -85,12 +90,23 @@ func RefreshAudiobook(cfgp *config.MediaTypeConfig, id *string) error {
 			"select distinct dbaudiobooks.asin from dbaudiobooks inner join audiobooks on audiobooks.dbaudiobook_id = dbaudiobooks.id where dbaudiobooks.id = ?",
 			id,
 		),
+		true, // manual single refresh forces the metadata update
 	)
 }
 
 // RetagAudiobook re-writes audio tags for a single audiobook by its dbaudiobook ID.
 // It uses existing DB metadata (from the original Audnex import) rather than re-matching.
 func RetagAudiobook(ctx context.Context, cfgp *config.MediaTypeConfig, dbID *uint) error {
+	return RetagAudiobookFiles(ctx, cfgp, dbID, &RetagOptions{})
+}
+
+// RetagAudiobookFiles is RetagAudiobook with options.
+func RetagAudiobookFiles(
+	ctx context.Context,
+	cfgp *config.MediaTypeConfig,
+	dbID *uint,
+	opts *RetagOptions,
+) error {
 	// Get audiobook metadata from DB
 	var dbAudiobook database.Dbaudiobook
 
@@ -99,21 +115,15 @@ func RetagAudiobook(ctx context.Context, cfgp *config.MediaTypeConfig, dbID *uin
 	}
 
 	// Get file locations from audiobook_files
-	type fileRow struct {
-		Location    string `db:"location"`
-		TrackNumber uint16 `db:"track_number"`
-		DiscNumber  uint16 `db:"disc_number"`
-	}
-
-	files := database.StructscanT[fileRow](
+	files := database.StructscanT[retagFile](
 		false,
 		database.Getdatarow[uint](
 			false,
 			"SELECT count() FROM audiobook_files WHERE dbaudiobook_id = ?",
 			dbID,
 		),
-		"SELECT location, track_number, disc_number FROM audiobook_files WHERE dbaudiobook_id = ? ORDER BY disc_number, track_number",
-		dbID,
+		"SELECT id, COALESCE(location, '') AS location, COALESCE(track_number, 0) AS track_number, COALESCE(disc_number, 0) AS disc_number FROM audiobook_files WHERE dbaudiobook_id = ? AND (? = 0 OR audiobook_id = ?) ORDER BY disc_number, track_number",
+		dbID, &opts.EntryID, &opts.EntryID,
 	)
 	if len(files) == 0 {
 		return errNoFilesFoundForAudiobook
@@ -230,21 +240,7 @@ func RetagAudiobook(ctx context.Context, cfgp *config.MediaTypeConfig, dbID *uin
 
 	album.Tracks = tracks
 
-	// Determine embedArt and embedLyrics from config
-	embedArt := false
-
-	embedLyrics := false
-	for dataIndex := range cfgp.Data {
-		if cfgp.Data[dataIndex].EmbedArt {
-			embedArt = true
-		}
-
-		if cfgp.Data[dataIndex].EmbedLyrics {
-			embedLyrics = true
-		}
-	}
-
-	return structure.TagAlbumFiles(ctx, config.MediaTypeAudiobook, embedArt, embedLyrics, album)
+	return retagTracks(ctx, cfgp, "audiobook_files", album, files, opts)
 }
 
 // RetagAuthorAudiobooks re-writes audio tags for all audiobooks by a given dbauthor ID.

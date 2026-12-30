@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
@@ -48,7 +49,11 @@ func wizardCheckFolders(folders []wizardFolder, create bool) []string {
 		switch {
 		case os.IsNotExist(err) && create:
 			if err := os.MkdirAll(f.path, 0o755); err != nil {
-				problems = append(problems, logger.JoinStrings(label, ": can't be created (", err.Error(), ")"))
+				problems = append(
+					problems,
+					logger.JoinStrings(label, ": can't be created (", err.Error(), ")"),
+				)
+
 				continue
 			}
 
@@ -77,6 +82,7 @@ func wizardCheckFolders(folders []wizardFolder, create bool) []string {
 		for usedIndex := range used {
 			u := used[usedIndex]
 			other := filepath.Clean(u.path)
+
 			switch {
 			case other == clean:
 				problems = append(
@@ -158,10 +164,22 @@ func wizardDirVerdict(clientDir, importDir string) (msg, level string) {
 	case c == i || wizardInside(c, i):
 		return logger.JoinStrings("Matches the import folder ", importDir, "."), "success"
 	case visible:
-		return logger.JoinStrings("Downloads land in ", clientDir, ", but the group's import folder is ", importDir, ": the organizer won't find them. Set the client's category folder or the import path so they match."), "danger"
+		return logger.JoinStrings(
+			"Downloads land in ",
+			clientDir,
+			", but the group's import folder is ",
+			importDir,
+			": the organizer won't find them. Set the client's category folder or the import path so they match.",
+		), "danger"
 	}
 
-	return logger.JoinStrings("The client names the folder ", clientDir, ", which this app can't see. That's fine when it is the same folder as ", importDir, " mounted under another path (separate containers); otherwise downloads are never organized."), "warning"
+	return logger.JoinStrings(
+		"The client names the folder ",
+		clientDir,
+		", which this app can't see. That's fine when it is the same folder as ",
+		importDir,
+		" mounted under another path (separate containers); otherwise downloads are never organized.",
+	), "warning"
 }
 
 // HandleWizardCheckDownloadFolders asks the download client where each
@@ -179,9 +197,11 @@ func HandleWizardCheckDownloadFolders(c *gin.Context) {
 		c.String(
 			http.StatusOK,
 			renderAlert(
-				logger.JoinStrings("No download client was set up in this run (step ", fmt.Sprint(
-					wizStepDownloader,
-				), ")."),
+				logger.JoinStrings(
+					"No download client was set up in this run (step ",
+					strconv.Itoa(wizStepDownloader),
+					").",
+				),
 				"warning",
 			),
 		)
@@ -202,7 +222,9 @@ func HandleWizardCheckDownloadFolders(c *gin.Context) {
 		}
 
 		g := state.Groups[d.key]
-		category := strings.TrimSpace(c.PostForm(logger.JoinStrings("wizard_rec_", d.key, "_dlcat")))
+		category := strings.TrimSpace(
+			c.PostForm(logger.JoinStrings("wizard_rec_", d.key, "_dlcat")),
+		)
 
 		importDir := ""
 		if p := config.GetSettingsPath(g.ImportPath); p != nil {
@@ -226,7 +248,10 @@ func HandleWizardCheckDownloadFolders(c *gin.Context) {
 		rows = append(rows, html.Tr(
 			html.Td(
 				html.Strong(gomponents.Text(g.Name)),
-				html.Div(html.Class("small text-muted"), gomponents.Text(logger.JoinStrings("category: ", category))),
+				html.Div(
+					html.Class("small text-muted"),
+					gomponents.Text(logger.JoinStrings("category: ", category)),
+				),
 			),
 			html.Td(result),
 		))
@@ -239,7 +264,11 @@ func HandleWizardCheckDownloadFolders(c *gin.Context) {
 			html.THead(
 				html.Tr(
 					html.Th(gomponents.Text("Group")),
-					html.Th(gomponents.Text(logger.JoinStrings("Where ", dl.Name, " puts finished downloads"))),
+					html.Th(
+						gomponents.Text(
+							logger.JoinStrings("Where ", dl.Name, " puts finished downloads"),
+						),
+					),
 				),
 			),
 			html.TBody(gomponents.Group(rows)),
@@ -269,7 +298,10 @@ func HandleWizardRunJob(c *gin.Context) {
 		c.String(
 			http.StatusOK,
 			renderComponentToString(
-				html.Span(html.Class(logger.JoinStrings("small text-", level)), gomponents.Text(msg)),
+				html.Span(
+					html.Class(logger.JoinStrings("small text-", level)),
+					gomponents.Text(msg),
+				),
 			),
 		)
 	}
@@ -310,10 +342,14 @@ func HandleWizardRunJob(c *gin.Context) {
 		return
 	}
 
-	err := worker.Dispatch(logger.JoinStrings(job, "_", cfgName), func(key uint32, ctx context.Context) error {
-		// force: an explicit click runs even while the scheduler is off.
-		return utils.SingleJobs(ctx, job, cfgName, "", true, key)
-	}, "Data")
+	err := worker.Dispatch(
+		logger.JoinStrings(job, "_", cfgName),
+		func(key uint32, ctx context.Context) error {
+			// force: an explicit click runs even while the scheduler is off.
+			return utils.SingleJobs(ctx, job, cfgName, "", true, key)
+		},
+		"Data",
+	)
 	if err != nil {
 		status(logger.JoinStrings("Failed to start: ", err.Error()), "danger")
 
@@ -383,6 +419,7 @@ func renderWizardNextSteps(state wizardState, csrfToken string) gomponents.Node 
 
 		buttons := make([]gomponents.Node, 0, len(wizardFinishJobs))
 		values := wizardFinishJobs
+
 		for valueIndex := range values {
 			j := values[valueIndex]
 			if slices.Contains(jobs, j.job) {

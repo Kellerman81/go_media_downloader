@@ -40,16 +40,7 @@ type tmdbSeriesSearchResult struct {
 }
 
 type tmdbMovieDetails struct {
-	ReleaseDates *struct {
-		Results []struct {
-			Country      string `json:"iso_3166_1"`
-			ReleaseDates []struct {
-				Certification string `json:"certification"`
-				ReleaseDate   string `json:"release_date"`
-				Type          int    `json:"type"`
-			} `json:"release_dates"`
-		} `json:"results"`
-	} `json:"release_dates,omitempty"`
+	ReleaseDates        *tmdbMovieDetailsReleaseDates      `json:"release_dates,omitempty"`
 	ID                  int                                `json:"id"`
 	IMDbID              string                             `json:"imdb_id"`
 	Title               string                             `json:"title"`
@@ -79,6 +70,21 @@ type tmdbMovieDetails struct {
 	Similar             *tmdbMovieResults                  `json:"similar"`
 }
 
+type tmdbMovieDetailsReleaseDates struct {
+	Results []tmdbMovieDetailsReleaseDatesResults `json:"results"`
+}
+
+type tmdbMovieDetailsReleaseDatesResults struct {
+	Country      string                                            `json:"iso_3166_1"`
+	ReleaseDates []tmdbMovieDetailsReleaseDatesResultsReleaseDates `json:"release_dates"`
+}
+
+type tmdbMovieDetailsReleaseDatesResultsReleaseDates struct {
+	Certification string `json:"certification"`
+	ReleaseDate   string `json:"release_date"`
+	Type          int    `json:"type"`
+}
+
 // tmdbMovieResults and tmdbSeriesResults are a page of titles appended to
 // the details (recommendations, similar).
 type tmdbMovieResults struct {
@@ -90,39 +96,43 @@ type tmdbSeriesResults struct {
 }
 
 type tmdbSeriesDetails struct {
-	ContentRatings *struct {
-		Results []struct {
-			Country string `json:"iso_3166_1"`
-			Rating  string `json:"rating"`
-		} `json:"results"`
-	} `json:"content_ratings,omitempty"`
-	ID                  int                        `json:"id"`
-	Name                string                     `json:"name"`
-	OriginalName        string                     `json:"original_name"`
-	OriginalLanguage    string                     `json:"original_language"`
-	Overview            string                     `json:"overview"`
-	FirstAirDate        string                     `json:"first_air_date"`
-	LastAirDate         string                     `json:"last_air_date"`
-	Status              string                     `json:"status"`
-	Type                string                     `json:"type"`
-	NumberOfSeasons     int                        `json:"number_of_seasons"`
-	NumberOfEpisodes    int                        `json:"number_of_episodes"`
-	EpisodeRunTime      []int                      `json:"episode_run_time"`
-	VoteAverage         float64                    `json:"vote_average"`
-	VoteCount           int                        `json:"vote_count"`
-	Popularity          float64                    `json:"popularity"`
-	PosterPath          string                     `json:"poster_path"`
-	BackdropPath        string                     `json:"backdrop_path"`
-	Homepage            string                     `json:"homepage"`
-	Genres              []tmdbGenre                `json:"genres"`
-	Networks            []tmdbNetwork              `json:"networks"`
-	ProductionCompanies []tmdbProductionCompany    `json:"production_companies"`
-	Seasons             []tmdbSeason               `json:"seasons"`
-	AlternativeTitles   *tmdbAlternativeTitlesResp `json:"alternative_titles"`
-	Credits             *tmdbCredits               `json:"credits"`
-	ExternalIDs         *tmdbExternalIDs           `json:"external_ids"`
-	Recommendations     *tmdbSeriesResults         `json:"recommendations"`
-	Similar             *tmdbSeriesResults         `json:"similar"`
+	ContentRatings      *tmdbSeriesDetailsContentRatings `json:"content_ratings,omitempty"`
+	ID                  int                              `json:"id"`
+	Name                string                           `json:"name"`
+	OriginalName        string                           `json:"original_name"`
+	OriginalLanguage    string                           `json:"original_language"`
+	Overview            string                           `json:"overview"`
+	FirstAirDate        string                           `json:"first_air_date"`
+	LastAirDate         string                           `json:"last_air_date"`
+	Status              string                           `json:"status"`
+	Type                string                           `json:"type"`
+	NumberOfSeasons     int                              `json:"number_of_seasons"`
+	NumberOfEpisodes    int                              `json:"number_of_episodes"`
+	EpisodeRunTime      []int                            `json:"episode_run_time"`
+	VoteAverage         float64                          `json:"vote_average"`
+	VoteCount           int                              `json:"vote_count"`
+	Popularity          float64                          `json:"popularity"`
+	PosterPath          string                           `json:"poster_path"`
+	BackdropPath        string                           `json:"backdrop_path"`
+	Homepage            string                           `json:"homepage"`
+	Genres              []tmdbGenre                      `json:"genres"`
+	Networks            []tmdbNetwork                    `json:"networks"`
+	ProductionCompanies []tmdbProductionCompany          `json:"production_companies"`
+	Seasons             []tmdbSeason                     `json:"seasons"`
+	AlternativeTitles   *tmdbAlternativeTitlesResp       `json:"alternative_titles"`
+	Credits             *tmdbCredits                     `json:"credits"`
+	ExternalIDs         *tmdbExternalIDs                 `json:"external_ids"`
+	Recommendations     *tmdbSeriesResults               `json:"recommendations"`
+	Similar             *tmdbSeriesResults               `json:"similar"`
+}
+
+type tmdbSeriesDetailsContentRatings struct {
+	Results []tmdbSeriesDetailsContentRatingsResults `json:"results"`
+}
+
+type tmdbSeriesDetailsContentRatingsResults struct {
+	Country string `json:"iso_3166_1"`
+	Rating  string `json:"rating"`
 }
 
 type tmdbGenre struct {
@@ -380,9 +390,11 @@ func convertMovieDetails(tmdb *tmdbMovieDetails) *apiexternal_v2.MovieDetails {
 		for itemIndex := range items {
 			r := items[itemIndex]
 			values := r.ReleaseDates
+
 			for valueIndex := range values {
 				d := values[valueIndex]
 				day := d.ReleaseDate[:min(len(d.ReleaseDate), 10)]
+
 				if len(day) != 10 {
 					continue
 				}
@@ -408,6 +420,7 @@ func convertMovieDetails(tmdb *tmdbMovieDetails) *apiexternal_v2.MovieDetails {
 		for entryIndex := range entries {
 			r := entries[entryIndex]
 			items2 := r.ReleaseDates
+
 			for items2Index := range items2 {
 				d := items2[items2Index]
 				if c := strings.TrimSpace(d.Certification); c != "" {

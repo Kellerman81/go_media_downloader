@@ -18,7 +18,7 @@ func freeDiskSpace(path string) int64 {
 		return -1
 	}
 
-	//nolint:gosec // conversions vary by platform (Bavail types differ)
+	// conversions vary by platform (Bavail types differ)
 	return int64(st.Bavail) * statfsBlockSize(&st)
 }
 
@@ -38,8 +38,8 @@ func DiskUsage(path string) (free, total uint64, err error) {
 		return 0, 0, err
 	}
 
-	bs := uint64(statfsBlockSize(&st)) //nolint:gosec // block size is positive
+	bs := uint64(statfsBlockSize(&st)) // block size is positive
 
-	//nolint:gosec,unconvert // Bavail/Blocks types vary by platform
+	//nolint:unconvert // Bavail/Blocks types vary by platform
 	return uint64(st.Bavail) * bs, uint64(st.Blocks) * bs, nil
 }

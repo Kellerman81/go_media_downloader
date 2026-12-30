@@ -104,7 +104,8 @@ func TestImportAudiobooksByAuthorThroughMock(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if book.Title != "The Mock Recording" || book.Desc == "" || book.Pub != "Mock Audio" ||
+				if book.Title != "The Mock Recording" || book.Desc == "" ||
+					book.Pub != "Mock Audio" ||
 					book.Runtime != 180 ||
 					book.Chapters != 5 ||
 					book.Series != "The Mock Tapes" {
@@ -201,8 +202,18 @@ func TestAddBookSeries(t *testing.T) {
 	cfgp := &config.MediaTypeConfig{}
 
 	items := []apiexternal_v2.BookSearchResult{
-		{Title: "The Pillars of the Earth", ISBN13: "9780451166890", SeriesName: "Kingsbridge", SeriesPosition: "1"},
-		{Title: "World Without End", ISBN13: "9780451228550", SeriesName: "kingsbridge", SeriesPosition: "2"},
+		{
+			Title:          "The Pillars of the Earth",
+			ISBN13:         "9780451166890",
+			SeriesName:     "Kingsbridge",
+			SeriesPosition: "1",
+		},
+		{
+			Title:          "World Without End",
+			ISBN13:         "9780451228550",
+			SeriesName:     "kingsbridge",
+			SeriesPosition: "2",
+		},
 		{Title: "Never", ISBN13: "9780593300015"},
 	}
 	for itemIndex := range items {
@@ -278,8 +289,16 @@ func TestTranslateBook(t *testing.T) {
 
 	cfgp := config.GetSettingsMedia("book_Books")
 	items := []apiexternal_v2.BookSearchResult{
-		{ID: "/works/OL1914022W", Title: "The Pillars of the Earth", ProviderType: apiexternal_v2.ProviderOpenLibrary},
-		{ID: "/works/OL1914053W", Title: "Eye of the Needle", ProviderType: apiexternal_v2.ProviderOpenLibrary},
+		{
+			ID:           "/works/OL1914022W",
+			Title:        "The Pillars of the Earth",
+			ProviderType: apiexternal_v2.ProviderOpenLibrary,
+		},
+		{
+			ID:           "/works/OL1914053W",
+			Title:        "Eye of the Needle",
+			ProviderType: apiexternal_v2.ProviderOpenLibrary,
+		},
 	}
 	for itemIndex := range items {
 		b := items[itemIndex]
@@ -516,5 +535,25 @@ func TestAddFoundBook(t *testing.T) {
 
 	if id := AddFoundBook(context.Background(), "Unbekanntes Buch", "", cfgp, 0); id != 0 {
 		t.Errorf("without author: %d", id)
+	}
+}
+
+// TestSeriesSearchHits: a series search keeps books naming the series and
+// books by their authors, not others that merely share a word.
+func TestSeriesSearchHits(t *testing.T) {
+	books := []apiexternal_v2.BookSearchResult{
+		{Title: "Mistborn: The Final Empire", Authors: []string{"Brandon Sanderson"}},
+		{Title: "The Well of Ascension", Authors: []string{"Brandon Sanderson"}},
+		{Title: "Mistborn Cookbook", Authors: []string{"Fan Writer"}},
+		{Title: "Unrelated", Authors: []string{"Someone"}},
+	}
+
+	got := seriesSearchHits(books, "Mistborn")
+	if len(got) != 3 || got[2].Title != "Mistborn Cookbook" {
+		t.Errorf("kept %+v", got)
+	}
+
+	if got := seriesSearchHits([]apiexternal_v2.BookSearchResult{{Title: "Other"}}, "Mistborn"); len(got) != 0 {
+		t.Errorf("kept %+v without any book naming the series", got)
 	}
 }

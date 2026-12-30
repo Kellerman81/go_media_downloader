@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
-
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
@@ -135,7 +134,8 @@ func bestAcoustIDMatch(matches []apiexternal_v2.RecordingMatch) *apiexternal_v2.
 	var best *apiexternal_v2.RecordingMatch
 
 	for matchIndex := range matches {
-		if matches[matchIndex].Score >= acoustIDMinScore && (best == nil || matches[matchIndex].Score > best.Score) {
+		if matches[matchIndex].Score >= acoustIDMinScore &&
+			(best == nil || matches[matchIndex].Score > best.Score) {
 			best = &matches[matchIndex]
 		}
 	}

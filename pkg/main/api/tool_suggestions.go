@@ -190,6 +190,7 @@ func renderSuggestionRuns() gomponents.Node {
 	for kindIndex := range kinds {
 		kind := kinds[kindIndex]
 		run := state.Runs[kind]
+
 		if run == nil {
 			sections = append(sections, html.Div(html.Class("mb-4"),
 				html.H5(gomponents.Text(labels[kind])),
@@ -207,17 +208,26 @@ func renderSuggestionRuns() gomponents.Node {
 			}
 		}
 
-		profile := []string{}
+		profile := make([]string, 0)
 		if len(run.TopGenres) > 0 {
-			profile = append(profile, logger.JoinStrings("genres: ", logger.JoinStringsSep(run.TopGenres, ", ")))
+			profile = append(
+				profile,
+				logger.JoinStrings("genres: ", logger.JoinStringsSep(run.TopGenres, ", ")),
+			)
 		}
 
 		if len(run.TopPeople) > 0 {
-			profile = append(profile, logger.JoinStrings("cast: ", logger.JoinStringsSep(run.TopPeople, ", ")))
+			profile = append(
+				profile,
+				logger.JoinStrings("cast: ", logger.JoinStringsSep(run.TopPeople, ", ")),
+			)
 		}
 
 		if len(run.TopCompanies) > 0 {
-			profile = append(profile, logger.JoinStrings("studios: ", logger.JoinStringsSep(run.TopCompanies, ", ")))
+			profile = append(
+				profile,
+				logger.JoinStrings("studios: ", logger.JoinStringsSep(run.TopCompanies, ", ")),
+			)
 		}
 
 		info := logger.JoinStrings(run.Updated.Format(
@@ -226,7 +236,12 @@ func renderSuggestionRuns() gomponents.Node {
 			run.Seeds,
 		), " titles in the database")
 		if run.Companies > 0 {
-			info = logger.JoinStrings(info, " · studios loaded for ", strconv.Itoa(run.Companies), " titles")
+			info = logger.JoinStrings(
+				info,
+				" · studios loaded for ",
+				strconv.Itoa(run.Companies),
+				" titles",
+			)
 		}
 
 		cards := make([]gomponents.Node, 0, len(run.Items))
@@ -297,13 +312,18 @@ func renderSuggestionCard(s *suggest.Candidate, opts []gomponents.Node) gomponen
 
 	badges := make([]gomponents.Node, 0, len(s.Sources)+1)
 	srcs := s.Sources
+
 	for sourceIndex := range srcs {
 		src := srcs[sourceIndex]
+
 		badges = append(
 			badges,
 			html.Span(
 				html.Class(
-					logger.JoinStrings("badge ", map[bool]string{true: "bg-warning text-dark", false: "bg-secondary"}[src == "upcoming"]),
+					logger.JoinStrings(
+						"badge ",
+						map[bool]string{true: "bg-warning text-dark", false: "bg-secondary"}[src == "upcoming"],
+					),
 				),
 				gomponents.Text(suggestionSourceLabels[src]),
 			),
@@ -328,9 +348,14 @@ func renderSuggestionCard(s *suggest.Candidate, opts []gomponents.Node) gomponen
 			links,
 			html.A(
 				html.Href(
-					logger.JoinStrings("https://www.themoviedb.org/", map[bool]string{true: "movie", false: "tv"}[s.Kind == "movie"], "/", strconv.Itoa(
-						s.TMDB,
-					)),
+					logger.JoinStrings(
+						"https://www.themoviedb.org/",
+						map[bool]string{true: "movie", false: "tv"}[s.Kind == "movie"],
+						"/",
+						strconv.Itoa(
+							s.TMDB,
+						),
+					),
 				),
 				html.Target("_blank"),
 				html.Rel("noopener"),

@@ -157,6 +157,10 @@ func TestPrecacheMediaFiles(t *testing.T) {
 	}
 
 	movies := append(mediaGroup("Selected"), mediaGroup("Other")...)
+	// A second list: the queries take one placeholder per list name.
+	movies[0].Lists = append(movies[0].Lists, config.MediaListsConfig{
+		Name: "Selected Extra", TemplateList: "listA", TemplateQuality: "HD", Enabled: true,
+	})
 	movies[0].Precache = []string{
 		config.PrecacheCovers,
 		config.PrecacheSprites,
@@ -196,14 +200,29 @@ func TestPrecacheMediaFiles(t *testing.T) {
 		args  []any
 	}{
 		{"INSERT INTO dbmovies (id, title) VALUES (1, 'Selected'), (2, 'Other')", nil},
-		{"INSERT INTO movies (id, dbmovie_id, listname) VALUES (1, 1, 'Selected List'), (2, 2, 'Other List')", nil},
-		{"INSERT INTO movie_files (id, movie_id, dbmovie_id, location) VALUES (1, 1, 1, ?), (2, 2, 2, ?)", []any{selected, unselected}},
+		{
+			"INSERT INTO movies (id, dbmovie_id, listname) VALUES (1, 1, 'Selected List'), (2, 2, 'Other List')",
+			nil,
+		},
+		{
+			"INSERT INTO movie_files (id, movie_id, dbmovie_id, location) VALUES (1, 1, 1, ?), (2, 2, 2, ?)",
+			[]any{selected, unselected},
+		},
 		{"INSERT INTO dbalbums (id, title) VALUES (1, 'Album')", nil},
 		{"INSERT INTO albums (id, dbalbum_id, listname) VALUES (1, 1, 'Songs List')", nil},
-		{"INSERT INTO album_files (id, album_id, dbalbum_id, location, dbtrack_id) VALUES (1, 1, 1, ?, NULL)", []any{song}},
-		{"INSERT INTO pictures (id, media_group, location, file_size) VALUES (1, 'Photos', ?, 16777216)", []any{picture}},
+		{
+			"INSERT INTO album_files (id, album_id, dbalbum_id, location, dbtrack_id) VALUES (1, 1, 1, ?, NULL)",
+			[]any{song},
+		},
+		{
+			"INSERT INTO pictures (id, media_group, location, file_size) VALUES (1, 'Photos', ?, 16777216)",
+			[]any{picture},
+		},
 		{"INSERT INTO picture_faces (id, picture_id, box) VALUES (1, 1, '0.2,0.2,0.8,0.8')", nil},
-		{"INSERT INTO games (id, media_group, system, title, location, cover) VALUES (1, 'Games', 'nes', 'Game', 'game.nes', ?)", []any{picture}},
+		{
+			"INSERT INTO games (id, media_group, system, title, location, cover) VALUES (1, 'Games', 'nes', 'Game', 'game.nes', ?)",
+			[]any{picture},
+		},
 	}
 	for itemIndex := range items {
 		q := items[itemIndex]

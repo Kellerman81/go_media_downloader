@@ -173,6 +173,7 @@ func (p *Provider) queryURL(
 	addb []byte,
 ) (string, bool) {
 	var cats string
+
 	if indexerid >= 0 && indexerid < len(cfgqual.Indexer) {
 		cats = cfgqual.Indexer[indexerid].CategoriesIndexer
 	}

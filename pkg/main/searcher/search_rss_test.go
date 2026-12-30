@@ -13,7 +13,10 @@ func TestPickRSSSeasonSeries(t *testing.T) {
 	rows := func() []database.DbstaticTwoUint {
 		out := make([]database.DbstaticTwoUint, 55)
 		for outIndex := range out {
-			out[outIndex] = database.DbstaticTwoUint{Num1: uint(outIndex + 1), Num2: uint(outIndex + 100)}
+			out[outIndex] = database.DbstaticTwoUint{
+				Num1: uint(outIndex + 1),
+				Num2: uint(outIndex + 100),
+			}
 		}
 
 		return out

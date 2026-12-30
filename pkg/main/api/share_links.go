@@ -290,8 +290,10 @@ func renderShares(c *gin.Context, csrf, owner string, showExpired bool) gomponen
 		details := libKindLabel(s.Kind)
 		if s.Kind != shareKindPictures {
 			mode := t("Download")
-			if selection, ok := mediaShareOf(s); ok && selection.Mode == sharePlayerMode {
+			if selection, ok := mediaShareOf(s); ok && !selection.downloads() {
 				mode = t("Play or read in browser")
+			} else if ok && selection.plays(libKindByType(s.Kind)) {
+				mode = t("Play and download")
 			}
 
 			details = logger.JoinStrings(details, " · ", mode)
@@ -304,14 +306,22 @@ func renderShares(c *gin.Context, csrf, owner string, showExpired bool) gomponen
 				html.Div(
 					html.Class("small text-muted"),
 					gomponents.Text(
-						logger.JoinStrings(details, " · ", s.CreatedBy, " · ", shortTime(s.CreatedAt)),
+						logger.JoinStrings(
+							details,
+							" · ",
+							s.CreatedBy,
+							" · ",
+							shortTime(s.CreatedAt),
+						),
 					),
 				),
 			),
 			html.Td(
 				html.Class("small text-nowrap"),
 				state,
-				gomponents.Text(logger.JoinStrings(" ", s.Expires().Local().Format("2006-01-02 15:04"))),
+				gomponents.Text(
+					logger.JoinStrings(" ", s.Expires().Local().Format("2006-01-02 15:04")),
+				),
 			),
 			html.Td(
 				html.Class("text-center"),
@@ -408,7 +418,12 @@ var e = document.getElementById('shareNoActive'); if (e) { e.classList.toggle('d
 		)),
 		gomponents.If(active == 0, html.P(
 			html.ID("shareNoActive"),
-			html.Class(logger.JoinStrings("text-muted mb-2", map[bool]string{true: " d-none", false: ""}[showExpired])),
+			html.Class(
+				logger.JoinStrings(
+					"text-muted mb-2",
+					map[bool]string{true: " d-none", false: ""}[showExpired],
+				),
+			),
 			gomponents.Text(t("No active links.")),
 		)),
 		shareTable(rows, active == 0, showExpired),
@@ -586,13 +601,7 @@ func HandleSharePage(c *gin.Context) {
 		return
 	}
 
-	if selection.Mode == sharePlayerMode {
-		if selection.FileID == 0 {
-			sharePlaylistPage(c, s, k, selection)
-
-			return
-		}
-
+	if selection.Mode == sharePlayerMode && selection.FileID != 0 {
 		if playback := loadSharePlayback(s, k, selection); playback != nil {
 			sharePlayerPage(c, playback)
 		} else {
@@ -607,7 +616,7 @@ func HandleSharePage(c *gin.Context) {
 		return
 	}
 
-	shareDownloadPage(c, s, k, selection)
+	shareFilesPage(c, s, k, selection)
 }
 
 // HandleSharePassword checks a link's password (POST /share/:token).
@@ -628,7 +637,11 @@ func HandleSharePassword(c *gin.Context) {
 		return
 	}
 
-	if !checkSharedPassword(logger.JoinStrings("share:", s.Token), s.PasswordHash, c.PostForm("password")) {
+	if !checkSharedPassword(
+		logger.JoinStrings("share:", s.Token),
+		s.PasswordHash,
+		c.PostForm("password"),
+	) {
 		loginLimiter.fail(ip, now)
 		sharePasswordForm(c, http.StatusUnauthorized, t("Wrong password"))
 
@@ -758,10 +771,15 @@ func publicLanguagePicker(c *gin.Context) gomponents.Node {
 	}
 
 	option := func(value, label string) gomponents.Node {
-		return html.Option(html.Value(value), gomponents.If(value == picked, html.Selected()), gomponents.Text(label))
+		return html.Option(
+			html.Value(value),
+			gomponents.If(value == picked, html.Selected()),
+			gomponents.Text(label),
+		)
 	}
 
 	opts := make([]gomponents.Node, 0, 1+len(languages))
+
 	opts = append(opts, option("auto", t("Like the browser")))
 
 	for langIndex := range languages {
@@ -857,6 +875,20 @@ func HandleShareZip(c *gin.Context) {
 		return
 	}
 
+	// A gallery link has no media kind (k is nil for it): it was refused
+	// below before its own ZIP was reached.
+	if s.Kind == shareKindPictures {
+		if !shareUnlocked(c, s) {
+			c.Redirect(http.StatusSeeOther, logger.JoinStrings("/share/", s.Token))
+
+			return
+		}
+
+		sharePhotosZip(c, s)
+
+		return
+	}
+
 	selection, valid := mediaShareOf(s)
 	if k == nil || !valid || selection.Mode == sharePlayerMode {
 		c.AbortWithStatus(http.StatusNotFound)
@@ -866,12 +898,6 @@ func HandleShareZip(c *gin.Context) {
 
 	if !shareUnlocked(c, s) {
 		c.Redirect(http.StatusSeeOther, logger.JoinStrings("/share/", s.Token))
-
-		return
-	}
-
-	if s.Kind == shareKindPictures {
-		sharePhotosZip(c, s)
 
 		return
 	}
@@ -901,7 +927,10 @@ func HandleShareZip(c *gin.Context) {
 	}
 
 	c.Header("Content-Type", "application/zip")
-	c.Header("Content-Disposition", attachment(logger.JoinStrings(logger.StringToSlug(s.Title), ".zip")))
+	c.Header(
+		"Content-Disposition",
+		attachment(logger.JoinStrings(logger.StringToSlug(s.Title), ".zip")),
+	)
 	c.Status(http.StatusOK)
 
 	zw := zip.NewWriter(c.Writer)
@@ -909,6 +938,7 @@ func HandleShareZip(c *gin.Context) {
 	for fileIndex := range files {
 		f := files[fileIndex]
 		name, err := filepath.Rel(base, f.Location)
+
 		if err != nil || strings.HasPrefix(name, "..") {
 			name = filepath.Base(f.Location)
 		}

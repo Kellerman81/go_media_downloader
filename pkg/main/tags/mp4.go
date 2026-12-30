@@ -157,7 +157,7 @@ func readMoov(f *os.File) ([]byte, error) {
 				return nil, err
 			}
 
-			size = int64(binary.BigEndian.Uint64(ext[:])) //nolint:gosec // bounded below
+			size = int64(binary.BigEndian.Uint64(ext[:])) // bounded below
 			headerLen = 16
 
 		case 0: // box extends to EOF
@@ -465,7 +465,7 @@ func parseIlst(ilst []byte, tags *AudioTags, withCover bool) {
 			}
 
 		case "covr":
-			if !withCover || len(value) <= 0 {
+			if !withCover || len(value) == 0 {
 				break
 			}
 
@@ -579,7 +579,10 @@ func (*MP4Handler) WriteTags(ctx context.Context, fpath string, tags *AudioTags)
 	// carried over and added natively after the remux (see writeMP4Freeform).
 	existingFreeform, existingOther, err := readMP4IlstAtoms(fpath)
 	if err != nil {
-		return &ErrWriteFailed{Path: fpath, Reason: logger.JoinStrings("reading existing metadata: ", err.Error())}
+		return &ErrWriteFailed{
+			Path:   fpath,
+			Reason: logger.JoinStrings("reading existing metadata: ", err.Error()),
+		}
 	}
 
 	args := []string{"-y", "-loglevel", "error", "-i", fpath}
@@ -601,7 +604,10 @@ func (*MP4Handler) WriteTags(ctx context.Context, fpath string, tags *AudioTags)
 	if len(tags.Chapters) > 0 {
 		meta, cerr := os.CreateTemp("", "chapters-*.txt")
 		if cerr != nil {
-			return &ErrWriteFailed{Path: fpath, Reason: logger.JoinStrings("chapter list: ", cerr.Error())}
+			return &ErrWriteFailed{
+				Path:   fpath,
+				Reason: logger.JoinStrings("chapter list: ", cerr.Error()),
+			}
 		}
 
 		defer os.Remove(meta.Name())
@@ -612,7 +618,10 @@ func (*MP4Handler) WriteTags(ctx context.Context, fpath string, tags *AudioTags)
 		}
 
 		if cerr != nil {
-			return &ErrWriteFailed{Path: fpath, Reason: logger.JoinStrings("chapter list: ", cerr.Error())}
+			return &ErrWriteFailed{
+				Path:   fpath,
+				Reason: logger.JoinStrings("chapter list: ", cerr.Error()),
+			}
 		}
 
 		chapterInput = "1"
@@ -709,20 +718,29 @@ func (*MP4Handler) WriteTags(ctx context.Context, fpath string, tags *AudioTags)
 	if err != nil {
 		os.Remove(out)
 
-		return &ErrWriteFailed{Path: fpath, Reason: logger.JoinStrings("reading remuxed metadata: ", err.Error())}
+		return &ErrWriteFailed{
+			Path:   fpath,
+			Reason: logger.JoinStrings("reading remuxed metadata: ", err.Error()),
+		}
 	}
 
 	atoms := append(mergeMP4Freeform(existingFreeform, tags), dropped...)
 	if err := writeMP4Freeform(out, atoms); err != nil {
 		os.Remove(out)
 
-		return &ErrWriteFailed{Path: fpath, Reason: logger.JoinStrings("writing freeform metadata: ", err.Error())}
+		return &ErrWriteFailed{
+			Path:   fpath,
+			Reason: logger.JoinStrings("writing freeform metadata: ", err.Error()),
+		}
 	}
 
 	if err := os.Rename(out, fpath); err != nil {
 		os.Remove(out)
 
-		return &ErrWriteFailed{Path: fpath, Reason: logger.JoinStrings("replacing original: ", err.Error())}
+		return &ErrWriteFailed{
+			Path:   fpath,
+			Reason: logger.JoinStrings("replacing original: ", err.Error()),
+		}
 	}
 
 	return nil

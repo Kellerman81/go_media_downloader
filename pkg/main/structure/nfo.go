@@ -37,6 +37,7 @@ func idsFromNfo(m *database.ParseInfo, fpath string, isType uint) bool {
 	for nfoIndex := range nfos {
 		nfo := nfos[nfoIndex]
 		text := readNfo(nfo)
+
 		if text == "" {
 			continue
 		}
@@ -47,17 +48,22 @@ func idsFromNfo(m *database.ParseInfo, fpath string, isType uint) bool {
 			}
 		}
 
-		if isType == config.MediaTypeSeries && m.Tvdb == "" {
-			if sm := nfoTvdbRe.FindStringSubmatch(text); sm != nil {
-				ids := sm[1:]
-				for idIndex := range ids {
-					id := ids[idIndex]
-					if id != "" {
-						m.Tvdb, found = id, true
+		if isType != config.MediaTypeSeries || m.Tvdb != "" {
+			continue
+		}
 
-						break
-					}
-				}
+		sm := nfoTvdbRe.FindStringSubmatch(text)
+		if sm == nil {
+			continue
+		}
+
+		ids := sm[1:]
+		for idIndex := range ids {
+			id := ids[idIndex]
+			if id != "" {
+				m.Tvdb, found = id, true
+
+				break
 			}
 		}
 	}

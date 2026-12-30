@@ -24,9 +24,15 @@ func (p *Provider) Playlists(
 		return nil, err
 	}
 
-	return p.items(ctx, serverURL, apiKey, logger.JoinStrings("/Users/", url.PathEscape(uid), "/Items"), url.Values{
-		"Recursive": {"true"}, "IncludeItemTypes": {"Playlist"},
-	})
+	return p.items(
+		ctx,
+		serverURL,
+		apiKey,
+		logger.JoinStrings("/Users/", url.PathEscape(uid), "/Items"),
+		url.Values{
+			"Recursive": {"true"}, "IncludeItemTypes": {"Playlist"},
+		},
+	)
 }
 
 // PlaylistItems are the entries of a playlist (with PlaylistItemID and the
@@ -64,9 +70,12 @@ func (p *Provider) CreatePlaylist(
 		return err
 	}
 
-	body, _ := json.Marshal(
+	body, err := json.Marshal(
 		map[string]any{"Name": name, "Ids": ids, "UserId": uid, "MediaType": "Video"},
 	)
+	if err != nil {
+		return err
+	}
 
 	// Jellyfin reads the JSON body, Emby the query: both are sent.
 	q := url.Values{
@@ -76,8 +85,15 @@ func (p *Provider) CreatePlaylist(
 		"MediaType": {"Video"},
 	}
 
-	return p.request(ctx, http.MethodPost, logger.JoinStrings(serverURL, "/Playlists?", q.Encode()), apiKey,
-		bytes.NewReader(body), nil, map[string]string{"Content-Type": "application/json"})
+	return p.request(
+		ctx,
+		http.MethodPost,
+		logger.JoinStrings(serverURL, "/Playlists?", q.Encode()),
+		apiKey,
+		bytes.NewReader(body),
+		nil,
+		map[string]string{"Content-Type": "application/json"},
+	)
 }
 
 // AddToPlaylist adds items to a playlist.
@@ -96,9 +112,15 @@ func (p *Provider) AddToPlaylist(
 	return p.request(
 		ctx,
 		http.MethodPost,
-		logger.JoinStrings(serverURL, "/Playlists/", url.PathEscape(playlistID), "/Items?", url.Values{
-			"Ids": {logger.JoinStringsSep(ids, ",")}, "UserId": {uid},
-		}.Encode()),
+		logger.JoinStrings(
+			serverURL,
+			"/Playlists/",
+			url.PathEscape(playlistID),
+			"/Items?",
+			url.Values{
+				"Ids": {logger.JoinStringsSep(ids, ",")}, "UserId": {uid},
+			}.Encode(),
+		),
 		apiKey,
 		nil,
 		nil,
@@ -117,9 +139,15 @@ func (p *Provider) RemoveFromPlaylist(
 	return p.request(
 		ctx,
 		http.MethodDelete,
-		logger.JoinStrings(serverURL, "/Playlists/", url.PathEscape(playlistID), "/Items?", url.Values{
-			"EntryIds": {logger.JoinStringsSep(entryIDs, ",")},
-		}.Encode()),
+		logger.JoinStrings(
+			serverURL,
+			"/Playlists/",
+			url.PathEscape(playlistID),
+			"/Items?",
+			url.Values{
+				"EntryIds": {logger.JoinStringsSep(entryIDs, ",")},
+			}.Encode(),
+		),
 		apiKey,
 		nil,
 		nil,

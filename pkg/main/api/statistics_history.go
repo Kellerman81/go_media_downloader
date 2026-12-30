@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -121,6 +122,7 @@ var historyMedias = []historyMedia{
 func activeHistoryMedias() []historyMedia {
 	out := make([]historyMedia, 0, len(historyMedias))
 	items := historyMedias
+
 	for itemIndex := range items {
 		m := items[itemIndex]
 		if m.kind == "" || mediaTypeConfigured(m.kind) {
@@ -141,6 +143,7 @@ func countsByStr(rows []database.DbstaticOneStringOneInt) map[string]int {
 	m := make(map[string]int, len(rows))
 	for rowIndex := range rows {
 		r := rows[rowIndex]
+
 		m[r.Str] += r.Num
 	}
 
@@ -344,6 +347,7 @@ func getDownloadActivity(rng activityRange) downloadActivity {
 			), &since)
 		for itemIndex := range items {
 			r := items[itemIndex]
+
 			r.Type, r.Link = m.label, libEntryLink(libKindByType(m.libType), r.Entry, r.List)
 			a.Looping = append(a.Looping, r)
 		}
@@ -357,6 +361,7 @@ func getDownloadActivity(rng activityRange) downloadActivity {
 		for valueIndex := range values {
 			r := values[valueIndex]
 			s := indexers[r.Str]
+
 			if s == nil {
 				s = &indexerShare{Name: r.Str, PerType: make([]int, len(a.Media))}
 				indexers[r.Str] = s
@@ -407,14 +412,19 @@ func renderDownloadActivity(a downloadActivity) gomponents.Node {
 			html.Td(html.Strong(gomponents.Text(m.label))),
 			html.Td(html.Class("text-end"), gomponents.Textf("%d", a.Total[mediaIndex2])),
 			html.Td(html.Class("text-end"), gomponents.Textf("%d", a.Repeat[mediaIndex2])),
-			html.Td(html.Class("text-end"), gomponents.Text(percent(a.Repeat[mediaIndex2], a.Total[mediaIndex2]))),
+			html.Td(
+				html.Class("text-end"),
+				gomponents.Text(percent(a.Repeat[mediaIndex2], a.Total[mediaIndex2])),
+			),
 		))
 	}
 
 	indexerTotal := 0
 	items := a.Indexers
+
 	for itemIndex := range items {
 		s := items[itemIndex]
+
 		indexerTotal += s.Total
 	}
 
@@ -425,6 +435,7 @@ func renderDownloadActivity(a downloadActivity) gomponents.Node {
 	values := a.Media
 	for valueIndex := range values {
 		m := values[valueIndex]
+
 		indexerHead = append(indexerHead, html.Th(html.Class("text-end"), gomponents.Text(m.label)))
 	}
 
@@ -434,11 +445,16 @@ func renderDownloadActivity(a downloadActivity) gomponents.Node {
 
 	indexerRows := make([]gomponents.Node, 0, len(a.Indexers))
 	entries := a.Indexers
+
 	for entryIndex := range entries {
 		s := entries[entryIndex]
 		cells := []gomponents.Node{html.Td(html.Strong(gomponents.Text(s.Name)))}
+
 		for nIndex := range s.PerType {
-			cells = append(cells, html.Td(html.Class("text-end"), gomponents.Textf("%d", s.PerType[nIndex])))
+			cells = append(
+				cells,
+				html.Td(html.Class("text-end"), gomponents.Textf("%d", s.PerType[nIndex])),
+			)
 		}
 
 		cells = append(cells,
@@ -521,7 +537,9 @@ func renderDownloadActivity(a downloadActivity) gomponents.Node {
 			),
 			html.H6(
 				html.Class("text-muted mt-4"),
-				gomponents.Text(logger.JoinStrings("Most re-downloaded items (", period, ", 3+ downloads)")),
+				gomponents.Text(
+					logger.JoinStrings("Most re-downloaded items (", period, ", 3+ downloads)"),
+				),
 			),
 			html.P(
 				html.Class("text-muted small mb-2"),
@@ -556,6 +574,7 @@ func activityRangeButtons(current, endpoint, target string) gomponents.Node {
 	for itemIndex := range items {
 		r := items[itemIndex]
 		cls := "btn btn-outline-primary"
+
 		if r.key == current {
 			cls = "btn btn-primary"
 		}
@@ -563,7 +582,7 @@ func activityRangeButtons(current, endpoint, target string) gomponents.Node {
 		buttons = append(buttons, html.Button(
 			html.Type("button"),
 			html.Class(cls),
-			gomponents.Attr("aria-pressed", fmt.Sprintf("%t", r.key == current)),
+			gomponents.Attr("aria-pressed", strconv.FormatBool(r.key == current)),
 			hx.Get(logger.JoinStrings(endpoint, "?range=", r.key)),
 			hx.Target(logger.JoinStrings("#", target)),
 			hx.Swap("outerHTML"),
@@ -583,6 +602,7 @@ func loopingRows(items []repeatedItem) []gomponents.Node {
 	for itemIndex := range items {
 		it := items[itemIndex]
 		cls := "text-end"
+
 		if it.Downloads >= 10 {
 			cls = logger.JoinStrings(cls, " text-danger fw-semibold")
 		}
@@ -696,10 +716,20 @@ func getBacklogStats() backlogStats {
 				" AND h.downloaded_at >= ? GROUP BY 1",
 			), &since90))
 
-		values := database.GetrowsN[syncops.DbstaticOneStringTwoInt](false, 0,
-			logger.JoinStrings("SELECT ", m.listCol, ", COUNT(*), SUM(i.missing) FROM ", m.from, " GROUP BY 1"))
+		values := database.GetrowsN[syncops.DbstaticOneStringTwoInt](
+			false,
+			0,
+			logger.JoinStrings(
+				"SELECT ",
+				m.listCol,
+				", COUNT(*), SUM(i.missing) FROM ",
+				m.from,
+				" GROUP BY 1",
+			),
+		)
 		for valueIndex := range values {
 			r := values[valueIndex]
+
 			b.ListStats = append(b.ListStats, listBacklog{
 				List:        r.Str,
 				Type:        m.label,
@@ -735,6 +765,7 @@ func renderBacklog(b backlogStats) gomponents.Node {
 	buckets := backlogBuckets
 	for bucketIndex := range buckets {
 		bucket := buckets[bucketIndex]
+
 		ageHead = append(ageHead, html.Th(html.Class("text-end"), gomponents.Text(bucket)))
 	}
 
@@ -766,7 +797,13 @@ func renderBacklog(b backlogStats) gomponents.Node {
 				cls = logger.JoinStrings(cls, " text-danger fw-semibold")
 			}
 
-			cells = append(cells, html.Td(html.Class(cls), gomponents.Textf("%d", b.Buckets[mediaIndex][bucketIndex2])))
+			cells = append(
+				cells,
+				html.Td(
+					html.Class(cls),
+					gomponents.Textf("%d", b.Buckets[mediaIndex][bucketIndex2]),
+				),
+			)
 		}
 
 		ttd := "-"
@@ -780,8 +817,10 @@ func renderBacklog(b backlogStats) gomponents.Node {
 
 	listRows := make([]gomponents.Node, 0, len(b.ListStats))
 	items := b.ListStats
+
 	for itemIndex := range items {
 		l := items[itemIndex]
+
 		listRows = append(listRows, html.Tr(
 			html.Td(html.Strong(gomponents.Text(l.List))),
 			html.Td(gomponents.Text(l.Type)),
@@ -862,6 +901,7 @@ func renderJobRuntimes(rng activityRange, jobs []jobRuntime) gomponents.Node {
 	for jobIndex := range jobs {
 		j := jobs[jobIndex]
 		unfinished := gomponents.Text("0")
+
 		if j.Unfinished > 0 {
 			unfinished = html.Span(
 				html.Class("badge bg-warning text-dark"),
@@ -958,6 +998,7 @@ func getLibraryQuality() libraryQuality {
 	for valueIndex := range values {
 		v := values[valueIndex]
 		cols := []struct{ name, id string }{{"resolution", "resolution_id"}, {"codec", "codec_id"}}
+
 		for colIndex := range cols {
 			col := cols[colIndex]
 			dist(
@@ -999,7 +1040,10 @@ func getLibraryQuality() libraryQuality {
 
 		q.BelowCutoff = append(q.BelowCutoff, belowCutoff{
 			Label: m.label,
-			Count: database.Getdatarow[int](false, logger.JoinStrings("SELECT COUNT(*) FROM ", m.from, where)),
+			Count: database.Getdatarow[int](
+				false,
+				logger.JoinStrings("SELECT COUNT(*) FROM ", m.from, where),
+			),
 			Items: database.StructscanT[cutoffItem](
 				false,
 				10,
@@ -1024,7 +1068,11 @@ func getLibraryQuality() libraryQuality {
 
 		items := q.BelowCutoff[len(q.BelowCutoff)-1].Items
 		for itemIndex := range items {
-			items[itemIndex].Link = libEntryLink(libKindByType(m.libType), items[itemIndex].Entry, items[itemIndex].List)
+			items[itemIndex].Link = libEntryLink(
+				libKindByType(m.libType),
+				items[itemIndex].Entry,
+				items[itemIndex].List,
+			)
 		}
 	}
 
@@ -1034,19 +1082,24 @@ func getLibraryQuality() libraryQuality {
 func renderLibraryQuality(q libraryQuality) gomponents.Node {
 	distCols := make([]gomponents.Node, 0, len(q.Distributions))
 	items := q.Distributions
+
 	for itemIndex := range items {
 		d := items[itemIndex]
 		total := 0
 		values := d.Rows
+
 		for valueIndex := range values {
 			r := values[valueIndex]
+
 			total += r.Num
 		}
 
 		rows := make([]gomponents.Node, 0, len(d.Rows))
 		entries := d.Rows
+
 		for entryIndex := range entries {
 			r := entries[entryIndex]
+
 			rows = append(rows, html.Tr(
 				html.Td(gomponents.Text(r.Str)),
 				html.Td(html.Class("text-end"), gomponents.Textf("%d", r.Num)),
@@ -1063,13 +1116,16 @@ func renderLibraryQuality(q libraryQuality) gomponents.Node {
 
 	cutoffCols := make([]gomponents.Node, 0, len(q.BelowCutoff))
 	items2 := q.BelowCutoff
+
 	for items2Index := range items2 {
 		b := items2[items2Index]
 		rows := make([]gomponents.Node, 0, len(b.Items))
 		its := b.Items
+
 		for itIndex := range its {
 			it := its[itIndex]
 			res := gomponents.Node(nil)
+
 			if it.Res != "" {
 				res = html.Span(html.Class("badge bg-secondary ms-1"), gomponents.Text(it.Res))
 			}
@@ -1120,7 +1176,11 @@ func statSection(headerClass, icon, title string, body ...gomponents.Node) gompo
 	return html.Div(
 		html.Div(
 			html.Class(logger.JoinStrings("card-header ", headerClass)),
-			html.H5(html.Class("mb-0"), html.I(html.Class(logger.JoinStrings(icon, " me-2"))), gomponents.Text(title)),
+			html.H5(
+				html.Class("mb-0"),
+				html.I(html.Class(logger.JoinStrings(icon, " me-2"))),
+				gomponents.Text(title),
+			),
 		),
 		html.Div(append([]gomponents.Node{html.Class("card-body")}, body...)...),
 	)
@@ -1136,7 +1196,7 @@ func statTable(head, rows []gomponents.Node) gomponents.Node {
 
 func emptyRow(cols int, text string) gomponents.Node {
 	return html.Tr(html.Td(
-		html.ColSpan(fmt.Sprint(cols)),
+		html.ColSpan(strconv.Itoa(cols)),
 		html.Class("text-center text-muted"),
 		gomponents.Text(text),
 	))

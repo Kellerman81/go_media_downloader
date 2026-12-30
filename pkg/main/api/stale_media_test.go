@@ -43,8 +43,16 @@ func TestStaleMedia(t *testing.T) {
 
 	stmts := []string{
 		"insert into dbmovies (id, title) values (1, 'Old'), (2, 'Gone'), (3, 'Played'), (4, 'Fresh'), (5, 'Loose')",
-		"insert into movies (id, dbmovie_id, listname, rootpath) values (1, 1, 'EN List', '" + filepath.Dir(old) + "'), (2, 2, 'EN List', '" +
-			filepath.Dir(gone) + "'), (3, 3, 'EN List', '" + filepath.Dir(played) + "'), (4, 4, 'EN List', '" + filepath.Dir(fresh) +
+		"insert into movies (id, dbmovie_id, listname, rootpath) values (1, 1, 'EN List', '" + filepath.Dir(
+			old,
+		) + "'), (2, 2, 'EN List', '" +
+			filepath.Dir(
+				gone,
+			) + "'), (3, 3, 'EN List', '" + filepath.Dir(
+			played,
+		) + "'), (4, 4, 'EN List', '" + filepath.Dir(
+			fresh,
+		) +
 			"'), (5, 5, 'EN List', '" + root + "')",
 		"insert into movie_files (id, movie_id, dbmovie_id, location, file_size, created_at) values " +
 			"(11, 1, 1, '" + old + "', 5000, '2020-01-01 00:00:00'), (12, 2, 2, '" + gone + "', 3000, '2020-01-01 00:00:00'), " +
@@ -70,7 +78,10 @@ func TestStaleMedia(t *testing.T) {
 	}
 
 	// Biggest first; the new one and the one played last month are left out.
-	if got := ids(staleQuery{Type: "movie", AddedMonths: 12, PlayedMonths: 12}); len(got) != 3 || got[0] != 1 || got[1] != 2 || got[2] != 5 {
+	if got := ids(
+		staleQuery{Type: "movie", AddedMonths: 12, PlayedMonths: 12},
+	); len(got) != 3 || got[0] != 1 || got[1] != 2 ||
+		got[2] != 5 {
 		t.Fatalf("stale = %v, want [1 2 5]", got)
 	}
 
@@ -78,7 +89,11 @@ func TestStaleMedia(t *testing.T) {
 		t.Fatalf("never played = %v, want 3", got)
 	}
 
-	if got := ids(staleQuery{Type: "movie", Group: "DE", AddedMonths: 12, PlayedMonths: 12}); len(got) != 0 {
+	if got := ids(
+		staleQuery{Type: "movie", Group: "DE", AddedMonths: 12, PlayedMonths: 12},
+	); len(
+		got,
+	) != 0 {
 		t.Fatalf("unknown group = %v, want none", got)
 	}
 
@@ -104,7 +119,10 @@ func TestStaleMedia(t *testing.T) {
 		t.Errorf("other entry touched: %v", err)
 	}
 
-	if n := database.Getdatarow[int](false, "select count(*) from movies where id in (1, 5)"); n != 0 {
+	if n := database.Getdatarow[int](
+		false,
+		"select count(*) from movies where id in (1, 5)",
+	); n != 0 {
 		t.Errorf("%d archived entries left in the list", n)
 	}
 

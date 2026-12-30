@@ -15,9 +15,11 @@ import (
 func wantedAudioFormatChoices() []SelectOption {
 	values := []string{"flac", "alac", "wav", "mp3", "aac", "ogg", "opus", "m4a", "m4b"}
 	formats := database.GetDBConnect().GetaudioformatsIn
+
 	for formatIndex := range formats {
 		format := formats[formatIndex]
 		items := format.StringsLowerSplitted
+
 		for itemIndex := range items {
 			alias := items[itemIndex]
 			if alias != "" && !slices.Contains(values, alias) {
@@ -133,7 +135,10 @@ func renderQualityIndexerForm(
 		i,
 		"Indexer",
 		logger.JoinStrings(
-			logger.JoinStringsSepSkipEmpty([]string{configv.TemplateIndexer, configv.TemplateDownloader}, " → "),
+			logger.JoinStringsSepSkipEmpty(
+				[]string{configv.TemplateIndexer, configv.TemplateDownloader},
+				" → ",
+			),
 			searchModeTitle(configv.SearchMode),
 		),
 		configv,
@@ -178,6 +183,7 @@ func renderQualityForm(idx int, configv *config.QualityConfig, csrfToken string)
 			html.Div(
 				html.Class(ClassCardBody),
 				renderTemplateUses("quality", configv.Name),
+				oldNameInput(group, configv.Name, false),
 				// Organized quality sections
 				renderQualityConfigSections(idx, configv, group, comments, displayNames, csrfToken),
 			),
@@ -218,14 +224,20 @@ func renderQualityConfigSections(
 	return html.Div(
 		html.Class("accordion"),
 		html.ID(accordionId),
-
 		// Basic Settings
-		renderConfigGroupWithParent("Basic Settings", logger.JoinStrings("basic-quality-", configv.Name), true,
+		renderConfigGroupWithParent(
+			"Basic Settings",
+			logger.JoinStrings("basic-quality-", configv.Name),
+			true,
 			[]FormFieldDefinition{
 				{Name: "", Type: "removebutton", Value: "", Options: nil},
 				{Name: "Name", Type: "text", Value: configv.Name, Options: nil},
-			}, group, comments, displayNames, accordionId),
-
+			},
+			group,
+			comments,
+			displayNames,
+			accordionId,
+		),
 		// Quality Preferences
 		renderConfigGroupWithParent(
 			"Quality Preferences",
@@ -306,7 +318,6 @@ func renderQualityConfigSections(
 			displayNames,
 			accordionId,
 		),
-
 		// Search Settings
 		renderConfigGroupWithParent(
 			"Search Settings",
@@ -365,7 +376,6 @@ func renderQualityConfigSections(
 			displayNames,
 			accordionId,
 		),
-
 		// Validation Settings
 		renderConfigGroupWithParent(
 			"Validation Settings",
@@ -397,7 +407,6 @@ func renderQualityConfigSections(
 			displayNames,
 			accordionId,
 		),
-
 		// Priority Settings
 		renderConfigGroupWithParent(
 			"Priority Settings",
@@ -487,7 +496,6 @@ func renderQualityConfigSections(
 			displayNames,
 			accordionId,
 		),
-
 		// Reorder Rules, with the priority editor that writes them.
 		html.Div(html.Class("d-flex justify-content-end mb-1"),
 			html.Button(
@@ -519,7 +527,6 @@ func renderQualityConfigSections(
 			accordionId,
 			typesVideo+" "+typesAudio,
 		),
-
 		// Indexer Settings
 		renderMediaArraySection(
 			"Indexer Settings",
@@ -581,7 +588,11 @@ func renderQualityConfig(configv []config.QualityConfig, csrfToken string) gompo
 // "resolution 1080p → priority 50".
 func qualityReorderTitle(r *config.QualityReorderConfig) string {
 	return logger.JoinStringsSepSkipEmpty(
-		[]string{r.ReorderType, r.Name, logger.JoinStrings("→ priority ", strconv.Itoa(r.Newpriority))},
+		[]string{
+			r.ReorderType,
+			r.Name,
+			logger.JoinStrings("→ priority ", strconv.Itoa(r.Newpriority)),
+		},
 		" ",
 	)
 }

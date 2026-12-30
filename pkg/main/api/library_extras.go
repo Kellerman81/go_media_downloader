@@ -181,6 +181,7 @@ func movieTitles(rs []apiexternal_v2.MovieSearchResult) []extraTitle {
 	out := make([]extraTitle, 0, len(rs))
 	for resultIndex := range rs {
 		r := rs[resultIndex]
+
 		out = append(
 			out,
 			extraTitle{
@@ -200,6 +201,7 @@ func seriesTitles(rs []apiexternal_v2.SeriesSearchResult) []extraTitle {
 	out := make([]extraTitle, 0, len(rs))
 	for resultIndex := range rs {
 		r := rs[resultIndex]
+
 		out = append(
 			out,
 			extraTitle{
@@ -220,6 +222,7 @@ func storedTitles(rs []database.MediaRelated) []extraTitle {
 	out := make([]extraTitle, 0, len(rs))
 	for resultIndex := range rs {
 		r := rs[resultIndex]
+
 		out = append(
 			out,
 			extraTitle{
@@ -241,6 +244,7 @@ func storedExtras(e *libExtras, typ *string, id *uint64) bool {
 	items := database.MediaCastOf(typ, id)
 	for itemIndex := range items {
 		c := items[itemIndex]
+
 		e.Cast = append(
 			e.Cast,
 			apiexternal_v2.CastMember{
@@ -252,7 +256,9 @@ func storedExtras(e *libExtras, typ *string, id *uint64) bool {
 		)
 	}
 
-	e.Recommendations = storedTitles(database.MediaRelatedOf(typ, id, new(database.RelationRecommended)))
+	e.Recommendations = storedTitles(
+		database.MediaRelatedOf(typ, id, new(database.RelationRecommended)),
+	)
 	e.Similar = storedTitles(database.MediaRelatedOf(typ, id, new(database.RelationSimilar)))
 
 	return len(e.Cast)+len(e.Recommendations)+len(e.Similar) > 0
@@ -426,7 +432,9 @@ func extrasOf(ctx context.Context, typ *string, id uint64, lang string) *libExtr
 		return v.(extrasCacheEntry).extras
 	}
 
-	e := loadExtras(ctx, typ, &id, lang)
+	entryID := id
+	e := loadExtras(ctx, typ, &entryID, lang)
+
 	if ctx.Err() == nil {
 		extrasCache.Store(key, extrasCacheEntry{extras: e, until: time.Now().Add(trailerCacheTime)})
 	}
@@ -505,6 +513,7 @@ func renderExtras(typ string, e *libExtras, recs, sim []extraTitle) gomponents.N
 
 	cast := make([]gomponents.Node, 0, 20)
 	items := e.Cast[:min(len(e.Cast), 20)]
+
 	for itemIndex := range items {
 		m := items[itemIndex]
 		img := html.Div(
@@ -517,7 +526,9 @@ func renderExtras(typ string, e *libExtras, recs, sim []extraTitle) gomponents.N
 		if m.ProfilePath != "" {
 			img = html.Img(
 				html.Class("lib-extras-face"),
-				html.Src(apiexternal_v2.ImageURL(m.ProfilePath, apiexternal_v2.TMDBImageBase+"w185")),
+				html.Src(
+					apiexternal_v2.ImageURL(m.ProfilePath, apiexternal_v2.TMDBImageBase+"w185"),
+				),
 				html.Alt(""),
 				gomponents.Attr("loading", "lazy"),
 			)
@@ -529,7 +540,10 @@ func renderExtras(typ string, e *libExtras, recs, sim []extraTitle) gomponents.N
 			html.Title(
 				tf("Show the titles with %s", m.Name),
 			),
-			gomponents.Attr("onclick", logger.JoinStrings("libShowCast(", jsString(typ), ", ", jsString(m.Name), ")")),
+			gomponents.Attr(
+				"onclick",
+				logger.JoinStrings("libShowCast(", jsString(typ), ", ", jsString(m.Name), ")"),
+			),
 			img,
 			html.Div(
 				html.Class("small fw-semibold text-truncate"),
@@ -584,7 +598,9 @@ func renderExtras(typ string, e *libExtras, recs, sim []extraTitle) gomponents.N
 					), "})"),
 				),
 				html.Img(
-					html.Src(logger.JoinStrings("https://i.ytimg.com/vi/", v.Key, "/mqdefault.jpg")),
+					html.Src(
+						logger.JoinStrings("https://i.ytimg.com/vi/", v.Key, "/mqdefault.jpg"),
+					),
 					html.Alt(""),
 					gomponents.Attr("loading", "lazy"),
 				),
@@ -595,7 +611,11 @@ func renderExtras(typ string, e *libExtras, recs, sim []extraTitle) gomponents.N
 				),
 				html.Div(
 					html.Class("small text-muted"),
-					gomponents.Text(strings.TrimSpace(logger.JoinStrings(v.Type, " · ", strings.ToUpper(v.Language)))),
+					gomponents.Text(
+						strings.TrimSpace(
+							logger.JoinStrings(v.Type, " · ", strings.ToUpper(v.Language)),
+						),
+					),
 				),
 			),
 		)
@@ -604,13 +624,17 @@ func renderExtras(typ string, e *libExtras, recs, sim []extraTitle) gomponents.N
 	titles := func(ts []extraTitle) gomponents.Node {
 		nodes := make([]gomponents.Node, 0, len(ts))
 		tis := ts[:min(len(ts), 20)]
+
 		for tiIndex := range tis {
 			ti := tis[tiIndex]
 			img := html.Div(html.Class("lib-extras-poster bg-secondary-subtle"))
+
 			if ti.Poster != "" {
 				img = html.Img(
 					html.Class("lib-extras-poster"),
-					html.Src(apiexternal_v2.ImageURL(ti.Poster, apiexternal_v2.TMDBImageBase+"w185")),
+					html.Src(
+						apiexternal_v2.ImageURL(ti.Poster, apiexternal_v2.TMDBImageBase+"w185"),
+					),
 					html.Alt(""),
 					gomponents.Attr("loading", "lazy"),
 				)
@@ -651,9 +675,14 @@ func renderExtras(typ string, e *libExtras, recs, sim []extraTitle) gomponents.N
 					attrs,
 					html.Role("button"),
 					gomponents.Attr("onclick", logger.JoinStrings("window.open(", jsString(
-						logger.JoinStrings("https://www.themoviedb.org/", map[bool]string{true: "movie", false: "tv"}[typ == "movie"], "/", strconv.Itoa(
-							ti.ID,
-						)),
+						logger.JoinStrings(
+							"https://www.themoviedb.org/",
+							map[bool]string{true: "movie", false: "tv"}[typ == "movie"],
+							"/",
+							strconv.Itoa(
+								ti.ID,
+							),
+						),
 					), ", '_blank', 'noopener')")),
 				)
 			}
@@ -679,9 +708,11 @@ func renderExtras(typ string, e *libExtras, recs, sim []extraTitle) gomponents.N
 
 	reviews := make([]gomponents.Node, 0, 5)
 	values := e.Reviews[:min(len(e.Reviews), 5)]
+
 	for valueIndex := range values {
 		r := values[valueIndex]
 		head := r.Author
+
 		if r.Rating > 0 {
 			head = logger.JoinStrings(head, " · ★ ", strconv.FormatFloat(r.Rating, 'f', 1, 64))
 		}
@@ -733,6 +764,9 @@ func renderExtras(typ string, e *libExtras, recs, sim []extraTitle) gomponents.N
 			titles(sim),
 		),
 		section(t("Reviews"), len(reviews), gomponents.Group(reviews)),
-		html.P(html.Class("small text-muted mb-0"), gomponents.Text(logger.JoinStrings("Source: ", e.Source))),
+		html.P(
+			html.Class("small text-muted mb-0"),
+			gomponents.Text(logger.JoinStrings("Source: ", e.Source)),
+		),
 	)
 }

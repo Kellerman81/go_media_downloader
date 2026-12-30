@@ -85,7 +85,7 @@ func SavePlaylist(p *Playlist) error {
 			&p.Shared,
 		)
 		if err == nil {
-			p.ID = uint(id) //nolint:gosec // row ids are positive
+			p.ID = uint(id) // row ids are positive
 		}
 
 		return err
@@ -173,12 +173,13 @@ func AddPlaylistItems(username *string, id *uint, items []PlaylistItem) (int, er
 	return added, nil
 }
 
-// GetPlaylistItems returns the items of a playlist in order.
+// GetPlaylistItems returns the items of a playlist in order. A song whose
+// file is deleted has item 0 until a new file of its track (RefID) arrives.
 func GetPlaylistItems(id *uint) []PlaylistItem {
 	return StructscanT[PlaylistItem](
 		false,
 		32,
-		"SELECT id, kind, entry_id, item_id, ref_id, title, position FROM playlist_items WHERE playlist_id = ? ORDER BY position, id",
+		"SELECT id, kind, entry_id, max(item_id, 0) AS item_id, ref_id, title, position FROM playlist_items WHERE playlist_id = ? ORDER BY position, id",
 		id,
 	)
 }

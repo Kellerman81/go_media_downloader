@@ -137,8 +137,10 @@ func TestMetadataProviderRegistry(t *testing.T) {
 	SetAudible("de", au)
 	SetAudible("uk", nil)
 
-	if GetOMDB() != om || GetTMDB() != tm || GetTrakt() != tr || GetTVDB() != tv || GetTVMaze() != mz ||
-		GetAudnex() != an || GetOpenLibrary() != ol ||
+	if GetOMDB() != om || GetTMDB() != tm || GetTrakt() != tr || GetTVDB() != tv ||
+		GetTVMaze() != mz ||
+		GetAudnex() != an ||
+		GetOpenLibrary() != ol ||
 		GetGoodreads() != gr ||
 		GetMusicBrainz() != mb ||
 		GetAcoustID() != ac ||
@@ -153,8 +155,22 @@ func TestMetadataProviderRegistry(t *testing.T) {
 
 	all := GetAllMetadataProviders()
 	keys := []string{
-		"omdb", "tmdb", "trakt", "tvdb", "tvmaze", "audnex", "openlibrary", "goodreads", "musicbrainz",
-		"acoustid", "lastfm", "discogs", "deezer", "theaudiodb", "itunes", "audible_de",
+		"omdb",
+		"tmdb",
+		"trakt",
+		"tvdb",
+		"tvmaze",
+		"audnex",
+		"openlibrary",
+		"goodreads",
+		"musicbrainz",
+		"acoustid",
+		"lastfm",
+		"discogs",
+		"deezer",
+		"theaudiodb",
+		"itunes",
+		"audible_de",
 	}
 	for keyIndex := range keys {
 		key := keys[keyIndex]

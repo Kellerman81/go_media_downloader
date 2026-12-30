@@ -69,8 +69,12 @@ var (
 // the schema.
 func MySQLSchemaDDL(ctx context.Context, src *sqlx.DB) (string, error) {
 	var tables []string
-	if err := src.SelectContext(ctx, &tables,
-		"select name from sqlite_master where type = 'table' and name not like 'sqlite_%' order by name"); err != nil {
+
+	if err := src.SelectContext(
+		ctx,
+		&tables,
+		"select name from sqlite_master where type = 'table' and name not like 'sqlite_%' order by name",
+	); err != nil {
 		return "", err
 	}
 
@@ -96,6 +100,7 @@ func MySQLSchemaDDL(ctx context.Context, src *sqlx.DB) (string, error) {
 		Name string `db:"name"`
 		SQL  string `db:"sql"`
 	}
+
 	if err := src.SelectContext(ctx, &triggers,
 		"select name, sql from sqlite_master where type = 'trigger' order by name"); err != nil {
 		return "", err
@@ -104,14 +109,21 @@ func MySQLSchemaDDL(ctx context.Context, src *sqlx.DB) (string, error) {
 	for i := range triggers {
 		s := strings.TrimSpace(triggers[i].SQL)
 		if m := reTriggerUpdatedAt.FindStringSubmatch(s); m != nil {
-			fmt.Fprintf(&b, "CREATE TRIGGER `%s` BEFORE UPDATE ON `%s` FOR EACH ROW SET NEW.`%s` = UTC_TIMESTAMP();\n",
-				m[1], m[2], m[3])
+			fmt.Fprintf(
+				&b,
+				"CREATE TRIGGER `%s` BEFORE UPDATE ON `%s` FOR EACH ROW SET NEW.`%s` = UTC_TIMESTAMP();\n",
+				m[1],
+				m[2],
+				m[3],
+			)
+
 			continue
 		}
 
 		if m := reTriggerDelete.FindStringSubmatch(s); m != nil {
 			fmt.Fprintf(&b, "CREATE TRIGGER `%s` AFTER DELETE ON `%s` FOR EACH ROW %s;\n",
 				m[1], m[2], strings.Join(strings.Fields(m[3]), " "))
+
 			continue
 		}
 
@@ -123,12 +135,24 @@ func MySQLSchemaDDL(ctx context.Context, src *sqlx.DB) (string, error) {
 
 func mysqlTableDDL(ctx context.Context, src *sqlx.DB, table string, b *strings.Builder) error {
 	var cols []sqliteColumn
-	if err := src.SelectContext(ctx, &cols, "select cid, name, type, `notnull`, dflt_value, pk from pragma_table_info(?)", table); err != nil {
+
+	if err := src.SelectContext(
+		ctx,
+		&cols,
+		"select cid, name, type, `notnull`, dflt_value, pk from pragma_table_info(?)",
+		table,
+	); err != nil {
 		return err
 	}
 
 	var list []sqliteIndex
-	if err := src.SelectContext(ctx, &list, "select seq, name, `unique`, origin, partial from pragma_index_list(?)", table); err != nil {
+
+	if err := src.SelectContext(
+		ctx,
+		&list,
+		"select seq, name, `unique`, origin, partial from pragma_index_list(?)",
+		table,
+	); err != nil {
 		return err
 	}
 
@@ -145,12 +169,19 @@ func mysqlTableDDL(ctx context.Context, src *sqlx.DB, table string, b *strings.B
 	}
 
 	var indexes []mysqlIndexDef
-	indexed := map[string]bool{}
-	binary := map[string]bool{}
+
+	indexed := make(map[string]bool)
+	binary := make(map[string]bool)
 
 	for i := range list {
 		var ic []sqliteIndexCol
-		if err := src.SelectContext(ctx, &ic, "select seqno, cid, name, `desc`, coll, `key` from pragma_index_xinfo(?)", list[i].Name); err != nil {
+
+		if err := src.SelectContext(
+			ctx,
+			&ic,
+			"select seqno, cid, name, `desc`, coll, `key` from pragma_index_xinfo(?)",
+			list[i].Name,
+		); err != nil {
 			return err
 		}
 
@@ -158,28 +189,39 @@ func mysqlTableDDL(ctx context.Context, src *sqlx.DB, table string, b *strings.B
 		for j := range ic {
 			if ic[j].Key == 1 {
 				if ic[j].Name == nil {
-					return fmt.Errorf("index %s: expression columns have no MySQL form", list[i].Name)
+					return fmt.Errorf(
+						"index %s: expression columns have no MySQL form",
+						list[i].Name,
+					)
 				}
 
 				keyCols = append(keyCols, ic[j])
 			}
 		}
 
-		def := mysqlIndexDef{name: list[i].Name, cols: keyCols, unique: list[i].Unique == 1, primary: list[i].Origin == "pk"}
-		if strings.HasPrefix(def.name, "sqlite_autoindex_") {
-			def.name = "uq_" + strings.TrimPrefix(def.name, "sqlite_autoindex_")
+		def := mysqlIndexDef{
+			name:    list[i].Name,
+			cols:    keyCols,
+			unique:  list[i].Unique == 1,
+			primary: list[i].Origin == "pk",
+		}
+		if after, ok := strings.CutPrefix(def.name, "sqlite_autoindex_"); ok {
+			def.name = "uq_" + after
 		}
 
 		for j := range keyCols {
 			n := *keyCols[j].Name
-			if mysqlIsText(byName[n]) {
-				indexed[n] = true
-				// Case variants are different rows in SQLite: keep them
-				// apart in a unique key, which MySQL's _ci collation would
-				// not.
-				if def.unique && (keyCols[j].Coll == nil || !strings.EqualFold(*keyCols[j].Coll, "NOCASE")) {
-					binary[n] = true
-				}
+			if !mysqlIsText(byName[n]) {
+				continue
+			}
+
+			indexed[n] = true
+			// Case variants are different rows in SQLite: keep them
+			// apart in a unique key, which MySQL's _ci collation would
+			// not.
+			if def.unique &&
+				(keyCols[j].Coll == nil || !strings.EqualFold(*keyCols[j].Coll, "NOCASE")) {
+				binary[n] = true
 			}
 		}
 
@@ -224,7 +266,10 @@ func mysqlTableDDL(ctx context.Context, src *sqlx.DB, table string, b *strings.B
 	}
 
 	// Primary keys come from table_info; the others in a stable order.
-	slices.SortFunc(indexes, func(a, c mysqlIndexDef) int { return strings.Compare(a.name, c.name) })
+	slices.SortFunc(
+		indexes,
+		func(a, c mysqlIndexDef) int { return strings.Compare(a.name, c.name) },
+	)
 
 	for i := range indexes {
 		if indexes[i].primary {
@@ -236,7 +281,13 @@ func mysqlTableDDL(ctx context.Context, src *sqlx.DB, table string, b *strings.B
 			kind = "UNIQUE KEY"
 		}
 
-		fmt.Fprintf(b, ",\n  %s `%s` (%s)", kind, indexes[i].name, mysqlIndexCols(indexes[i].cols, byName))
+		fmt.Fprintf(
+			b,
+			",\n  %s `%s` (%s)",
+			kind,
+			indexes[i].name,
+			mysqlIndexCols(indexes[i].cols, byName),
+		)
 	}
 
 	b.WriteString("\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\n")
@@ -251,7 +302,8 @@ func mysqlIsText(c *sqliteColumn) bool {
 
 	t := strings.ToUpper(c.Type)
 
-	return t == "" || strings.Contains(t, "TEXT") || strings.Contains(t, "CHAR") || strings.Contains(t, "CLOB")
+	return t == "" || strings.Contains(t, "TEXT") || strings.Contains(t, "CHAR") ||
+		strings.Contains(t, "CLOB")
 }
 
 func mysqlColumnType(c *sqliteColumn, indexed, binary bool) string {
@@ -268,9 +320,10 @@ func mysqlColumnType(c *sqliteColumn, indexed, binary bool) string {
 		}
 
 		return fmt.Sprintf("VARCHAR(%d)", mysqlVarcharLen)
+
 	case strings.Contains(t, "INT"), strings.HasPrefix(t, "NUMERIC"), strings.HasPrefix(t, "BOOL"):
 		return "BIGINT"
-	case strings.Contains(t, "REAL"), strings.Contains(t, "FLOA"), strings.Contains(t, "DOUB"):
+	case strings.Contains(t, "REAL"), strings.Contains(t, "FLOA"), strings.Contains(t, "DOUBT"):
 		return "DOUBLE"
 	case strings.Contains(t, "BLOB"):
 		return "LONGBLOB"
@@ -306,8 +359,13 @@ func mysqlDefault(c *sqliteColumn) (string, error) {
 	if len(d) >= 2 && (d[0] == '"' && d[len(d)-1] == '"' || d[0] == '\'' && d[len(d)-1] == '\'') {
 		lit := d
 		if d[0] == '"' {
-			lit = "'" + strings.ReplaceAll(strings.ReplaceAll(d[1:len(d)-1], `""`, `"`), "'", "''") + "'"
+			lit = "'" + strings.ReplaceAll(
+				strings.ReplaceAll(d[1:len(d)-1], `""`, `"`),
+				"'",
+				"''",
+			) + "'"
 		}
+
 		if mysqlColumnType(c, false, false) == "LONGTEXT" {
 			return "(" + lit + ")", nil
 		}
@@ -366,13 +424,20 @@ func mysqlIndexCols(cols []sqliteIndexCol, byName map[string]*sqliteColumn) stri
 // change with the time it is made.
 func mysqlTableRows(ctx context.Context, src *sqlx.DB, table string, b *strings.Builder) error {
 	var cols []sqliteColumn
-	if err := src.SelectContext(ctx, &cols, "select cid, name, type, `notnull`, dflt_value, pk from pragma_table_info(?)", table); err != nil {
+
+	if err := src.SelectContext(
+		ctx,
+		&cols,
+		"select cid, name, type, `notnull`, dflt_value, pk from pragma_table_info(?)",
+		table,
+	); err != nil {
 		return err
 	}
 
 	names := make([]string, 0, len(cols))
 	for i := range cols {
-		if d := cols[i].Dflt; d != nil && (strings.Contains(strings.ToLower(*d), "current_timestamp") || strings.Contains(strings.ToLower(*d), "now")) {
+		if d := cols[i].Dflt; d != nil &&
+			(strings.Contains(strings.ToLower(*d), "current_timestamp") || strings.Contains(strings.ToLower(*d), "now")) {
 			continue
 		}
 
@@ -384,7 +449,10 @@ func mysqlTableRows(ctx context.Context, src *sqlx.DB, table string, b *strings.
 		order = "`" + cols[0].Name + "`"
 	}
 
-	rows, err := src.QueryContext(ctx, "SELECT `"+strings.Join(names, "`, `")+"` FROM `"+table+"` ORDER BY "+order)
+	rows, err := src.QueryContext(
+		ctx,
+		"SELECT `"+strings.Join(names, "`, `")+"` FROM `"+table+"` ORDER BY "+order,
+	)
 	if err != nil {
 		return err
 	}
@@ -432,6 +500,7 @@ func mysqlLiteral(v any) string {
 		}
 
 		return "0"
+
 	case []byte:
 		return fmt.Sprintf("X'%x'", x)
 	case time.Time:

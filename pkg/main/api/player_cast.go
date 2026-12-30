@@ -54,7 +54,13 @@ func newCastToken(user, kind, id string, expires time.Time) string {
 	u := base64.RawURLEncoding.EncodeToString([]byte(user))
 	exp := strconv.FormatInt(expires.Unix(), 10)
 
-	return logger.JoinStrings(u, ".", exp, ".", hex.EncodeToString(rememberMAC(key, "cast", u, kind, id, exp)))
+	return logger.JoinStrings(
+		u,
+		".",
+		exp,
+		".",
+		hex.EncodeToString(rememberMAC(key, "cast", u, kind, id, exp)),
+	)
 }
 
 // castTokenAccess is the account of a token valid for the file kind/id at
@@ -122,7 +128,9 @@ func castAccountAccess(user string) *userAccess {
 		return adminAccess
 	}
 
-	u, err := database.GetUserByName(&user)
+	name := user
+
+	u, err := database.GetUserByName(&name)
 	if err != nil || u.ID == 0 {
 		return nil
 	}
@@ -229,6 +237,7 @@ func webVTT(cues []playCue, shift float64) string {
 	for cueIndex := range cues {
 		cue := cues[cueIndex]
 		start, end := cue.Start-shift, cue.End-shift
+
 		if end <= 0 {
 			continue
 		}
@@ -424,7 +433,10 @@ func HandlePlayerCast(c *gin.Context) {
 
 	switch {
 	case quality == "original" && sel.isDefault() && (airplay && airplayDirect(path, pk, p) || !airplay && castDirect(path, pk, p)):
-		out["url"], out["type"], out["start"], out["direct"] = logger.JoinStrings(base, "/stream?q=original"), castContentType(
+		out["url"], out["type"], out["start"], out["direct"] = logger.JoinStrings(
+			base,
+			"/stream?q=original",
+		), castContentType(
 			path,
 			video,
 		), 0.0, true
@@ -451,7 +463,12 @@ func HandlePlayerCast(c *gin.Context) {
 			return
 		}
 
-		out["url"], out["type"], out["start"], out["session"] = logger.JoinStrings(base, "/hls/", sid, "/index.m3u8"), "application/x-mpegURL", shown, sid
+		out["url"], out["type"], out["start"], out["session"] = logger.JoinStrings(
+			base,
+			"/hls/",
+			sid,
+			"/index.m3u8",
+		), "application/x-mpegURL", shown, sid
 
 	default:
 		// The converted stream starts at the keyframe before start; the
@@ -467,6 +484,7 @@ func HandlePlayerCast(c *gin.Context) {
 			"convert": {"1"},
 		}
 		items := []string{"a", "burn", "burnsub", "karaoke"}
+
 		for itemIndex := range items {
 			k := items[itemIndex]
 			if v := c.Query(k); v != "" {
@@ -497,7 +515,11 @@ func HandlePlayerCast(c *gin.Context) {
 			)
 		}
 
-		out["url"], out["type"], out["start"] = logger.JoinStrings(base, "/stream?", q.Encode()), typ, shown
+		out["url"], out["type"], out["start"] = logger.JoinStrings(
+			base,
+			"/stream?",
+			q.Encode(),
+		), typ, shown
 	}
 
 	if sub := c.Query("sub"); sub != "" && video {

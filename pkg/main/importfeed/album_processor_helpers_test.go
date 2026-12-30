@@ -323,7 +323,12 @@ type dbTrack struct {
 }
 
 // seedAlbum stores an album and its tracks in the test catalogue.
-func seedAlbum(t *testing.T, id *uint, title *string, tracks ...dbTrack) *database.AlbumSearchResult {
+func seedAlbum(
+	t *testing.T,
+	id *uint,
+	title *string,
+	tracks ...dbTrack,
+) *database.AlbumSearchResult {
 	t.Helper()
 
 	if err := database.ExecNErr(
@@ -638,7 +643,9 @@ func TestMusicCountSettingsMatrix(t *testing.T) {
 
 	for scenarioIndex := range scenarios {
 		sc := scenarios[scenarioIndex]
-		datas := countSettings(config.MediaDataConfig{PerTrackToleranceSeconds: 10, PerTrackToleranceSecondsMax: 30})
+		datas := countSettings(
+			config.MediaDataConfig{PerTrackToleranceSeconds: 10, PerTrackToleranceSecondsMax: 30},
+		)
 		for dataIndex := range datas {
 			data := datas[dataIndex]
 			t.Run(sc.name+"/"+countSettingsName(&data), func(t *testing.T) {
@@ -726,7 +733,9 @@ func TestAudiobookCountSettingsMatrix(t *testing.T) {
 
 	for scenarioIndex := range scenarios {
 		sc := scenarios[scenarioIndex]
-		datas := countSettings(config.MediaDataConfig{PerTrackToleranceSeconds: 3, PerTrackToleranceSecondsMax: 30})
+		datas := countSettings(
+			config.MediaDataConfig{PerTrackToleranceSeconds: 3, PerTrackToleranceSecondsMax: 30},
+		)
 		for dataIndex := range datas {
 			data := datas[dataIndex]
 			t.Run(sc.name+"/"+countSettingsName(&data), func(t *testing.T) {
@@ -743,6 +752,7 @@ func TestAudiobookCountSettingsMatrix(t *testing.T) {
 					"Die Schatzinsel",
 					"Robert Louis Stevenson",
 					len(tracks),
+					0,
 					&data,
 					cfgp,
 				)
@@ -901,8 +911,22 @@ func seedAudiobook(
 func TestAudiobookCandidatePassPicksEditionByRuntime(t *testing.T) {
 	useTestDB(t)
 
-	radioPlay := seedAudiobook(t, new(uint(1)), new(string("Die Schatzinsel")), 1_140_000, 1_150_000, 1_130_000)
-	reading := seedAudiobook(t, new(uint(2)), new(string("Die Schatzinsel")), 9_600_000, 9_700_000, 9_500_000)
+	radioPlay := seedAudiobook(
+		t,
+		new(uint(1)),
+		new(string("Die Schatzinsel")),
+		1_140_000,
+		1_150_000,
+		1_130_000,
+	)
+	reading := seedAudiobook(
+		t,
+		new(uint(2)),
+		new(string("Die Schatzinsel")),
+		9_600_000,
+		9_700_000,
+		9_500_000,
+	)
 
 	local := []parser_v2.TrackInfo{
 		{Title: "Teil 1", TrackNumber: 1, RuntimeMS: 1_141_000},
@@ -919,6 +943,7 @@ func TestAudiobookCandidatePassPicksEditionByRuntime(t *testing.T) {
 		"Die Schatzinsel",
 		"Robert Louis Stevenson",
 		len(local),
+		0,
 		&config.MediaDataConfig{},
 		cfgp,
 	)
@@ -950,7 +975,14 @@ func TestAudiobookCandidatePassPicksEditionByRuntime(t *testing.T) {
 func TestAudiobookCandidatePassCountMismatchTotalMatch(t *testing.T) {
 	useTestDB(t)
 
-	book := seedAudiobook(t, new(uint(1)), new(string("Die Schatzinsel")), 1_140_000, 1_150_000, 1_130_000)
+	book := seedAudiobook(
+		t,
+		new(uint(1)),
+		new(string("Die Schatzinsel")),
+		1_140_000,
+		1_150_000,
+		1_130_000,
+	)
 
 	local := []parser_v2.TrackInfo{
 		{Title: "Teil 1", TrackNumber: 1, RuntimeMS: 1_000_000},
@@ -968,6 +1000,7 @@ func TestAudiobookCandidatePassCountMismatchTotalMatch(t *testing.T) {
 		"Die Schatzinsel",
 		"Robert Louis Stevenson",
 		len(local),
+		0,
 		&config.MediaDataConfig{PerTrackToleranceSeconds: 10},
 		cfgp,
 	); len(got) != 0 {
@@ -980,12 +1013,12 @@ func TestAudiobookCandidatePassCountMismatchTotalMatch(t *testing.T) {
 	}
 
 	if got := runAudiobookCandidatePass(context.Background(), books, local, false,
-		"Die Schatzinsel", "Robert Louis Stevenson", len(local), data, cfgp); len(got) != 1 {
+		"Die Schatzinsel", "Robert Louis Stevenson", len(local), 0, data, cfgp); len(got) != 1 {
 		t.Errorf("matches = %+v, want the book (same total runtime)", got)
 	}
 
 	if got := runAudiobookCandidatePass(context.Background(), books, local, false,
-		"Kidnapped", "Robert Louis Stevenson", len(local), data, cfgp); len(got) != 0 {
+		"Kidnapped", "Robert Louis Stevenson", len(local), 0, data, cfgp); len(got) != 0 {
 		t.Errorf("matched with another title: %+v", got)
 	}
 }
@@ -1008,12 +1041,28 @@ func TestAudiobookCandidatePassSkipsUnverifiable(t *testing.T) {
 		"Die Schatzinsel",
 		"Robert Louis Stevenson",
 		1,
+		0,
 		nil,
 		cfgp,
-	); len(
-		got,
-	) != 0 {
+	); len(got) != 0 {
 		t.Errorf("unverifiable or wrong-title candidates matched: %+v", got)
+	}
+
+	// The book the folder's ASIN names is matched by its chapters even when
+	// the folder title is another language's.
+	if got := runAudiobookCandidatePass(
+		context.Background(),
+		[]*database.AudiobookSearchResult{wrongTitle},
+		local,
+		false,
+		"Die Schatzinsel",
+		"Robert Louis Stevenson",
+		1,
+		wrongTitle.ID,
+		nil,
+		cfgp,
+	); len(got) != 1 {
+		t.Errorf("ASIN candidate not matched: %+v", got)
 	}
 }
 
@@ -1057,7 +1106,10 @@ func musicMatch(id uint, dist float64, runtime int, tracks ...int64) musicValidM
 		fullDist: dist,
 	}
 	for msIndex := range tracks {
-		m.matchedTracks = append(m.matchedTracks, parser_v2.TrackInfo{ExpectedRuntimeMS: tracks[msIndex]})
+		m.matchedTracks = append(
+			m.matchedTracks,
+			parser_v2.TrackInfo{ExpectedRuntimeMS: tracks[msIndex]},
+		)
 	}
 
 	return m

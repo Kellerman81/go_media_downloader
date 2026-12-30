@@ -688,7 +688,7 @@ func TestRegression_MusicAlbumTags(t *testing.T) {
 		{"Paul McCartney - Live and Let Die", "Paul McCartney", "Live and Let Die", "", ""},
 		{"Artist - Album (Live) FLAC", "Artist", "Album (Live)", "live", "flac"},
 		{"Artist - Album [FLAC]", "Artist", "Album", "", "flac"},
-		{"Artist - Album OPUS", "Artist", "Album", "", ""},
+		{"Artist - Album OPUS", "Artist", "Album", "", "opus"},
 	}
 
 	for testIndex := range tests {
@@ -702,5 +702,52 @@ func TestRegression_MusicAlbumTags(t *testing.T) {
 					tt.artist, tt.album, tt.releaseType, tt.format)
 			}
 		})
+	}
+}
+
+// TestMusicParserHyphenatedTitleAndYear: a hyphenated title word is no
+// release group, and a bracketed year wins over a number in the title.
+func TestMusicParserHyphenatedTitleAndYear(t *testing.T) {
+	mp := NewMusicParser()
+	tests := []struct {
+		in, album, group string
+		year             int
+	}{
+		{"Wu-Tang Clan - Enter the Wu-Tang", "Enter the Wu-Tang", "", 0},
+		{"Prince - 1999 (1982)", "1999", "", 1982},
+		{"Pretenders - 2000 Miles (1983) FLAC", "2000 Miles", "", 1983},
+		{"General_Base-In_Trance-WEB-FLAC-2020-GRP", "In Trance", "GRP", 2020},
+	}
+
+	for i := range tests {
+		tt := &tests[i]
+
+		r := mp.ParseAlbumTitle(tt.in)
+		if r.Album != tt.album || r.ReleaseGroup != tt.group || r.Year != tt.year {
+			t.Errorf("%q: album=%q group=%q year=%d, want %q %q %d",
+				tt.in, r.Album, r.ReleaseGroup, r.Year, tt.album, tt.group, tt.year)
+		}
+	}
+}
+
+// TestMusicParserReadsEveryFormatTag: lossy formats are kept, and a bitrate
+// tag before the format doesn't hide it.
+func TestMusicParserReadsEveryFormatTag(t *testing.T) {
+	mp := NewMusicParser()
+
+	tcs := []struct {
+		name, format string
+		bitrate      int
+		lossless     bool
+	}{
+		{"Artist - Album (2014) [320 MP3]", "mp3", 320, false},
+		{"Artist - Album (2014) [M4A]", "m4a", 0, false},
+		{"Artist - Album (2014) [24bit FLAC]", "flac", 0, true},
+	}
+	for i := range tcs {
+		r := mp.ParseAlbumTitle(tcs[i].name)
+		if r.Format != tcs[i].format || r.Bitrate != tcs[i].bitrate || r.IsLossless != tcs[i].lossless {
+			t.Errorf("%q: format %q bitrate %d lossless %v", tcs[i].name, r.Format, r.Bitrate, r.IsLossless)
+		}
 	}
 }

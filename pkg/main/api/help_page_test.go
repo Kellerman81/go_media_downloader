@@ -58,7 +58,14 @@ func TestHelpSections(t *testing.T) {
 		t.Errorf("user sections: %v", got)
 	}
 
-	titles := []string{"Requests", "Download", "Report a file", "Search at the indexers", "Search missing", "Apps and devices"}
+	titles := []string{
+		"Requests",
+		"Download",
+		"Report a file",
+		"Search at the indexers",
+		"Search missing",
+		"Apps and devices",
+	}
 	for titleIndex := range titles {
 		title := titles[titleIndex]
 		if has(user, title) {
@@ -155,7 +162,10 @@ func TestHelpApps(t *testing.T) {
 
 	// Music: Subsonic first (the best fit), then Jellyfin and WebDAV.
 	body := b.String()
-	if !strings.Contains(body, `class="btn btn-sm btn-primary me-1 mb-1" href="#help-app-subsonic"`) ||
+	if !strings.Contains(
+		body,
+		`class="btn btn-sm btn-primary me-1 mb-1" href="#help-app-subsonic"`,
+	) ||
 		!strings.Contains(body, `id="help-app-jellyfin"`) ||
 		!strings.Contains(body, ">EN<") {
 		t.Errorf("apps tab: %s", body)
@@ -260,7 +270,10 @@ func TestHelpPhotosGames(t *testing.T) {
 				it.downloads,
 				func(d [3]string) bool { return d[0] == "https://apps.apple.com/app/id415850124" },
 			) &&
-				slices.ContainsFunc(it.downloads, func(d [3]string) bool { return strings.Contains(d[0], "com.touchbyte.photosync") })
+				slices.ContainsFunc(
+					it.downloads,
+					func(d [3]string) bool { return strings.Contains(d[0], "com.touchbyte.photosync") },
+				)
 		})
 	}) {
 		t.Error("no PhotoSync store links for pictures over WebDAV")

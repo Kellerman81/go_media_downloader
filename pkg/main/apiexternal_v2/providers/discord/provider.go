@@ -42,7 +42,12 @@ func (p *Provider) SendNotification(
 	req apiexternal_v2.NotificationRequest,
 ) (*apiexternal_v2.NotificationResponse, error) {
 	body, err := json.Marshal(
-		map[string][]embed{"embeds": {{Title: req.Title, Description: req.Message}}},
+		// Discord refuses an embed whose title passes 256 or whose
+		// description passes 4096 characters.
+		map[string][]embed{"embeds": {{
+			Title:       apiexternal_v2.TruncateRunes(req.Title, 256),
+			Description: apiexternal_v2.TruncateRunes(req.Message, 4096),
+		}}},
 	)
 	if err != nil {
 		return nil, err

@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
-
 	"github.com/jmoiron/sqlx"
 )
 
@@ -114,7 +113,7 @@ func testMySQLDSN(target **sqlx.DB) string {
 
 // mysqlTestSeeds are the rows the migrations put in, per DSN and table:
 // restored after the tables are emptied.
-var mysqlTestSeeds = map[string]map[string]mysqlSeed{}
+var mysqlTestSeeds = make(map[string]map[string]mysqlSeed)
 
 type mysqlSeed struct {
 	cols []string
@@ -125,8 +124,12 @@ type mysqlSeed struct {
 // empties the tables and puts the migrations' rows back.
 func resetMySQLTestDB(ctx context.Context, db *sqlx.DB, dsn, dir string) error {
 	var tables []string
-	if err := db.SelectContext(ctx, &tables,
-		"select table_name from information_schema.tables where table_schema = database() and table_type = 'BASE TABLE'"); err != nil {
+
+	if err := db.SelectContext(
+		ctx,
+		&tables,
+		"select table_name from information_schema.tables where table_schema = database() and table_type = 'BASE TABLE'",
+	); err != nil {
 		return err
 	}
 
@@ -142,11 +145,14 @@ func resetMySQLTestDB(ctx context.Context, db *sqlx.DB, dsn, dir string) error {
 			return err
 		}
 
-		seeds = map[string]mysqlSeed{}
+		seeds = make(map[string]mysqlSeed)
 
 		tables = tables[:0]
-		if err := db.SelectContext(ctx, &tables,
-			"select table_name from information_schema.tables where table_schema = database() and table_type = 'BASE TABLE' and table_name <> 'schema_migrations'"); err != nil {
+		if err := db.SelectContext(
+			ctx,
+			&tables,
+			"select table_name from information_schema.tables where table_schema = database() and table_type = 'BASE TABLE' and table_name <> 'schema_migrations'",
+		); err != nil {
 			return err
 		}
 
@@ -176,7 +182,12 @@ func resetMySQLTestDB(ctx context.Context, db *sqlx.DB, dsn, dir string) error {
 				seed.rows = append(seed.rows, vals)
 			}
 
+			err = rows.Err()
 			rows.Close()
+
+			if err != nil {
+				return err
+			}
 
 			if len(seed.rows) > 0 {
 				seeds[tables[i]] = seed
@@ -199,8 +210,15 @@ func resetMySQLTestDB(ctx context.Context, db *sqlx.DB, dsn, dir string) error {
 	}
 
 	for table, seed := range seeds {
-		q := logger.JoinStrings("INSERT INTO `", table, "` (`", strings.Join(seed.cols, "`, `"), "`) VALUES (?",
-			strings.Repeat(", ?", len(seed.cols)-1), ")")
+		q := logger.JoinStrings(
+			"INSERT INTO `",
+			table,
+			"` (`",
+			strings.Join(seed.cols, "`, `"),
+			"`) VALUES (?",
+			strings.Repeat(", ?", len(seed.cols)-1),
+			")",
+		)
 		for r := range seed.rows {
 			if _, err := db.ExecContext(ctx, q, seed.rows[r]...); err != nil {
 				return err

@@ -45,7 +45,13 @@ func TestDuplicateSpecsMatchSchema(t *testing.T) {
 
 	var specs []dupTableSpec
 
-	mtList := []uint{config.MediaTypeMovie, config.MediaTypeSeries, config.MediaTypeBook, config.MediaTypeAudiobook, config.MediaTypeMusic}
+	mtList := []uint{
+		config.MediaTypeMovie,
+		config.MediaTypeSeries,
+		config.MediaTypeBook,
+		config.MediaTypeAudiobook,
+		config.MediaTypeMusic,
+	}
 	for mtIndex := range mtList {
 		spec, ok := specForType(mtList[mtIndex])
 		if !ok {

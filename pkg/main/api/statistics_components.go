@@ -165,7 +165,10 @@ func renderSystemCard(stats SystemStatistics) gomponents.Node {
 func renderLibraryCard(stats MediaLibraryStats, label, icon, colorClass string) gomponents.Node {
 	return html.Div(
 		html.Class("card-body text-center"),
-		html.H1(html.Class(logger.JoinStrings("display-4 ", colorClass)), gomponents.Textf("%d", stats.Total)),
+		html.H1(
+			html.Class(logger.JoinStrings("display-4 ", colorClass)),
+			gomponents.Textf("%d", stats.Total),
+		),
 		html.P(
 			html.Class("text-muted mb-2"),
 			html.I(html.Class(logger.JoinStrings(icon, " me-2"))),
@@ -747,11 +750,12 @@ func formatDuration(seconds int64) string {
 	hours := int(d.Hours()) % 24
 	minutes := int(d.Minutes()) % 60
 
-	if days > 0 {
+	switch {
+	case days > 0:
 		return fmt.Sprintf("%dd %dh %dm", days, hours, minutes)
-	} else if hours > 0 {
+	case hours > 0:
 		return fmt.Sprintf("%dh %dm", hours, minutes)
-	} else if minutes > 0 {
+	case minutes > 0:
 		return fmt.Sprintf("%dm", minutes)
 	}
 

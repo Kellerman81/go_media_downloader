@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -50,6 +51,11 @@ type Config struct {
 	// Optional settings
 	WaitSeconds int // Seconds to wait between requests (default: 2)
 }
+
+// errDBWrite marks createEpisode failures caused by the database rather than
+// by the scene's own data, so Scrape can stop when every write of a page
+// failed (as the algolia and csrfapi scrapers do).
+var errDBWrite = errors.New("database write failed")
 
 // Scraper implements the HTML/XPath content scraper.
 type Scraper struct {
@@ -164,7 +170,7 @@ func (s *Scraper) getOrCreateSerie(_ context.Context) error {
 		return fmt.Errorf("failed to create series '%s': %w", s.config.SerieName, err)
 	}
 
-	s.dbserieID = uint(lastID) //nolint:gosec // safe: value within target type range
+	s.dbserieID = uint(lastID) // safe: value within target type range
 	logger.Logtype(logger.StatusInfo, 0).
 		Str("site", s.config.SiteName).
 		Str("series", s.config.SerieName).
@@ -200,7 +206,7 @@ func (s *Scraper) fetchPage(ctx context.Context, pageNum int) (*html.Node, error
 		pageURL = strings.ReplaceAll(
 			s.config.PageURLPattern,
 			"{page}",
-			fmt.Sprintf("%d", pageValue),
+			strconv.Itoa(pageValue),
 		)
 	} else {
 		pageURL = s.config.StartURL
@@ -312,6 +318,7 @@ func (*Scraper) extractActors(node *html.Node, xpath string) string {
 	for actorNodeIndex := range actorNodes {
 		actorNode := actorNodes[actorNodeIndex]
 		actor := strings.TrimSpace(htmlquery.InnerText(actorNode))
+
 		if actor != "" {
 			actors = append(actors, actor)
 		}
@@ -374,12 +381,12 @@ func (s *Scraper) parseDate(dateStr string) (time.Time, error) {
 //
 // resolveURL turns a possibly-relative reference into an absolute URL using base.
 // Returns "" for an empty reference and the reference unchanged on parse errors.
-func resolveURL(base, ref string) string {
+func resolveURL(baseURL, ref string) string {
 	if ref == "" {
 		return ""
 	}
 
-	b, err := url.Parse(base)
+	b, err := url.Parse(baseURL)
 	if err != nil {
 		return ref
 	}
@@ -494,7 +501,7 @@ func (s *Scraper) createEpisode(
 			&existingID,
 		)
 		if err != nil {
-			return fmt.Errorf("failed to update episode: %w", err)
+			return fmt.Errorf("failed to update episode: %w: %w", errDBWrite, err)
 		}
 
 		logger.Logtype(logger.StatusDebug, 0).
@@ -520,7 +527,7 @@ func (s *Scraper) createEpisode(
 		&episode.ScraperURL,
 	)
 	if err != nil {
-		return fmt.Errorf("failed to create episode: %w", err)
+		return fmt.Errorf("failed to create episode: %w: %w", errDBWrite, err)
 	}
 
 	logger.Logtype(logger.StatusInfo, 0).
@@ -609,6 +616,8 @@ func (s *Scraper) Scrape(ctx context.Context, firstpageonly bool) (int, error) {
 			Int("scene_count", len(sceneNodes)).
 			Msg("Processing scenes")
 
+		saves, dbFailures := 0, 0
+
 		for sceneNodeIndex := range sceneNodes {
 			sceneNode := sceneNodes[sceneNodeIndex]
 			// Extract data from scene node
@@ -651,7 +660,8 @@ func (s *Scraper) Scrape(ctx context.Context, firstpageonly bool) (int, error) {
 				continue
 			}
 
-			// Create episode
+			saves++
+
 			if err := s.createEpisode(ctx, title, pageURL, date, actors, plot); err != nil {
 				logger.Logtype(logger.StatusError, 0).
 					Err(err).
@@ -659,10 +669,23 @@ func (s *Scraper) Scrape(ctx context.Context, firstpageonly bool) (int, error) {
 					Str("title", title).
 					Msg("Failed to create episode")
 
+				if errors.Is(err, errDBWrite) {
+					dbFailures++
+				}
+
 				continue
 			}
 
 			totalProcessed++
+		}
+
+		if saves > 0 && dbFailures == saves {
+			return totalProcessed, fmt.Errorf(
+				"all %d episodes on page %d failed to save: %w",
+				saves,
+				page,
+				errDBWrite,
+			)
 		}
 
 		// Break if first page only (defense in depth alongside maxPages above,

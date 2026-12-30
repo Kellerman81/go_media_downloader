@@ -211,11 +211,16 @@ func HandleFailedDownloadsList(c *gin.Context) {
 				gomponents.Text(r.Release),
 				html.Div(
 					html.Class("text-muted"),
-					gomponents.Text(strings.Trim(logger.JoinStrings(r.Indexer, " → ", r.Client), " →")),
+					gomponents.Text(
+						strings.Trim(logger.JoinStrings(r.Indexer, " → ", r.Client), " →"),
+					),
 				),
 			),
 			html.Td(
-				html.Span(html.Class(logger.JoinStrings("badge ", badge)), gomponents.Text(r.State)),
+				html.Span(
+					html.Class(logger.JoinStrings("badge ", badge)),
+					gomponents.Text(r.State),
+				),
 				gomponents.If(
 					r.Resolved,
 					html.Span(
@@ -234,7 +239,10 @@ func HandleFailedDownloadsList(c *gin.Context) {
 				html.Class("btn btn-sm btn-outline-primary fd-search text-nowrap"),
 				html.Data(
 					"path",
-					logger.JoinStrings(failedSearchPaths[r.Kind], strconv.FormatUint(uint64(r.MediaID), 10)),
+					logger.JoinStrings(
+						failedSearchPaths[r.Kind],
+						strconv.FormatUint(uint64(r.MediaID), 10),
+					),
 				),
 				gomponents.Attr("onclick", "fdSearch(this)"),
 				html.I(html.Class("fa-solid fa-magnifying-glass me-1")),

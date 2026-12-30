@@ -107,7 +107,7 @@ func libArtistChip(g *libGroup, q libQuery) gomponents.Node {
 		libRateButton(
 			"artist",
 			uint(artist),
-			database.RatingOf(&q.User, new("artist"), new(uint(artist))),
+			database.RatingOf(new(q.User), new("artist"), new(uint(artist))),
 			false,
 			"",
 		),

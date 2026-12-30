@@ -148,9 +148,11 @@ func (p *Provider) DownloadStates(
 
 	out := make(map[string]apiexternal_v2.DownloadState, len(data.Tasks)+len(data.Task))
 	items := append(data.Tasks, data.Task...)
+
 	for itemIndex := range items {
 		t := items[itemIndex]
-		out[apiexternal_v2.NormalizeDownloadID(t.ID)] = t.state()
+
+		apiexternal_v2.PutState(out, t.ID, t.state())
 	}
 
 	return out, nil

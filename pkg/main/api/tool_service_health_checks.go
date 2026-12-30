@@ -91,14 +91,11 @@ func performServiceHealthCheck(
 
 	// run launches fn in its own goroutine and records the single service it returns.
 	run := func(fn func() ServiceInfo) {
-		wg.Add(1)
-
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			defer logger.HandlePanic()
 
 			record(fn(), true)
-		}()
+		})
 	}
 
 	if checkIMDB {
@@ -128,10 +125,7 @@ func performServiceHealthCheck(
 	// Indexers and notifications each return a slice of services; disabled ones
 	// are listed but excluded from the metrics (countable == false).
 	if checkIndexers {
-		wg.Add(1)
-
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			defer logger.HandlePanic()
 
 			services := checkIndexerServices(httpTimeout, retries, detailedTest)
@@ -139,14 +133,11 @@ func performServiceHealthCheck(
 				service := services[serviceIndex3]
 				record(service, service.Status != "disabled")
 			}
-		}()
+		})
 	}
 
 	if checkNotifications {
-		wg.Add(1)
-
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			defer logger.HandlePanic()
 
 			services := checkNotificationServices(httpTimeout, retries, detailedTest)
@@ -154,15 +145,12 @@ func performServiceHealthCheck(
 				service := services[serviceIndex]
 				record(service, service.Status != "disabled")
 			}
-		}()
+		})
 	}
 
 	// Book / audiobook / music metadata providers (registry-driven, all countable).
 	if checkMediaProviders {
-		wg.Add(1)
-
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			defer logger.HandlePanic()
 
 			services := checkMediaProviderServices(httpTimeout, retries, detailedTest)
@@ -170,17 +158,18 @@ func performServiceHealthCheck(
 				service := services[serviceIndex2]
 				record(service, true)
 			}
-		}()
+		})
 	}
 
 	wg.Wait()
 
 	// Determine overall status
-	if results.TotalServices > 0 && results.FailedServices*2 >= results.TotalServices {
+	switch {
+	case results.TotalServices > 0 && results.FailedServices*2 >= results.TotalServices:
 		results.OverallStatus = "critical"
-	} else if results.FailedServices > 0 {
+	case results.FailedServices > 0:
 		results.OverallStatus = "warning"
-	} else {
+	default:
 		results.OverallStatus = "healthy"
 	}
 
@@ -440,18 +429,21 @@ func checkIndexerServices(timeout time.Duration, _ int, _ bool) []ServiceInfo {
 				service.Details["test_url"] = maskAPIKey(testURL, indexer.Apikey)
 				service.Details["status_code"] = resp.StatusCode
 
-				if resp.StatusCode >= 200 && resp.StatusCode < 400 {
+				switch {
+				case resp.StatusCode >= 200 && resp.StatusCode < 400:
 					service.Status = "online"
 					service.ResponseTime = time.Since(startTime)
 
 					resp.Body.Close()
-				} else if resp.StatusCode == 401 || resp.StatusCode == 403 {
+
+				case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
 					service.Status = "error"
 					service.ErrorMessage = fmt.Sprintf(
 						"Authentication failed (HTTP %d) - check API key",
 						resp.StatusCode,
 					)
-				} else {
+
+				default:
 					service.Status = "error"
 					service.ErrorMessage = fmt.Sprintf("HTTP %d", resp.StatusCode)
 				}
@@ -525,7 +517,7 @@ func checkOMDBService(timeout time.Duration, retries int, _ bool) ServiceInfo {
 	service := ServiceInfo{
 		Name:    "OMDB",
 		Type:    "Metadata",
-		URL:     "http://www.omdbapi.com",
+		URL:     "https://www.omdbapi.com",
 		Details: make(map[string]any),
 	}
 
@@ -939,14 +931,11 @@ func checkMediaProviderServices(timeout time.Duration, retries int, _ bool) []Se
 	var wg sync.WaitGroup
 
 	for probeIndex := range probes {
-		wg.Add(1)
-
-		go func(i int) {
-			defer wg.Done()
+		wg.Go(func() {
 			defer logger.HandlePanic()
 
-			services[i] = probeMediaProvider(probes[i], timeout, retries)
-		}(probeIndex)
+			services[probeIndex] = probeMediaProvider(probes[probeIndex], timeout, retries)
+		})
 	}
 
 	wg.Wait()

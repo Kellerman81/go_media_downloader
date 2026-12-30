@@ -2,13 +2,17 @@ package database
 
 import (
 	"encoding/json"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
-// PlayHistory is what an account played of a file (play_history).
+// PlayHistory is what an account played of a file (play_history). When the
+// file is deleted, the row stays for the statistics with a negative file_id
+// (migration 78; play_sessions likewise), read as 0: no file.
 type PlayHistory struct {
 	ID         uint    `db:"id"`
 	Username   string  `db:"username"`
@@ -29,6 +33,9 @@ func PlayProgress(h *PlayHistory, started bool) error {
 	completion := 0.0
 	if h.Duration > 0 {
 		completion = min(max(h.Position/h.Duration, 0), 1)
+		if completion < Watched && completion >= WatchedFrom(&h.Username, &h.Kind) {
+			completion = Watched
+		}
 	}
 
 	plays := 0
@@ -86,7 +93,7 @@ func RecentPlays(username *string, limit *int) []PlayHistory {
 	return StructscanT[PlayHistory](
 		false,
 		uint(max(*limit, 0)),
-		`select id, username, kind, file_id, title, position, duration, completion, plays, started_at, updated_at
+		`select id, username, kind, max(file_id, 0) as file_id, title, position, duration, completion, plays, started_at, updated_at
 		from play_history where plays > 0 and (? = '' or username = ?) order by updated_at desc limit ?`,
 		username,
 		username,
@@ -192,7 +199,7 @@ func StartPlaySession(
 		return 0
 	}
 
-	return uint(id) //nolint:gosec // row ids are positive
+	return uint(id) // row ids are positive
 }
 
 // AddPlaySeconds adds played time to a play and moves its end to now.
@@ -242,13 +249,33 @@ const playSessionList = `coalesce(case s.kind
 func PlaySessionsSince(days *int) []PlayStatSession {
 	return StructscanT[PlayStatSession](false, 256, "select s.username, s.kind, s.title, s.mode, "+
 		"strftime('%Y-%m-%d %H:%M:%S', s.started_at) as started_at, strftime('%Y-%m-%d %H:%M:%S', s.ended_at) as ended_at, "+
-		"s.seconds, s.resumed, s.file_id, "+playSessionList+" as list "+
+		"s.seconds, s.resumed, max(s.file_id, 0) as file_id, "+playSessionList+" as list "+
 		"from play_sessions s where s.started_at >= datetime('now','localtime', '-' || ? || ' days') order by s.started_at", days)
 }
 
 // Watched is the completion from which a file counts as watched (or
 // heard): 95%, so stopping during the credits still counts.
 const Watched = 0.95
+
+// WatchedFromSetting is the settings key of the percentage from which a
+// movie or episode the account plays counts as watched ("": Watched). Its
+// completion is stored as Watched then, which all pages and apps go by.
+const WatchedFromSetting = "watched_from"
+
+// WatchedFrom is the completion from which the account's play of a kind
+// counts as watched.
+func WatchedFrom(username, kind *string) float64 {
+	if *kind != "movie" && *kind != "episode" {
+		return Watched
+	}
+
+	n, err := strconv.Atoi(GetUserSetting(username, new(string(WatchedFromSetting))))
+	if err != nil || n < 50 || n > 95 {
+		return Watched
+	}
+
+	return float64(n) / 100
+}
 
 // PlayCompletions returns the account's completion of the files of a list
 // entry (files table and its column referencing the entry), by file id.
@@ -271,6 +298,7 @@ func PlayCompletions(
 	out := make(map[uint]float64, len(rows))
 	for rowIndex := range rows {
 		r := rows[rowIndex]
+
 		out[r.FileID] = r.Completion
 	}
 
@@ -364,9 +392,150 @@ func shareWatched(username, kind *string, watched bool, filesSQL string, args ..
 		params...)
 }
 
-// PlayStaleDays: what an account last played longer ago than this isn't
-// offered to continue (Continue, Next up) any more.
+// watchedFileQueries are, per kind, the files of a movie, episode, book or
+// comic entry, the files at a location, and the accounts that finished the
+// same title in another entry (another media group). Finished is
+// completion >= Watched (0.95), so a book read to its last pages counts.
+var watchedFileQueries = map[string][3]string{
+	"movie": {
+		"select id from movie_files where movie_id = ?",
+		"select id from movie_files where location = ?",
+		"select distinct h.username from movie_files f inner join movie_files f2 on f2.dbmovie_id = f.dbmovie_id " +
+			"and f2.movie_id <> f.movie_id inner join play_history h on h.file_id = f2.id and h.kind = 'movie' " +
+			"where f.id = ? and f.dbmovie_id > 0 and h.completion >= 0.95",
+	},
+	"episode": {
+		"select id from serie_episode_files where serie_episode_id = ?",
+		"select id from serie_episode_files where location = ?",
+		"select distinct h.username from serie_episode_files f inner join serie_episode_files f2 " +
+			"on f2.dbserie_episode_id = f.dbserie_episode_id and f2.serie_episode_id <> f.serie_episode_id " +
+			"inner join play_history h on h.file_id = f2.id and h.kind = 'episode' " +
+			"where f.id = ? and f.dbserie_episode_id > 0 and h.completion >= 0.95",
+	},
+	"book": {
+		"select id from book_files where book_id = ?",
+		"select id from book_files where location = ?",
+		"select distinct h.username from book_files f inner join book_files f2 on f2.dbbook_id = f.dbbook_id " +
+			"and f2.book_id <> f.book_id inner join play_history h on h.file_id = f2.id and h.kind = 'book' " +
+			"where f.id = ? and f.dbbook_id > 0 and h.completion >= 0.95",
+	},
+	"comic": {
+		"select id from comic_files where comic_id = ?",
+		"select id from comic_files where location = ?",
+		"select distinct h.username from comic_files f inner join comic_files f2 on f2.dbcomic_id = f.dbcomic_id " +
+			"and f2.comic_id <> f.comic_id inner join play_history h on h.file_id = f2.id and h.kind = 'comic' " +
+			"where f.id = ? and f.dbcomic_id > 0 and h.completion >= 0.95",
+	},
+}
+
+// WatchedUsers are the accounts that finished a file of the movie or
+// episode entries (movie_id, serie_episode_id): taken before the files are
+// replaced, so the new file stays watched for them (InheritWatched).
+func WatchedUsers(kind *string, entryIDs ...uint) []string {
+	q, ok := watchedFileQueries[*kind]
+	if !ok {
+		return nil
+	}
+
+	var users []string
+
+	for entryIndex := range entryIDs {
+		files := GetrowsN[uint](false, 4, q[0], &entryIDs[entryIndex])
+		for fileIndex := range files {
+			names := GetrowsN[string](
+				false,
+				4,
+				"select username from play_history where kind = ? and file_id = ? and completion >= 0.95",
+				kind,
+				&files[fileIndex],
+			)
+			for nameIndex := range names {
+				if !slices.Contains(users, names[nameIndex]) {
+					users = append(users, names[nameIndex])
+				}
+			}
+		}
+	}
+
+	return users
+}
+
+// InheritWatched gives the file now at location the watched state its
+// title had: for the accounts in users (who finished the files it
+// replaces) and for those that finished the same movie or episode in
+// another media group and share their watched state across groups.
+func InheritWatched(kind, location *string, users []string) {
+	q, ok := watchedFileQueries[*kind]
+	if !ok {
+		return
+	}
+
+	files := GetrowsN[uint](false, 2, q[1], location)
+	for fileIndex := range files {
+		names := slices.Clone(users)
+
+		others := GetrowsN[string](false, 4, q[2], &files[fileIndex])
+		for otherIndex := range others {
+			if ShareWatched != nil && ShareWatched(&others[otherIndex]) &&
+				!slices.Contains(names, others[otherIndex]) {
+				names = append(names, others[otherIndex])
+			}
+		}
+
+		for nameIndex := range names {
+			ExecN(
+				`insert into play_history (username, kind, file_id, completion, plays) values (?, ?, ?, 1, 0)
+				on conflict (username, kind, file_id) do update set completion = 1, position = 0 where completion < 1`,
+				&names[nameIndex],
+				kind,
+				&files[fileIndex],
+			)
+		}
+	}
+}
+
+// PlayStaleDays: what an account last played longer ago than this leaves
+// Continue and Next up, unless it set other days.
 const PlayStaleDays = "60"
+
+const (
+	// ContinueDaysSetting and NextUpDaysSetting are the settings keys of the
+	// days after its last play a started title leaves Continue and a series
+	// leaves Next up: "" PlayStaleDays, "0" never.
+	ContinueDaysSetting = "continue_days"
+	NextUpDaysSetting   = "nextup_days"
+	// MaxStaleDays is the most they may be set to.
+	MaxStaleDays = 3650
+)
+
+// ContinueSince is the condition on play_history h for what the account
+// played recently enough to continue ("" when all is).
+func ContinueSince(username *string) string {
+	since := playedSince(username, ContinueDaysSetting)
+	if since == "" {
+		return ""
+	}
+
+	return logger.JoinStrings(" and h.updated_at >= ", since)
+}
+
+// playedSince is the SQL time from which on a play counts by the account's
+// days of the setting key ("" without a limit).
+func playedSince(username *string, key string) string {
+	days := PlayStaleDays
+
+	if s := GetUserSetting(username, new(key)); s != "" {
+		if n, err := strconv.Atoi(s); err == nil && n >= 0 && n <= MaxStaleDays {
+			days = strconv.Itoa(n)
+		}
+	}
+
+	if days == "0" {
+		return ""
+	}
+
+	return logger.JoinStrings("datetime('now', 'localtime', '-", days, " days')")
+}
 
 // DropContinue clears where the account stopped in the unfinished files of
 // a list entry: it leaves the Continue row and plays from the start.
@@ -387,23 +556,31 @@ func DropContinue(username, kind *string, filesTable, entryColumn string, entryI
 	)
 }
 
-// nextUpHidden is the settings key of the series an account removed from
+// NextUpHiddenSetting is the settings key of the series an account removed from
 // Next up: series id -> its last play then.
-const nextUpHidden = "nextup_hidden"
+const NextUpHiddenSetting = "nextup_hidden"
 
-// NextUpSeries returns the series the account watched in the last
-// PlayStaleDays, latest first, without those it removed from Next up and
+// NextUpSeries returns the series the account watched in its days of
+// NextUpDaysSetting, latest first, without those it removed from Next up and
 // didn't play since.
 func NextUpSeries(username *string, limit *int) []uint64 {
+	having := ""
+	if since := playedSince(username, NextUpDaysSetting); since != "" {
+		having = logger.JoinStrings("having max(h.updated_at) >= ", since)
+	}
+
 	rows := StructscanT[struct {
 		ID   uint64 `db:"serie_id"`
 		Last string `db:"last"`
 	}](
 		false,
 		uint(max(*limit, 0)),
-		"select f.serie_id, max(h.updated_at) as last from play_history h inner join serie_episode_files f on f.id = h.file_id "+
-			"where h.username = ? and h.kind = 'episode' group by f.serie_id "+
-			"having max(h.updated_at) >= datetime('now', 'localtime', '-"+PlayStaleDays+" days') order by last desc limit ?",
+		logger.JoinStrings(
+			"select f.serie_id, max(h.updated_at) as last from play_history h inner join serie_episode_files f on f.id = h.file_id "+
+				"where h.username = ? and h.kind = 'episode' group by f.serie_id ",
+			having,
+			" order by last desc limit ?",
+		),
 		username,
 		limit,
 	)
@@ -434,28 +611,17 @@ func HideNextUp(username *string, serieID *uint64) error {
 		serieID,
 	)
 
-	// Series not played for PlayStaleDays are gone from Next up anyway.
-	cut := Getdatarow[string](
-		false,
-		"select datetime('now', 'localtime', '-"+PlayStaleDays+" days')",
-	)
-	for id, last := range hidden {
-		if last < cut {
-			delete(hidden, id)
-		}
-	}
-
 	b, err := json.Marshal(hidden)
 	if err != nil {
 		return err
 	}
 
-	return SetUserSetting(username, new(nextUpHidden), new(string(b)))
+	return SetUserSetting(username, new(NextUpHiddenSetting), new(string(b)))
 }
 
 func nextUpHiddenOf(username *string) map[uint64]string {
 	hidden := make(map[uint64]string)
-	if s := GetUserSetting(username, new(string(nextUpHidden))); s != "" {
+	if s := GetUserSetting(username, new(string(NextUpHiddenSetting))); s != "" {
 		_ = json.Unmarshal([]byte(s), &hidden)
 	}
 
@@ -509,6 +675,7 @@ func ContinuePlaying(username, kind *string, lists []string, limit int) []Contin
 	args := []any{username, kind, Watched}
 	for listIndex := range lists {
 		l := lists[listIndex]
+
 		args = append(args, l)
 	}
 
@@ -521,9 +688,7 @@ func ContinuePlaying(username, kind *string, lists []string, limit int) []Contin
 		logger.JoinStrings(
 			query,
 			" where h.username = ? and h.kind = ? and h.completion > 0.02 and h.completion < ? and h.position > 30",
-			" and h.updated_at >= datetime('now', 'localtime', '-",
-			PlayStaleDays,
-			" days')",
+			ContinueSince(username),
 			" and e.listname collate nocase in (?",
 			strings.Repeat(", ?", len(lists)-1),
 			") order by h.updated_at desc, h.id desc limit ?",

@@ -31,28 +31,82 @@ func ExternalSitesPage(c *gin.Context) {
 	for i := range items {
 		s := &items[i]
 		label := logger.JoinStrings(s.Name, " (", s.MediaType, " → ", s.MediaGroup, ")")
-		opts = append(opts, html.Option(html.Value(s.Name), gomponents.If(c.Query("site") == s.Name, html.Selected()), gomponents.Text(label)))
+
+		opts = append(
+			opts,
+			html.Option(
+				html.Value(s.Name),
+				gomponents.If(c.Query("site") == s.Name, html.Selected()),
+				gomponents.Text(label),
+			),
+		)
 	}
 
 	body := html.Div(
 		html.Class("config-section-enhanced"),
-		renderEnhancedPageHeader("fa-solid fa-globe", "External Sites",
+		renderEnhancedPageHeader(
+			"fa-solid fa-globe",
+			"External Sites",
 			"Search a site with yt-dlp (YouTube, SoundCloud, Dailymotion, ...) or a music catalog (iTunes, Deezer, Spotify: the audio then comes from YouTube) "+
 				"and download a result into the import folder of the site's media group, which then imports it. Sites are set up under Configuration → External Sites. "+
-				"No DRM protected streams: yt-dlp refuses them."),
-		gomponents.If(len(items) == 0, html.Div(html.Class("alert alert-info"),
-			gomponents.Text("No sites yet: "), html.A(html.Href("/admin/config/sites"), gomponents.Text("add one")), gomponents.Text("."))),
+				"No DRM protected streams: yt-dlp refuses them.",
+		),
+		gomponents.If(len(items) == 0, html.Div(
+			html.Class("alert alert-info"),
+			gomponents.Text(
+				"No sites yet: ",
+			),
+			html.A(html.Href("/admin/config/sites"), gomponents.Text("add one")),
+			gomponents.Text("."),
+		)),
 		gomponents.If(len(items) > 0, html.Form(
-			html.ID("esForm"), html.Class("row g-2 align-items-end mb-3"),
-			html.Div(html.Class("col-auto"),
-				html.Label(html.Class("form-label small mb-0"), html.For("esSite"), gomponents.Text("Site")),
-				html.Select(html.Class("form-select form-select-sm"), html.ID("esSite"), html.Name("site"), gomponents.Group(opts))),
-			html.Div(html.Class("col"),
-				html.Label(html.Class("form-label small mb-0"), html.For("esQuery"), gomponents.Text("Search")),
-				html.Input(html.Type("search"), html.Class("form-control form-control-sm"), html.ID("esQuery"), html.Name("q"),
-					html.Value(c.Query("q")), html.Placeholder("Title, artist, channel …"), html.Required())),
-			html.Div(html.Class("col-auto"), html.Button(html.Type("submit"), html.Class("btn btn-sm btn-primary"), html.ID("esGo"),
-				html.I(html.Class("fa-solid fa-magnifying-glass me-1")), gomponents.Text("Search"))),
+			html.ID("esForm"),
+			html.Class("row g-2 align-items-end mb-3"),
+			html.Div(
+				html.Class("col-auto"),
+				html.Label(
+					html.Class("form-label small mb-0"),
+					html.For("esSite"),
+					gomponents.Text("Site"),
+				),
+				html.Select(
+					html.Class("form-select form-select-sm"),
+					html.ID("esSite"),
+					html.Name("site"),
+					gomponents.Group(opts),
+				),
+			),
+			html.Div(
+				html.Class("col"),
+				html.Label(
+					html.Class("form-label small mb-0"),
+					html.For("esQuery"),
+					gomponents.Text("Search"),
+				),
+				html.Input(
+					html.Type("search"),
+					html.Class("form-control form-control-sm"),
+					html.ID("esQuery"),
+					html.Name("q"),
+					html.Value(
+						c.Query("q"),
+					),
+					html.Placeholder("Title, artist, channel …"),
+					html.Required(),
+				),
+			),
+			html.Div(
+				html.Class("col-auto"),
+				html.Button(
+					html.Type("submit"),
+					html.Class("btn btn-sm btn-primary"),
+					html.ID("esGo"),
+					html.I(
+						html.Class("fa-solid fa-magnifying-glass me-1"),
+					),
+					gomponents.Text("Search"),
+				),
+			),
 		)),
 		html.Div(html.ID("esResults"), html.Class("mb-4")),
 		html.H4(html.Class("mb-3"), gomponents.Text("Downloads")),
@@ -63,7 +117,17 @@ func ExternalSitesPage(c *gin.Context) {
 			hx.Swap("innerHTML"),
 			renderSiteDownloads(getCSRFToken(c)),
 		),
-		html.Script(gomponents.Raw(logger.JoinStrings("var esCsrf = ", jsString(getCSRFToken(c)), ";\n", siteInfoJS, externalSitesJS))),
+		html.Script(
+			gomponents.Raw(
+				logger.JoinStrings(
+					"var esCsrf = ",
+					jsString(getCSRFToken(c)),
+					";\n",
+					siteInfoJS,
+					externalSitesJS,
+				),
+			),
+		),
 	)
 
 	renderPageIn(c, "External Sites", true, body)
@@ -138,7 +202,7 @@ func HandleExternalSitesSearch(c *gin.Context) {
 	}
 
 	if res == nil {
-		res = []sites.Result{}
+		res = make([]sites.Result, 0)
 	}
 
 	length, _ := strconv.Atoi(c.Query("length"))
@@ -177,7 +241,10 @@ func HandleExternalSitesInfo(c *gin.Context) {
 
 	names := make([]string, 0, len(info.Languages))
 	for i := range info.Languages {
-		names = append(names, cmp.Or(config.LanguageNames[config.LanguageCode(info.Languages[i])], info.Languages[i]))
+		names = append(
+			names,
+			cmp.Or(config.LanguageNames[config.LanguageCode(info.Languages[i])], info.Languages[i]),
+		)
 	}
 
 	var fits *bool
@@ -278,13 +345,19 @@ func HandleExternalSitesDownload(c *gin.Context) {
 	}
 
 	var r sites.Result
-	if err := json.Unmarshal([]byte(c.PostForm("result")), &r); err != nil || (r.URL == "" && r.Title == "") {
+
+	if err := json.Unmarshal(
+		[]byte(c.PostForm("result")),
+		&r,
+	); err != nil ||
+		(r.URL == "" && r.Title == "") {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "no result sent"})
 
 		return
 	}
 
-	if r.URL != "" && !strings.HasPrefix(r.URL, "https://") && !strings.HasPrefix(r.URL, "http://") {
+	if r.URL != "" && !strings.HasPrefix(r.URL, "https://") &&
+		!strings.HasPrefix(r.URL, "http://") {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "only http(s) addresses"})
 
 		return
@@ -316,7 +389,14 @@ func HandleExternalSitesDownload(c *gin.Context) {
 
 	id, err := database.ExecNid(
 		"insert into site_downloads (created_at, site, media_type, media_group, title, url, uploader, username) values (datetime('now','localtime'), ?, ?, ?, ?, ?, ?, ?)",
-		&site.Name, &site.MediaType, &site.MediaGroup, &title, &r.URL, &r.By, &user)
+		&site.Name,
+		&site.MediaType,
+		&site.MediaGroup,
+		&title,
+		&r.URL,
+		&r.By,
+		&user,
+	)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 

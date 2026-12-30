@@ -44,7 +44,11 @@ func trackedFileLocations(mediaTypes string) []string {
 
 		locations = append(
 			locations,
-			database.GetrowsN[string](false, 0, logger.JoinStrings("SELECT location FROM ", ft.table))...)
+			database.GetrowsN[string](
+				false,
+				0,
+				logger.JoinStrings("SELECT location FROM ", ft.table),
+			)...)
 	}
 
 	return locations
@@ -139,6 +143,7 @@ func performOrphanedFilesCheck(scanPaths []string, mediaTypes string, minFileSiz
 	dbFiles := make(map[string]bool, len(locations))
 	for locationIndex := range locations {
 		location := locations[locationIndex]
+
 		dbFiles[location] = true
 	}
 
@@ -337,7 +342,10 @@ func renderDatabaseChecksSection(csrfToken string) gomponents.Node {
 // media cleanup page, as a preview or as a repair.
 func HandleDatabaseChecks(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
-		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"))
+		c.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"),
+		)
 
 		return
 	}
@@ -388,7 +396,10 @@ func HandleDatabaseChecks(c *gin.Context) {
 	}
 
 	c.String(http.StatusOK, renderComponentToString(html.Div(
-		html.Div(html.Class(logger.JoinStrings("alert ", class)), html.Strong(gomponents.Text(title))),
+		html.Div(
+			html.Class(logger.JoinStrings("alert ", class)),
+			html.Strong(gomponents.Text(title)),
+		),
 		html.Table(
 			html.Class("table table-sm align-top"),
 			html.THead(html.Tr(
@@ -424,8 +435,10 @@ func renderDatabaseCheckRow(
 
 		items := make([]gomponents.Node, 0, len(res.Samples))
 		values := res.Samples
+
 		for valueIndex := range values {
 			s := values[valueIndex]
+
 			items = append(items, html.Li(html.Code(gomponents.Text(s))))
 		}
 
@@ -442,7 +455,10 @@ func renderDatabaseCheckRow(
 	if err != nil {
 		details = append(
 			details,
-			html.Div(html.Class("text-danger"), gomponents.Text(logger.JoinStrings("Error: ", err.Error()))),
+			html.Div(
+				html.Class("text-danger"),
+				gomponents.Text(logger.JoinStrings("Error: ", err.Error())),
+			),
 		)
 	}
 

@@ -48,7 +48,9 @@ var rcloneDefaults sync.Map
 func rcloneDefaultExists() bool {
 	exe := Executable()
 	if v, ok := rcloneDefaults.Load(exe); ok {
-		return v.(bool)
+		if exists, ok := v.(bool); ok {
+			return exists
+		}
 	}
 
 	out, err := runRcloneArgs(context.Background(), "config", "file")
@@ -63,21 +65,24 @@ func rcloneDefaultExists() bool {
 
 // Option is a setting of a storage type.
 type Option struct {
-	Name       string `json:"Name"`
-	Help       string `json:"Help"`
-	Provider   string `json:"Provider"`
-	Default    any    `json:"Default"`
-	Required   bool   `json:"Required"`
-	IsPassword bool   `json:"IsPassword"`
-	Advanced   bool   `json:"Advanced"`
-	Exclusive  bool   `json:"Exclusive"`
-	Sensitive  bool   `json:"Sensitive"`
-	Hide       int    `json:"Hide"`
-	Examples   []struct {
-		Value    string `json:"Value"`
-		Help     string `json:"Help"`
-		Provider string `json:"Provider"`
-	} `json:"Examples"`
+	Name       string          `json:"Name"`
+	Help       string          `json:"Help"`
+	Provider   string          `json:"Provider"`
+	Default    any             `json:"Default"`
+	Required   bool            `json:"Required"`
+	IsPassword bool            `json:"IsPassword"`
+	Advanced   bool            `json:"Advanced"`
+	Exclusive  bool            `json:"Exclusive"`
+	Sensitive  bool            `json:"Sensitive"`
+	Hide       int             `json:"Hide"`
+	Examples   []OptionExample `json:"Examples"`
+}
+
+// OptionExample is one of the suggested values of an option.
+type OptionExample struct {
+	Value    string `json:"Value"`
+	Help     string `json:"Help"`
+	Provider string `json:"Provider"`
 }
 
 // ForProvider reports whether the option applies to a provider of the
@@ -275,6 +280,7 @@ func CreateRemote(ctx context.Context, name, typ string, settings map[string]str
 	args := []string{"config", "create", "--non-interactive", "--obscure", "--", name, typ}
 	for keyIndex := range keys {
 		k := keys[keyIndex]
+
 		args = append(args, k, strings.TrimSpace(settings[k]))
 	}
 
@@ -290,7 +296,7 @@ func CreateRemote(ctx context.Context, name, typ string, settings map[string]str
 		var state rcloneState
 
 		if json.Unmarshal(out, &state) != nil || (state.State == "" && state.Error == "") {
-			return nil
+			return nil //nolint:nilerr // no question left (no JSON state): the remote is saved
 		}
 
 		answer, ok := answerQuestion(&state, settings)
@@ -326,13 +332,15 @@ func CreateRemote(ctx context.Context, name, typ string, settings map[string]str
 // rcloneState is what rclone config create/update answers in
 // non-interactive mode when it has a question.
 type rcloneState struct {
-	State  string `json:"State"`
-	Error  string `json:"Error"`
-	Option *struct {
-		Name       string `json:"Name"`
-		Help       string `json:"Help"`
-		DefaultStr string `json:"DefaultStr"`
-	} `json:"Option"`
+	State  string             `json:"State"`
+	Error  string             `json:"Error"`
+	Option *rcloneStateOption `json:"Option"`
+}
+
+type rcloneStateOption struct {
+	Name       string `json:"Name"`
+	Help       string `json:"Help"`
+	DefaultStr string `json:"DefaultStr"`
 }
 
 // answerQuestion answers one of rclone's own config questions (named
@@ -376,7 +384,14 @@ func TestRemote(ctx context.Context, name string) error {
 		return errRemoteName
 	}
 
-	_, err := runRclone(ctx, "lsjson", "--max-depth", "1", "--dirs-only", logger.JoinStrings(name, ":"))
+	_, err := runRclone(
+		ctx,
+		"lsjson",
+		"--max-depth",
+		"1",
+		"--dirs-only",
+		logger.JoinStrings(name, ":"),
+	)
 
 	return err
 }

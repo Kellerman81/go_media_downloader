@@ -264,7 +264,12 @@ func TestWizardImdbChecks(t *testing.T) {
 		t.Errorf("no region ticked: %v", imdb.Indexedlanguages)
 	}
 
-	if got := wizardImdbOther([]string{"\\N", "GB", "MX"}); logger.JoinStringsSep(got, ",") != "MX" {
+	if got := wizardImdbOther(
+		[]string{"\\N", "GB", "MX"},
+	); logger.JoinStringsSep(
+		got,
+		",",
+	) != "MX" {
 		t.Errorf("other regions: %v", got)
 	}
 }

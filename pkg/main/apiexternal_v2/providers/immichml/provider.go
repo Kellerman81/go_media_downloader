@@ -14,12 +14,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"io"
 	"mime/multipart"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // Models the tasks use: Immich's defaults, which its container downloads on
@@ -132,7 +133,12 @@ func (c *Client) predict(
 		return nil, err
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, logger.JoinStrings(c.BaseURL, "/predict"), &buf)
+	req, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodPost,
+		logger.JoinStrings(c.BaseURL, "/predict"),
+		&buf,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -177,6 +183,7 @@ func (c *Client) predict(
 	items := raw.Faces
 	for itemIndex := range items {
 		f := items[itemIndex]
+
 		emb, err := vector(f.Embedding)
 		if err != nil {
 			return nil, fmt.Errorf("immich ml face: %w", err)

@@ -187,8 +187,13 @@ func TestCheckprocessed(t *testing.T) {
 	}{
 		{"http://a/1", "other", 0, true},
 		{"", "Heat.1995.1080p", 0, true},
-		{"http://b/2", " dune.2021.2160p ", 15<<30 + 1<<20, true}, // same release from another indexer
-		{"http://b/3", "Dune.2021.2160p", 16 << 30, false},        // different size bucket
+		{
+			"http://b/2",
+			" dune.2021.2160p ",
+			15<<30 + 1<<20,
+			true,
+		}, // same release from another indexer
+		{"http://b/3", "Dune.2021.2160p", 16 << 30, false}, // different size bucket
 		{"http://c/4", "New.Release", 0, false},
 	}
 	for itemIndex := range items {
@@ -686,7 +691,10 @@ func TestWaitForCutoff(t *testing.T) {
 
 	wantList := []bool{true, true, false, false, false}
 	for elementIndex := range wantList {
-		if _, wait := s.waitForCutoff(&s.Accepted[elementIndex], q); wait != wantList[elementIndex] {
+		if _, wait := s.waitForCutoff(
+			&s.Accepted[elementIndex],
+			q,
+		); wait != wantList[elementIndex] {
 			t.Errorf("entry %d: wait %t, want %t", elementIndex, wait, wantList[elementIndex])
 		}
 	}
@@ -725,5 +733,47 @@ func TestNzbContentsReason(t *testing.T) {
 		nil,
 	); r != "" {
 		t.Errorf("clean release: %q", r)
+	}
+}
+
+func TestContainsNumberTokenI(t *testing.T) {
+	cases := []struct {
+		title, token string
+		want         bool
+	}{
+		{"Show.1x05.720p", "1x05", true},
+		{"Show 1X05 HDTV", "1x05", true},
+		{"Show.11x05.720p", "1x05", false},
+		{"Show.1x050.720p", "1x05", false},
+		{"Show.11x05.and.1x05", "1x05", true},
+		{"Show.0x05", "0x05", true},
+		{"Show.1x05", "", false},
+	}
+
+	for i := range cases {
+		c := &cases[i]
+		if got := containsNumberTokenI(c.title, c.token); got != c.want {
+			t.Errorf("containsNumberTokenI(%q, %q) = %v, want %v", c.title, c.token, got, c.want)
+		}
+	}
+}
+
+// TestAudioFormatWanted: a format of the same audio quality as a wanted one
+// passes ("m4a" for a wanted "aac").
+func TestAudioFormatWanted(t *testing.T) {
+	saved := database.DBConnect.GetaudioformatsIn
+	t.Cleanup(func() { database.DBConnect.GetaudioformatsIn = saved })
+
+	database.DBConnect.GetaudioformatsIn = []database.Qualities{
+		{ID: 1, Name: "AAC", Strings: "aac,m4a,m4b", StringsLowerSplitted: []string{"aac", "m4a", "m4b"}},
+		{ID: 2, Name: "MP3", Strings: "mp3", StringsLowerSplitted: []string{"mp3"}},
+	}
+
+	q := &config.QualityConfig{WantedAudioFormats: []string{"aac"}}
+
+	for format, want := range map[string]bool{"AAC": true, "m4a": true, "mp3": false, "xyz": false} {
+		if got := audioFormatWanted(q, &database.ParseInfo{AudioFormat: format}); got != want {
+			t.Errorf("%q: got %v, want %v", format, got, want)
+		}
 	}
 }

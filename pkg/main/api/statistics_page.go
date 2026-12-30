@@ -23,7 +23,11 @@ func statSummaryCard(borderClass, spinnerClass, url string) gomponents.Node {
 				gomponents.Attr("hx-get", url),
 				gomponents.Attr("hx-trigger", "intersect once"),
 				gomponents.Attr("hx-swap", "outerHTML"),
-				html.Div(html.Class(logger.JoinStrings("spinner-border spinner-border-sm ", spinnerClass))),
+				html.Div(
+					html.Class(
+						logger.JoinStrings("spinner-border spinner-border-sm ", spinnerClass),
+					),
+				),
 				gomponents.Text(" Loading..."),
 			),
 		),

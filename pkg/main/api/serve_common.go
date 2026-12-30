@@ -64,6 +64,14 @@ type clientLogin struct {
 
 var clientLogins sync.Map // sha256(user, password) -> clientLogin
 
+// clearClientLogins forgets the checked app logins and Jellyfin tokens, so
+// a changed, disabled or deleted account doesn't keep using its apps until
+// they expire.
+func clearClientLogins() {
+	clientLogins.Clear()
+	jfTokens.Clear()
+}
+
 // The reasons an app's login is refused.
 var (
 	errClientLogin = errors.New("wrong username or password")
@@ -141,7 +149,10 @@ func basicAuth(realm string) gin.HandlerFunc {
 			return
 
 		case !ok || err != nil:
-			c.Header("WWW-Authenticate", logger.JoinStrings(`Basic realm="`, realm, `", charset="UTF-8"`))
+			c.Header(
+				"WWW-Authenticate",
+				logger.JoinStrings(`Basic realm="`, realm, `", charset="UTF-8"`),
+			)
 			c.AbortWithStatus(http.StatusUnauthorized)
 
 			return
@@ -199,7 +210,7 @@ func trText(lang, s string) string {
 // (bandwidth, Now Playing's stop button).
 func serveMediaFile(c *gin.Context, kind string, fileID uint64) {
 	k := libKindByType(playLibKinds[kind])
-	if k == nil || !accessOf(c).allowsFile(k, &fileID) {
+	if k == nil || !accessOf(c).allowsFile(k, new(fileID)) {
 		c.AbortWithStatus(http.StatusNotFound)
 
 		return

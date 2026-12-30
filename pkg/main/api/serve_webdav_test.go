@@ -57,7 +57,13 @@ func TestWebDAV(t *testing.T) {
 		t.Errorf("group folder's name: %s", w.Body)
 	}
 
-	values := []string{"/dav/movie_EN/", "/dav/serie_X/", "/dav/music_M/", "/dav/audiobook_A/", "/dav/book_B/"}
+	values := []string{
+		"/dav/movie_EN/",
+		"/dav/serie_X/",
+		"/dav/music_M/",
+		"/dav/audiobook_A/",
+		"/dav/book_B/",
+	}
 	for valueIndex := range values {
 		g := values[valueIndex]
 		if !strings.Contains(w.Body.String(), g) {
@@ -291,8 +297,14 @@ func TestWebDAVPictures(t *testing.T) {
 		t.Errorf("X-OC-Mtime not applied: %v", err)
 	}
 
-	if w := do(all, "PROPPATCH", "/dav/Upload/family/Ferien/m.jpg", `<D:propertyupdate xmlns:D="DAV:"><D:set><D:prop>
-<D:getlastmodified>Sun, 01 Jun 2025 10:20:30 GMT</D:getlastmodified></D:prop></D:set></D:propertyupdate>`, nil); w.Code != http.StatusMultiStatus {
+	if w := do(
+		all,
+		"PROPPATCH",
+		"/dav/Upload/family/Ferien/m.jpg",
+		`<D:propertyupdate xmlns:D="DAV:"><D:set><D:prop>
+<D:getlastmodified>Sun, 01 Jun 2025 10:20:30 GMT</D:getlastmodified></D:prop></D:set></D:propertyupdate>`,
+		nil,
+	); w.Code != http.StatusMultiStatus {
 		t.Errorf("PROPPATCH: %d %s", w.Code, w.Body)
 	}
 
@@ -301,8 +313,14 @@ func TestWebDAVPictures(t *testing.T) {
 		t.Errorf("PROPPATCH date not applied: %v", err)
 	}
 
-	if w := do(all, "PROPPATCH", "/dav/picture_family/Urlaub/a.jpg", `<D:propertyupdate xmlns:D="DAV:"><D:set><D:prop>
-<D:getlastmodified>Sun, 01 Jun 2025 10:20:30 GMT</D:getlastmodified></D:prop></D:set></D:propertyupdate>`, nil); w.Code == http.StatusMultiStatus &&
+	if w := do(
+		all,
+		"PROPPATCH",
+		"/dav/picture_family/Urlaub/a.jpg",
+		`<D:propertyupdate xmlns:D="DAV:"><D:set><D:prop>
+<D:getlastmodified>Sun, 01 Jun 2025 10:20:30 GMT</D:getlastmodified></D:prop></D:set></D:propertyupdate>`,
+		nil,
+	); w.Code == http.StatusMultiStatus &&
 		strings.Contains(w.Body.String(), "200 OK") {
 		t.Errorf("PROPPATCH in a share: %d %s", w.Code, w.Body)
 	}

@@ -138,6 +138,7 @@ func groupCond(g *libGroup, alias string) (string, []any) {
 
 	for listIndex := range lists {
 		l := lists[listIndex]
+
 		args = append(args, l)
 	}
 
@@ -157,9 +158,14 @@ func groupCond(g *libGroup, alias string) (string, []any) {
 
 		for genreIndex := range genres {
 			v := genres[genreIndex]
+
 			or = append(
 				or,
-				logger.JoinStrings("(',' || replace(lower(COALESCE(", k.Genre, ", '')), ', ', ',') || ',') LIKE ?"),
+				logger.JoinStrings(
+					"(',' || replace(lower(COALESCE(",
+					k.Genre,
+					", '')), ', ', ',') || ',') LIKE ?",
+				),
 			)
 			args = append(args, logger.JoinStrings("%,", strings.ToLower(v), ",%"))
 		}
@@ -185,6 +191,7 @@ func groupCond(g *libGroup, alias string) (string, []any) {
 		for yearIndex := range years {
 			v := years[yearIndex]
 			from, to, ok := shareYears(v)
+
 			if !ok {
 				continue
 			}
@@ -226,6 +233,7 @@ func groupCond(g *libGroup, alias string) (string, []any) {
 		for ratingIndex := range ratings {
 			v := ratings[ratingIndex]
 			from, to, ok := config.ExportRatingRange(v)
+
 			if !ok {
 				continue
 			}
@@ -286,7 +294,15 @@ func shareItemsCond(k *libKind, shares []database.AccountShare) (string, []any) 
 			return
 		}
 
-		or = append(or, strings.Replace(cond, "?", logger.JoinStrings("?", strings.Repeat(", ?", len(ids)-1)), 1))
+		or = append(
+			or,
+			strings.Replace(
+				cond,
+				"?",
+				logger.JoinStrings("?", strings.Repeat(", ?", len(ids)-1)),
+				1,
+			),
+		)
 		args = append(args, ids...)
 	}
 
@@ -325,6 +341,7 @@ func groupsCond(groups []libGroup, alias string) (string, []any) {
 			items := groups[groupIndex].Lists
 			for itemIndex := range items {
 				l := items[itemIndex]
+
 				whole = append(whole, l)
 			}
 
@@ -340,7 +357,12 @@ func groupsCond(groups []libGroup, alias string) (string, []any) {
 	if len(whole) > 0 {
 		parts = append(
 			[]string{
-				logger.JoinStrings(alias, ".listname COLLATE NOCASE IN (?", strings.Repeat(", ?", len(whole)-1), ")"),
+				logger.JoinStrings(
+					alias,
+					".listname COLLATE NOCASE IN (?",
+					strings.Repeat(", ?", len(whole)-1),
+					")",
+				),
 			},
 			parts...)
 		args = append(whole, args...)
@@ -384,6 +406,7 @@ func (a *userAccess) pictureCond(group, alias string) (string, []any) {
 
 	for folderIndex := range folders {
 		f := folders[folderIndex]
+
 		or = append(or, logger.JoinStrings(alias, ".location LIKE ? ESCAPE '\\'"))
 		args = append(args, logger.JoinStrings(likeEscape(strings.TrimRight(f, "/")), "/%"))
 	}
@@ -420,7 +443,11 @@ func withGroups(sql string, groups []libGroup) (string, []any) {
 }
 
 // pictureAccessName is the access name of a picture group.
-func pictureAccessName(group string) string { return logger.JoinStrings(config.PicturePrefix, group) }
+func pictureAccessName(
+	group string,
+) string {
+	return logger.JoinStrings(config.PicturePrefix, group)
+}
 
 // shared is the group as the query's account sees it (its shares of it).
 func (q libQuery) shared(g *libGroup) *libGroup {
@@ -503,7 +530,11 @@ func (a *userAccess) canDeletePicture(p *database.Picture) bool {
 
 	dir := a.uploadDir(pictureAccessName(p.MediaGroup))
 
-	return dir != "" && strings.HasPrefix(filepath.ToSlash(p.Location), logger.JoinStrings(filepath.ToSlash(dir), "/"))
+	return dir != "" &&
+		strings.HasPrefix(
+			filepath.ToSlash(p.Location),
+			logger.JoinStrings(filepath.ToSlash(dir), "/"),
+		)
 }
 
 // safeAlbumName is a name usable as a folder name.

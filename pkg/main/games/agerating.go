@@ -106,6 +106,7 @@ func ageRatings(ratings []AgeRating) (string, int) {
 	add := func(r AgeRating, org string) {
 		text := logger.JoinStrings(org, " ", cleanRating(org, r.Rating))
 		items := parts
+
 		for itemIndex2 := range items {
 			p := items[itemIndex2]
 			if p == text {
@@ -135,8 +136,10 @@ func ageRatings(ratings []AgeRating) (string, int) {
 		r := ratings[ratingIndex]
 		known := false
 		items := ageOrgs
+
 		for itemIndex := range items {
 			org := items[itemIndex]
+
 			known = known || strings.EqualFold(r.Organization, org)
 		}
 

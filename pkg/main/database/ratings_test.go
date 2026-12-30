@@ -27,7 +27,13 @@ func TestRatings(t *testing.T) {
 		t.Fatalf("rating: %d", got)
 	}
 
-	if err := SetRating(new("anna"), new("movie"), new(uint(1)), new(3)); err != nil || RatingOf(new("anna"), new("movie"), new(uint(1))) != 3 {
+	if err := SetRating(
+		new("anna"),
+		new("movie"),
+		new(uint(1)),
+		new(3),
+	); err != nil ||
+		RatingOf(new("anna"), new("movie"), new(uint(1))) != 3 {
 		t.Fatalf("replaced: %v %d", err, RatingOf(new("anna"), new("movie"), new(uint(1))))
 	}
 
@@ -39,7 +45,13 @@ func TestRatings(t *testing.T) {
 		t.Fatalf("average: %v", got)
 	}
 
-	if err := SetRating(new("anna"), new("movie"), new(uint(2)), new(0)); err != nil || RatingOf(new("anna"), new("movie"), new(uint(2))) != 0 {
+	if err := SetRating(
+		new("anna"),
+		new("movie"),
+		new(uint(2)),
+		new(0),
+	); err != nil ||
+		RatingOf(new("anna"), new("movie"), new(uint(2))) != 0 {
 		t.Fatalf("removed: %v", err)
 	}
 
@@ -53,5 +65,41 @@ func TestRatings(t *testing.T) {
 		if !errors.Is(badList[badIndex], ErrRatingInvalid) {
 			t.Errorf("not refused: %v", badList[badIndex])
 		}
+	}
+}
+
+// TestRestoreTrackRatings: replacing an album's tracks keeps their ratings
+// by title, the same place first.
+func TestRestoreTrackRatings(t *testing.T) {
+	useUsersTestDB(t)
+
+	stmts := []string{
+		"insert into dbalbums (id, title) values (1, 'Album')",
+		"insert into dbtracks (id, dbalbum_id, title, disc_number, track_number) values (3, 1, 'Intro', 1, 1), (4, 1, 'Intro', 2, 1), (5, 1, 'Gone', 1, 2)",
+		"insert into ratings (username, kind, item_id, rating) values ('bea', 'track', 4, 5), ('bea', 'track', 5, 2)",
+	}
+	for i := range stmts {
+		if err := ExecNErr(stmts[i]); err != nil {
+			t.Fatalf("%s: %v", stmts[i], err)
+		}
+	}
+
+	album := uint(1)
+	kept := AlbumTrackRatings(&album)
+
+	stmts = []string{
+		"delete from dbtracks",
+		"insert into dbtracks (id, dbalbum_id, title, disc_number, track_number) values (13, 1, 'intro', 1, 1), (14, 1, 'intro', 2, 1), (15, 1, 'Other', 1, 2)",
+	}
+	for i := range stmts {
+		if err := ExecNErr(stmts[i]); err != nil {
+			t.Fatalf("%s: %v", stmts[i], err)
+		}
+	}
+
+	RestoreTrackRatings(&album, kept)
+
+	if got := RatingsOf(new("bea"), new("track")); len(got) != 1 || got[14] != 5 {
+		t.Errorf("ratings after the replace: %v, want track 14 with 5", got)
 	}
 }

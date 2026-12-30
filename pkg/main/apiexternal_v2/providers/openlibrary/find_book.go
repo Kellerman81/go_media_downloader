@@ -86,14 +86,17 @@ func pickFoundBook(docs []olFindDoc, title, author string) int {
 
 		titles := []string{docs[docIndex].Title}
 		items := docs[docIndex].Editions.Docs
+
 		for itemIndex := range items {
 			e := items[itemIndex]
+
 			titles = append(titles, e.Title)
 		}
 
 		for titleIndex := range titles {
 			t := titles[titleIndex]
 			n := normalizeWorkTitle(t)
+
 			if n == want {
 				return docIndex
 			}

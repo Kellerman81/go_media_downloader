@@ -70,7 +70,10 @@ func TestNotifyAdminsDeduplicatesMailRecipients(t *testing.T) {
 	received := make(map[string]map[string]int)
 	for destinationIndex2 := range destinations {
 		dest := &destinations[destinationIndex2]
-		cm.RegisterNotificationProvider(dest.Name, adminMailRecorder{configured: emails(dest.SMTPToEmail), received: received})
+		cm.RegisterNotificationProvider(
+			dest.Name,
+			adminMailRecorder{configured: emails(dest.SMTPToEmail), received: received},
+		)
 	}
 
 	if err := database.ExecNErr(
@@ -78,13 +81,19 @@ func TestNotifyAdminsDeduplicatesMailRecipients(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	if err := database.SetUserEmail(new(database.SystemAdmin), new("shared@example.org")); err != nil {
+	if err := database.SetUserEmail(
+		new(database.SystemAdmin),
+		new("shared@example.org"),
+	); err != nil {
 		t.Fatal(err)
 	}
 	admins := []string{database.SystemAdmin, "operator"}
 	for adminIndex := range admins {
 		prefs := map[string]AdminNotificationPreference{
-			AdminEventIncident: {Channels: []string{ChannelWeb, ChannelMail}, Providers: []string{"Mail", "Other"}},
+			AdminEventIncident: {
+				Channels:  []string{ChannelWeb, ChannelMail},
+				Providers: []string{"Mail", "Other"},
+			},
 		}
 		if err := SaveAdminNotificationPreferences(admins[adminIndex], prefs, nil); err != nil {
 			t.Fatal(err)
@@ -94,10 +103,13 @@ func TestNotifyAdminsDeduplicatesMailRecipients(t *testing.T) {
 	recoveredList := []bool{false, true}
 	for recoveredIndex := range recoveredList {
 		NotifyAdmins(AdminEventIncident, AdminMessage{
-			Title:      "MusicBrainz connection status",
-			Message:    "MusicBrainz changed status.",
-			MailKind:   AdminEventIncident,
-			MailFields: map[string]any{"Client": "musicbrainz", "Recovered": recoveredList[recoveredIndex]},
+			Title:    "MusicBrainz connection status",
+			Message:  "MusicBrainz changed status.",
+			MailKind: AdminEventIncident,
+			MailFields: map[string]any{
+				"Client":    "musicbrainz",
+				"Recovered": recoveredList[recoveredIndex],
+			},
 		})
 	}
 
@@ -111,7 +123,11 @@ func TestNotifyAdminsDeduplicatesMailRecipients(t *testing.T) {
 		t.Fatal("notification queue did not drain")
 	}
 
-	want := map[string]int{"shared@example.org": 1, "backup@example.org": 1, "outside@example.org": 1}
+	want := map[string]int{
+		"shared@example.org":  1,
+		"backup@example.org":  1,
+		"outside@example.org": 1,
+	}
 	subjects := []string{
 		"Kellerdome: connection problem: musicbrainz",
 		"Kellerdome: connection works again: musicbrainz",
@@ -144,14 +160,22 @@ func TestAdminRecipientsAndInheritedPreferences(t *testing.T) {
 
 	general := config.GetSettingsGeneral()
 	oldContact, oldUpload := general.AdminContactNotifications, general.AdminUploadNotifications
-	general.AdminContactNotifications, general.AdminUploadNotifications = []string{"ContactMail"}, []string{"UploadMail"}
-	t.Cleanup(func() { general.AdminContactNotifications, general.AdminUploadNotifications = oldContact, oldUpload })
+	general.AdminContactNotifications, general.AdminUploadNotifications = []string{
+		"ContactMail",
+	}, []string{
+		"UploadMail",
+	}
+	t.Cleanup(
+		func() { general.AdminContactNotifications, general.AdminUploadNotifications = oldContact, oldUpload },
+	)
 
 	if got := AdminRecipients(); len(got) != 1 || got[0] != database.SystemAdmin {
 		t.Fatalf("recipients without admin accounts = %v, want the built-in admin", got)
 	}
 
-	builtin := map[string]AdminNotificationPreference{EventRequested: {Channels: []string{ChannelWeb, ChannelMail}}}
+	builtin := map[string]AdminNotificationPreference{
+		EventRequested: {Channels: []string{ChannelWeb, ChannelMail}},
+	}
 	if err := SaveAdminNotificationPreferences(database.SystemAdmin, builtin, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +195,11 @@ func TestAdminRecipientsAndInheritedPreferences(t *testing.T) {
 	}
 	if !slices.Equal(prefs[AdminEventContact].Providers, []string{"ContactMail"}) ||
 		!slices.Equal(prefs[AdminEventUpload].Providers, []string{"UploadMail"}) {
-		t.Errorf("chief contact/upload = %+v / %+v, want the General destinations", prefs[AdminEventContact], prefs[AdminEventUpload])
+		t.Errorf(
+			"chief contact/upload = %+v / %+v, want the General destinations",
+			prefs[AdminEventContact],
+			prefs[AdminEventUpload],
+		)
 	}
 
 	// A saved choice of the account wins, even an empty one.

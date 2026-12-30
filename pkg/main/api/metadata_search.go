@@ -159,6 +159,7 @@ func MetadataSearchPage(c *gin.Context) {
 		links := make([]pageTab, 0, len(tabs))
 		for tabIndex2 := range tabs {
 			tab := tabs[tabIndex2]
+
 			links = append(links, pageTab{
 				icon:   tab.Icon,
 				label:  t(tab.Label),
@@ -244,7 +245,8 @@ func getMediaListsByType(acc *userAccess, mediaType string) []string {
 	medias := mediaEntriesForKind(kind)
 	for mediaIndex := range medias {
 		media := medias[mediaIndex]
-		if acc != nil && !acc.wholeGroup(logger.JoinStrings(metadataSearchPrefixes[mediaType], media.Name)) {
+		if acc != nil &&
+			!acc.wholeGroup(logger.JoinStrings(metadataSearchPrefixes[mediaType], media.Name)) {
 			continue
 		}
 
@@ -259,6 +261,7 @@ func getMediaListsByType(acc *userAccess, mediaType string) []string {
 		items := media.Lists
 		for itemIndex := range items {
 			list := items[itemIndex]
+
 			lists = append(lists, list.Name)
 		}
 	}
@@ -273,6 +276,7 @@ func getQualityProfileNames() []string {
 
 	for qualityConfigIndex := range qualityConfigs {
 		qc := qualityConfigs[qualityConfigIndex]
+
 		names = append(names, qc.Name)
 	}
 
@@ -352,6 +356,7 @@ func listQualityScript(kind string, lists []string, pairs map[string]string) gom
 	for mediaIndex := range medias {
 		media := medias[mediaIndex]
 		cfgp := config.GetSettingsMedia(logger.JoinStrings(kind, "_", media.Name))
+
 		if cfgp == nil {
 			continue
 		}
@@ -1150,7 +1155,9 @@ func createMovieResultCard(movie apiexternal_v2.MovieSearchResult, have bool) go
 						if movie.OriginalTitle != "" && movie.OriginalTitle != movie.Title {
 							return html.Small(
 								html.Class("text-muted d-block mb-2"),
-								gomponents.Text(logger.JoinStrings(t("Original: "), movie.OriginalTitle)),
+								gomponents.Text(
+									logger.JoinStrings(t("Original: "), movie.OriginalTitle),
+								),
 							)
 						}
 
@@ -1223,7 +1230,9 @@ func createSeriesResultCard(series apiexternal_v2.SeriesSearchResult, have bool)
 						if series.OriginalName != "" && series.OriginalName != series.Name {
 							return html.Small(
 								html.Class("text-muted d-block mb-2"),
-								gomponents.Text(logger.JoinStrings(t("Original: "), series.OriginalName)),
+								gomponents.Text(
+									logger.JoinStrings(t("Original: "), series.OriginalName),
+								),
 							)
 						}
 
@@ -1375,7 +1384,12 @@ func AddMovieToDatabase(c *gin.Context) {
 			logger.Logtype("error", 0).Err(err).Msg("Failed to insert movie")
 			c.JSON(
 				http.StatusInternalServerError,
-				gin.H{"error": logger.JoinStrings(t("Failed to add movie to database: "), err.Error())},
+				gin.H{
+					"error": logger.JoinStrings(
+						t("Failed to add movie to database: "),
+						err.Error(),
+					),
+				},
 			)
 
 			return
@@ -1383,7 +1397,7 @@ func AddMovieToDatabase(c *gin.Context) {
 
 		dbMovieID = int(newID)
 
-		newMovie := uint(newID) //nolint:gosec // a rowid
+		newMovie := uint(newID) // a rowid
 		metadata.SaveMovieCollection(&newMovie, movieDetails.Collection)
 		metadata.SaveMovieHomeRelease(&newMovie, movieDetails)
 		metadata.SaveMovieExtras(&newMovie, movieDetails)
@@ -1444,7 +1458,10 @@ func AddMovieToDatabase(c *gin.Context) {
 		len(movieExists) == 0,
 	)
 
-	c.JSON(http.StatusOK, gin.H{"success": logger.JoinStrings(t("Movie added successfully to "), listName)})
+	c.JSON(
+		http.StatusOK,
+		gin.H{"success": logger.JoinStrings(t("Movie added successfully to "), listName)},
+	)
 }
 
 // AddSeriesToDatabase handles adding a series to the database.
@@ -1534,7 +1551,7 @@ func AddSeriesToDatabase(c *gin.Context) {
 			&series.Overview,
 			"",
 			fmt.Sprintf("%.1f", series.VoteAverage),
-			fmt.Sprintf("%d", series.VoteCount),
+			strconv.Itoa(series.VoteCount),
 			"",
 			&series.IMDbID,
 			&tvdbID,
@@ -1556,7 +1573,12 @@ func AddSeriesToDatabase(c *gin.Context) {
 			logger.Logtype("error", 0).Err(err).Msg("Failed to insert series")
 			c.JSON(
 				http.StatusInternalServerError,
-				gin.H{"error": logger.JoinStrings(t("Failed to add series to database: "), err.Error())},
+				gin.H{
+					"error": logger.JoinStrings(
+						t("Failed to add series to database: "),
+						err.Error(),
+					),
+				},
 			)
 
 			return
@@ -1657,7 +1679,10 @@ func AddSeriesToDatabase(c *gin.Context) {
 		len(seriesExists) == 0,
 	)
 
-	c.JSON(http.StatusOK, gin.H{"success": logger.JoinStrings(t("Series added successfully to "), listName)})
+	c.JSON(
+		http.StatusOK,
+		gin.H{"success": logger.JoinStrings(t("Series added successfully to "), listName)},
+	)
 }
 
 // findSeriesCfgpAndListID resolves a series list name to its media config and list index.
@@ -1828,7 +1853,10 @@ func AddMovieManual(c *gin.Context) {
 		len(existing) == 0,
 	)
 
-	c.JSON(http.StatusOK, gin.H{"success": logger.JoinStrings(t("Movie added manually to "), listName)})
+	c.JSON(
+		http.StatusOK,
+		gin.H{"success": logger.JoinStrings(t("Movie added manually to "), listName)},
+	)
 }
 
 // Lookups of AddSeriesManual for an existing dbseries row.
@@ -1978,7 +2006,10 @@ func AddSeriesManual(c *gin.Context) {
 		len(existing) == 0,
 	)
 
-	c.JSON(http.StatusOK, gin.H{"success": logger.JoinStrings(t("Series added manually to "), listName)})
+	c.JSON(
+		http.StatusOK,
+		gin.H{"success": logger.JoinStrings(t("Series added manually to "), listName)},
+	)
 }
 
 // Helper functions

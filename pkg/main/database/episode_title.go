@@ -75,6 +75,7 @@ func titleSeries() []titleSerie {
 	for rowIndex := range rows {
 		r := rows[rowIndex]
 		words := titleWords(r.Str)
+
 		if len(words) == 0 {
 			continue
 		}
@@ -115,6 +116,7 @@ func releaseWords(name string) (words []string, hint releaseHint) {
 	// The words are kept in place: wList is titleWords' own new slice, and
 	// the kept ones never pass the one being read.
 	wList := titleWords(name)
+
 	words = wList[:0]
 
 	for elementIndex := range wList {
@@ -144,7 +146,8 @@ func cutSeriesName(words []string, names [][]string) ([]string, int) {
 	best := 0
 
 	for nIndex := range names {
-		if len(names[nIndex]) > best && len(names[nIndex]) <= len(words) && slices.Equal(words[:len(names[nIndex])], names[nIndex]) {
+		if len(names[nIndex]) > best && len(names[nIndex]) <= len(words) &&
+			slices.Equal(words[:len(names[nIndex])], names[nIndex]) {
 			best = len(names[nIndex])
 		}
 	}
@@ -172,6 +175,7 @@ type titleEp struct {
 func newTitleEp(e titleEpisode) titleEp {
 	ep := titleEp{titleEpisode: e, words: titleWords(e.Title)}
 	items := ep.words
+
 	for itemIndex := range items {
 		w := items[itemIndex]
 		if !slices.Contains(titleFillerWords, w) {
@@ -324,7 +328,8 @@ func significantWords(words []string) []string {
 // ("Eiszeitraetsel" for "Eiszeit-Rätsel").
 func joinsTwo(title []string, w string) bool {
 	for iteration := 0; iteration+1 < len(title); iteration++ {
-		if a, b := title[iteration], title[iteration+1]; len(a)+len(b) == len(w) && w[:len(a)] == a &&
+		if a, b := title[iteration], title[iteration+1]; len(a)+len(b) == len(w) &&
+			w[:len(a)] == a &&
 			w[len(a):] == b {
 			return true
 		}

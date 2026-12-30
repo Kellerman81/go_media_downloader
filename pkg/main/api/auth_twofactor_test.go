@@ -28,7 +28,10 @@ type tfClient struct {
 	cookies map[string]string
 }
 
-func (b *tfClient) do(method, path, contentType, body string, header map[string]string) *httptest.ResponseRecorder {
+func (b *tfClient) do(
+	method, path, contentType, body string,
+	header map[string]string,
+) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.Host = "media.example.org"
 	req.RemoteAddr = "192.0.2.9:1234"
@@ -93,7 +96,9 @@ func TestTwoFactorLogin(t *testing.T) {
 
 	browser := func() *tfClient { return &tfClient{t: t, r: r, cookies: map[string]string{}} }
 	login := func(b *tfClient) string {
-		return b.form("/login", url.Values{"username": {"anna"}, "password": {"Secret1234"}}).Header().Get("Location")
+		return b.form("/login", url.Values{"username": {"anna"}, "password": {"Secret1234"}}).
+			Header().
+			Get("Location")
 	}
 
 	// Without a second factor the password is enough.
@@ -107,7 +112,11 @@ func TestTwoFactorLogin(t *testing.T) {
 	w := b.do(http.MethodPost, "/account/2fa/totp/start", "", "", csrf)
 
 	var start struct{ Secret, QR string }
-	if err := json.Unmarshal(w.Body.Bytes(), &start); err != nil || start.Secret == "" || !strings.HasPrefix(start.QR, "data:image/png;base64,") {
+	if err := json.Unmarshal(
+		w.Body.Bytes(),
+		&start,
+	); err != nil || start.Secret == "" ||
+		!strings.HasPrefix(start.QR, "data:image/png;base64,") {
 		t.Fatalf("start: %d %s", w.Code, w.Body)
 	}
 
@@ -116,31 +125,52 @@ func TestTwoFactorLogin(t *testing.T) {
 		url.Values{"secret": {start.Secret}, "code": {code}}.Encode(), csrf)
 
 	var confirm struct{ Codes []string }
-	if err := json.Unmarshal(w.Body.Bytes(), &confirm); err != nil || w.Code != http.StatusOK || len(confirm.Codes) != recoveryCodeKeep {
+	if err := json.Unmarshal(
+		w.Body.Bytes(),
+		&confirm,
+	); err != nil || w.Code != http.StatusOK ||
+		len(confirm.Codes) != recoveryCodeKeep {
 		t.Fatalf("confirm: %d %s", w.Code, w.Body)
 	}
 
 	// Now the password leads to the second step, not to a session.
 	b2 := browser()
-	if loc := login(b2); loc != "/login/2fa" || b2.cookies["session_id"] != "" || b2.cookies[twoFactorCookie] == "" {
+	if loc := login(
+		b2,
+	); loc != "/login/2fa" || b2.cookies["session_id"] != "" ||
+		b2.cookies[twoFactorCookie] == "" {
 		t.Fatalf("login with 2FA: %s %v", loc, b2.cookies)
 	}
 
-	if w := b2.do(http.MethodGet, "/login/2fa", "", "", nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `name="code"`) {
+	if w := b2.do(
+		http.MethodGet,
+		"/login/2fa",
+		"",
+		"",
+		nil,
+	); w.Code != http.StatusOK ||
+		!strings.Contains(w.Body.String(), `name="code"`) {
 		t.Errorf("2FA page: %d", w.Code)
 	}
 
-	if loc := b2.form("/login/2fa", url.Values{"code": {"000000"}}).Header().Get("Location"); loc != "/login/2fa?error=1" {
+	if loc := b2.form("/login/2fa", url.Values{"code": {"000000"}}).
+		Header().
+		Get("Location"); loc != "/login/2fa?error=1" {
 		t.Errorf("wrong code: %s", loc)
 	}
 
 	// The code used to turn the app on doesn't work again; the next one does.
-	if loc := b2.form("/login/2fa", url.Values{"code": {code}}).Header().Get("Location"); loc != "/login/2fa?error=1" {
+	if loc := b2.form("/login/2fa", url.Values{"code": {code}}).
+		Header().
+		Get("Location"); loc != "/login/2fa?error=1" {
 		t.Errorf("used code: %s", loc)
 	}
 
 	next, _ := twofactor.Code(start.Secret, twofactor.Step(time.Now())+1)
-	if loc := b2.form("/login/2fa", url.Values{"code": {next}}).Header().Get("Location"); loc != "/library" || b2.cookies["session_id"] == "" {
+	if loc := b2.form("/login/2fa", url.Values{"code": {next}}).
+		Header().
+		Get("Location"); loc != "/library" ||
+		b2.cookies["session_id"] == "" {
 		t.Fatalf("right code: %s", loc)
 	}
 
@@ -149,7 +179,9 @@ func TestTwoFactorLogin(t *testing.T) {
 		b3 := browser()
 		login(b3)
 
-		if loc := b3.form("/login/2fa", url.Values{"code": {strings.ToUpper(confirm.Codes[0])}}).Header().Get("Location"); loc != want {
+		if loc := b3.form("/login/2fa", url.Values{"code": {strings.ToUpper(confirm.Codes[0])}}).
+			Header().
+			Get("Location"); loc != want {
 			t.Errorf("recovery code, use %d: %s, want %s", i+1, loc, want)
 		}
 	}
@@ -190,12 +222,22 @@ func TestTwoFactorLogin(t *testing.T) {
 		RPID             string `json:"rpId"`
 		AllowCredentials []struct{ ID string }
 	}
-	if err := json.Unmarshal(w.Body.Bytes(), &opts); err != nil || opts.RPID != "media.example.org" || len(opts.AllowCredentials) != 1 {
+	if err := json.Unmarshal(
+		w.Body.Bytes(),
+		&opts,
+	); err != nil || opts.RPID != "media.example.org" ||
+		len(opts.AllowCredentials) != 1 {
 		t.Fatalf("passkey options: %d %s", w.Code, w.Body)
 	}
 
 	ch, _ := twofactor.B64.DecodeString(opts.Challenge)
-	cd, _ := json.Marshal(map[string]string{"type": "webauthn.get", "challenge": twofactor.B64.EncodeToString(ch), "origin": "https://media.example.org"})
+	cd, _ := json.Marshal(
+		map[string]string{
+			"type":      "webauthn.get",
+			"challenge": twofactor.B64.EncodeToString(ch),
+			"origin":    "https://media.example.org",
+		},
+	)
 	rp := sha256.Sum256([]byte("media.example.org"))
 	auth := binary.BigEndian.AppendUint32(append(append([]byte{}, rp[:]...), 0x05), 1)
 	cdHash := sha256.Sum256(cd)
@@ -210,7 +252,8 @@ func TestTwoFactorLogin(t *testing.T) {
 	})
 
 	w = b5.do(http.MethodPost, "/login/2fa/passkey", "application/json", string(answer), nil)
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"/library"`) || b5.cookies["session_id"] == "" {
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"/library"`) ||
+		b5.cookies["session_id"] == "" {
 		t.Fatalf("passkey login: %d %s", w.Code, w.Body)
 	}
 
@@ -218,16 +261,34 @@ func TestTwoFactorLogin(t *testing.T) {
 	b6 := browser()
 	login(b6)
 
-	if w := b6.do(http.MethodPost, "/login/2fa/passkey", "application/json", string(answer), nil); w.Code == http.StatusOK {
+	if w := b6.do(
+		http.MethodPost,
+		"/login/2fa/passkey",
+		"application/json",
+		string(answer),
+		nil,
+	); w.Code == http.StatusOK {
 		t.Error("a replayed passkey answer worked")
 	}
 
 	// Turning the app off needs the password.
-	if w := b.do(http.MethodPost, "/account/2fa/totp/disable", "application/x-www-form-urlencoded", "password=wrong", csrf); w.Code != http.StatusForbidden {
+	if w := b.do(
+		http.MethodPost,
+		"/account/2fa/totp/disable",
+		"application/x-www-form-urlencoded",
+		"password=wrong",
+		csrf,
+	); w.Code != http.StatusForbidden {
 		t.Errorf("disable with a wrong password: %d", w.Code)
 	}
 
-	if w := b.do(http.MethodPost, "/account/2fa/totp/disable", "application/x-www-form-urlencoded", "password=Secret1234", csrf); w.Code != http.StatusOK {
+	if w := b.do(
+		http.MethodPost,
+		"/account/2fa/totp/disable",
+		"application/x-www-form-urlencoded",
+		"password=Secret1234",
+		csrf,
+	); w.Code != http.StatusOK {
 		t.Errorf("disable: %d %s", w.Code, w.Body)
 	}
 
@@ -253,7 +314,9 @@ func TestTwoFactorBuiltinAdmin(t *testing.T) {
 
 	browser := func() *tfClient { return &tfClient{t: t, r: r, cookies: map[string]string{}} }
 	login := func(b *tfClient) string {
-		return b.form("/login", url.Values{"username": {DefaultUsername}, "password": {webPassword()}}).Header().Get("Location")
+		return b.form("/login", url.Values{"username": {DefaultUsername}, "password": {webPassword()}}).
+			Header().
+			Get("Location")
 	}
 
 	b := browser()
@@ -270,8 +333,16 @@ func TestTwoFactorBuiltinAdmin(t *testing.T) {
 	}
 
 	code, _ := twofactor.Code(start.Secret, twofactor.Step(time.Now()))
-	if w := b.do(http.MethodPost, "/account/2fa/totp/confirm", "application/x-www-form-urlencoded",
-		url.Values{"secret": {start.Secret}, "code": {code}}.Encode(), csrf); w.Code != http.StatusOK {
+	if w := b.do(
+		http.MethodPost,
+		"/account/2fa/totp/confirm",
+		"application/x-www-form-urlencoded",
+		url.Values{
+			"secret": {start.Secret},
+			"code":   {code},
+		}.Encode(),
+		csrf,
+	); w.Code != http.StatusOK {
 		t.Fatalf("confirm: %d %s", w.Code, w.Body)
 	}
 
@@ -286,7 +357,10 @@ func TestTwoFactorBuiltinAdmin(t *testing.T) {
 	}
 
 	next, _ := twofactor.Code(start.Secret, twofactor.Step(time.Now())+1)
-	if loc := b2.form("/login/2fa", url.Values{"code": {next}}).Header().Get("Location"); loc == "/login/2fa?error=1" || b2.cookies["session_id"] == "" {
+	if loc := b2.form("/login/2fa", url.Values{"code": {next}}).
+		Header().
+		Get("Location"); loc == "/login/2fa?error=1" ||
+		b2.cookies["session_id"] == "" {
 		t.Fatalf("right code: %s", loc)
 	}
 
@@ -329,7 +403,14 @@ func TestTwoFactorRequired(t *testing.T) {
 	b := &tfClient{t: t, r: r, cookies: map[string]string{"session_id": sess.ID}}
 	accept := map[string]string{"Accept": "text/html"}
 
-	if w := b.do(http.MethodGet, "/library", "", "", accept); w.Code != http.StatusFound || !strings.HasPrefix(w.Header().Get("Location"), "/account?need2fa=1") {
+	if w := b.do(
+		http.MethodGet,
+		"/library",
+		"",
+		"",
+		accept,
+	); w.Code != http.StatusFound ||
+		!strings.HasPrefix(w.Header().Get("Location"), "/account?need2fa=1") {
 		t.Errorf("library without 2FA: %d %s", w.Code, w.Header().Get("Location"))
 	}
 

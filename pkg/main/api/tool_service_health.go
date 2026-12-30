@@ -193,7 +193,10 @@ func renderExternalServiceHealthCheckPage(csrfToken string) gomponents.Node {
 // HandleServiceHealth handles external service health check requests.
 func HandleServiceHealth(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
-		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"))
+		c.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"),
+		)
 
 		return
 	}
@@ -271,7 +274,7 @@ func HandleServiceHealth(c *gin.Context) {
 		),
 		html.Tr(
 			html.Td(gomponents.Text("Retries:")),
-			html.Td(gomponents.Text(fmt.Sprintf("%d", retries))),
+			html.Td(gomponents.Text(strconv.Itoa(retries))),
 		),
 		html.Tr(html.Td(gomponents.Text("Detailed Test:")), html.Td(gomponents.Text(func() string {
 			if detailedTest {
@@ -329,6 +332,7 @@ func HandleServiceHealth(c *gin.Context) {
 		checks := service.Checks
 		for checkIndex := range checks {
 			check := checks[checkIndex]
+
 			results = append(results, html.Tr(
 				html.Td(),
 				html.Td(html.Class("small text-muted ps-4"), gomponents.Text(check)),
@@ -446,15 +450,15 @@ func HandleServiceHealth(c *gin.Context) {
 		html.Tr(html.Td(html.Strong(gomponents.Text("Summary:"))), html.Td(gomponents.Text(""))),
 		html.Tr(
 			html.Td(gomponents.Text("Total Services:")),
-			html.Td(gomponents.Text(fmt.Sprintf("%d", totalServices))),
+			html.Td(gomponents.Text(strconv.Itoa(totalServices))),
 		),
 		html.Tr(
 			html.Td(gomponents.Text("Online Services:")),
-			html.Td(gomponents.Text(fmt.Sprintf("%d", onlineServices))),
+			html.Td(gomponents.Text(strconv.Itoa(onlineServices))),
 		),
 		html.Tr(
 			html.Td(gomponents.Text("Failed Services:")),
-			html.Td(gomponents.Text(fmt.Sprintf("%d", failedServices))),
+			html.Td(gomponents.Text(strconv.Itoa(failedServices))),
 		),
 		html.Tr(
 			html.Td(gomponents.Text("Overall Score:")),

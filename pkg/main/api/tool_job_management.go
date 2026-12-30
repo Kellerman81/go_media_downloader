@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
@@ -71,11 +72,15 @@ func renderJobManagementPage(csrfToken string) gomponents.Node {
 					html.H5(html.Class("form-section-title"), gomponents.Text("Job Options")),
 
 					renderFormGroup("job", map[string]string{
-						"ListName": logger.JoinStrings("Optional: limit the job to one list of the media configuration. "+
-							"Only used by ", logger.JoinStringsSep(
-							jobTypesWithList,
-							", ",
-						), "."),
+						"ListName": logger.JoinStrings(
+							"Optional: limit the job to one list of the media configuration. "+
+								"Only used by ",
+							logger.JoinStringsSep(
+								jobTypesWithList,
+								", ",
+							),
+							".",
+						),
 					}, map[string]string{
 						"ListName": "List Name",
 					}, "ListName", "select", "", map[string][]string{
@@ -270,7 +275,13 @@ func jobMediaConfigs() []string {
 	var out []string
 
 	groupList := [][]config.MediaTypeConfig{
-		media.Movies, media.Series, media.Music, media.Books, media.Comics, media.AudioBooks, media.Games,
+		media.Movies,
+		media.Series,
+		media.Music,
+		media.Books,
+		media.Comics,
+		media.AudioBooks,
+		media.Games,
 	}
 	for groupIndex2 := range groupList {
 		for groupIndex := range groupList[groupIndex2] {
@@ -387,6 +398,7 @@ func jobListScript(mediaConfigs []string) gomponents.Node {
 	for mediaConfigIndex := range mediaConfigs {
 		name := mediaConfigs[mediaConfigIndex]
 		cfgp := jobConfig(name)
+
 		if cfgp == nil {
 			continue
 		}
@@ -465,7 +477,10 @@ func jobListScript(mediaConfigs []string) gomponents.Node {
 // HandleJobManagement handles job start requests.
 func HandleJobManagement(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
-		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"))
+		c.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"),
+		)
 
 		return
 	}
@@ -489,7 +504,10 @@ func HandleJobManagement(c *gin.Context) {
 
 	cfgp := jobConfig(mediaConfig)
 	if cfgp == nil {
-		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Unknown media configuration ", mediaConfig), "warning"))
+		c.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("Unknown media configuration ", mediaConfig), "warning"),
+		)
 
 		return
 	}
@@ -497,7 +515,10 @@ func HandleJobManagement(c *gin.Context) {
 	if !slices.Contains(jobTypesFor(cfgp), jobType) {
 		c.String(
 			http.StatusOK,
-			renderAlert(logger.JoinStrings("Job ", jobType, " does not exist for ", mediaConfig), "warning"),
+			renderAlert(
+				logger.JoinStrings("Job ", jobType, " does not exist for ", mediaConfig),
+				"warning",
+			),
 		)
 
 		return
@@ -508,7 +529,15 @@ func HandleJobManagement(c *gin.Context) {
 		if _, ok := cfgp.ListsMapIdx[listName]; !ok {
 			c.String(
 				http.StatusOK,
-				renderAlert(logger.JoinStrings("Media configuration ", mediaConfig, " has no list ", listName), "warning"),
+				renderAlert(
+					logger.JoinStrings(
+						"Media configuration ",
+						mediaConfig,
+						" has no list ",
+						listName,
+					),
+					"warning",
+				),
 			)
 
 			return
@@ -516,15 +545,22 @@ func HandleJobManagement(c *gin.Context) {
 	}
 
 	// Start the job using worker.Dispatch
-	err := worker.Dispatch(logger.JoinStrings(jobType, "_", mediaConfig), func(key uint32, ctx context.Context) error {
-		if cfgp.IsType == config.MediaTypeGame {
-			return runGameJob(ctx, jobType, cfgp, force)
-		}
+	err := worker.Dispatch(
+		logger.JoinStrings(jobType, "_", mediaConfig),
+		func(key uint32, ctx context.Context) error {
+			if cfgp.IsType == config.MediaTypeGame {
+				return runGameJob(ctx, jobType, cfgp, force)
+			}
 
-		return utils.SingleJobs(ctx, jobType, mediaConfig, listName, force, key)
-	}, "Data")
+			return utils.SingleJobs(ctx, jobType, mediaConfig, listName, force, key)
+		},
+		"Data",
+	)
 	if err != nil {
-		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to start job: ", err.Error()), "danger"))
+		c.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("Failed to start job: ", err.Error()), "danger"),
+		)
 
 		return
 	}
@@ -683,7 +719,7 @@ func HandleJobManagement(c *gin.Context) {
 											),
 											html.Div(
 												html.Class("fw-semibold"),
-												gomponents.Text(fmt.Sprintf("%t", force)),
+												gomponents.Text(strconv.FormatBool(force)),
 											),
 										),
 									),

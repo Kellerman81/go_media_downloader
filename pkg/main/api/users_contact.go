@@ -122,7 +122,10 @@ func renderOwnContactThreads(csrf string, user *string) gomponents.Node {
 	threads := make([]gomponents.Node, 0, len(msgs))
 
 	for msgIndex2 := range msgs {
-		threads = append(threads, renderContactThread(&msgs[msgIndex2], replies[msgs[msgIndex2].ID], false, csrf))
+		threads = append(
+			threads,
+			renderContactThread(&msgs[msgIndex2], replies[msgs[msgIndex2].ID], false, csrf),
+		)
 	}
 
 	return html.Div(html.Class("mt-4"),
@@ -165,6 +168,7 @@ func renderContactThread(
 	for replyIndex := range replies {
 		r := replies[replyIndex]
 		who := r.Username
+
 		if r.FromAdmin {
 			who = t("Admin")
 		}
@@ -176,7 +180,9 @@ func renderContactThread(
 	post, target := hx.Post("/account/contact/reply"), "#accountContact"
 
 	if forAdmin {
-		post, target = hx.Post(logger.JoinStrings("/admin/messages/", id, "?action=reply")), "#contactMessages"
+		post, target = hx.Post(
+			logger.JoinStrings("/admin/messages/", id, "?action=reply"),
+		), "#contactMessages"
 	}
 
 	nodes = append(
@@ -341,9 +347,13 @@ func notificationOptions() []SelectOption {
 
 	for allIndex := range all {
 		n := all[allIndex]
+
 		out = append(
 			out,
-			SelectOption{Value: n.Name, Label: logger.JoinStrings(n.Name, " (", n.NotificationType, ")")},
+			SelectOption{
+				Value: n.Name,
+				Label: logger.JoinStrings(n.Name, " (", n.NotificationType, ")"),
+			},
 		)
 	}
 
@@ -365,7 +375,12 @@ func renderMessagesList(csrf string) gomponents.Node {
 			html.Class(logger.JoinStrings("btn btn-sm ", class, " ms-1")),
 			html.Title(title),
 			hx.Post(
-				logger.JoinStrings("/admin/messages/", strconv.FormatUint(uint64(id), 10), "?action=", action),
+				logger.JoinStrings(
+					"/admin/messages/",
+					strconv.FormatUint(uint64(id), 10),
+					"?action=",
+					action,
+				),
 			),
 			hx.Headers(wizardCSRFHeader(csrf)),
 			hx.Target(
@@ -388,6 +403,7 @@ func renderMessagesList(csrf string) gomponents.Node {
 	for msgIndex := range msgs {
 		m := msgs[msgIndex]
 		class := "card mb-2 border-0 shadow-sm"
+
 		if m.Done {
 			class = logger.JoinStrings(class, " opacity-50")
 		}
@@ -445,7 +461,12 @@ func HandleContactMessage(c *gin.Context) {
 			return
 		}
 
-		if err := database.AddContactReply(&m.ID, new(accName(accessOf(c))), new(true), &text); err != nil {
+		if err := database.AddContactReply(
+			&m.ID,
+			new(accName(accessOf(c))),
+			new(true),
+			&text,
+		); err != nil {
 			c.String(http.StatusInternalServerError, renderAlert(err.Error(), "danger"))
 
 			return

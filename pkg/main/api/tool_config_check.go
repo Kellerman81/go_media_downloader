@@ -84,11 +84,12 @@ func configCheckGroups() []*config.MediaTypeConfig {
 
 // checkConfigIssues are the problems found while loading the config.
 func checkConfigIssues() []configFinding {
-	var out []configFinding
-
 	items := config.Issues()
+	out := make([]configFinding, 0, len(items))
+
 	for itemIndex := range items {
 		is := items[itemIndex]
+
 		out = append(out, configFinding{
 			Area:    "Configuration",
 			Level:   checkError,
@@ -111,11 +112,21 @@ func checkFolder(area, subject, dir, fix string, write bool) configFinding {
 	case dir == "":
 		f.Level, f.Message = checkError, "No folder set."
 	case err != nil:
-		f.Level, f.Message = checkError, logger.JoinStrings(dir, ": the folder doesn't exist or can't be read (", err.Error(), ").")
+		f.Level, f.Message = checkError, logger.JoinStrings(
+			dir,
+			": the folder doesn't exist or can't be read (",
+			err.Error(),
+			").",
+		)
+
 	case !st.IsDir():
 		f.Level, f.Message = checkError, logger.JoinStrings(dir, " is a file, not a folder.")
 	case write && !testPathPermissions(dir):
-		f.Level, f.Message = checkError, logger.JoinStrings(dir, ": the downloader can't write into it.")
+		f.Level, f.Message = checkError, logger.JoinStrings(
+			dir,
+			": the downloader can't write into it.",
+		)
+
 	default:
 		f.Level, f.Message = checkOK, dir
 	}
@@ -209,7 +220,7 @@ func checkMediaGroups() []configFinding {
 			})
 		}
 
-		protocols := map[string]bool{}
+		protocols := make(map[string]bool)
 
 		qis := q.Indexer
 		for qiIndex := range qis {
@@ -229,7 +240,17 @@ func checkMediaGroups() []configFinding {
 					Level:   checkError,
 					Subject: logger.JoinStrings(subject, " (quality ", q.Name, ")"),
 					Fix:     "/admin/config/quality",
-					Message: logger.JoinStrings("Indexer ", qi.TemplateIndexer, " finds ", map[bool]string{true: "torrents", false: "Usenet releases"}[torrent], " but goes to ", qi.TemplateDownloader, " (", d.DlType, "), which can't take them. Set protocol of the indexer if it is guessed wrong."),
+					Message: logger.JoinStrings(
+						"Indexer ",
+						qi.TemplateIndexer,
+						" finds ",
+						map[bool]string{true: "torrents", false: "Usenet releases"}[torrent],
+						" but goes to ",
+						qi.TemplateDownloader,
+						" (",
+						d.DlType,
+						"), which can't take them. Set protocol of the indexer if it is guessed wrong.",
+					),
 				})
 			}
 		}
@@ -240,7 +261,13 @@ func checkMediaGroups() []configFinding {
 				Level:   checkWarning,
 				Subject: logger.JoinStrings(subject, " (quality ", q.Name, ")"),
 				Fix:     "/admin/config/quality",
-				Message: logger.JoinStrings("prefer_protocol is ", p, " but no enabled indexer of the quality finds ", p, " releases."),
+				Message: logger.JoinStrings(
+					"prefer_protocol is ",
+					p,
+					" but no enabled indexer of the quality finds ",
+					p,
+					" releases.",
+				),
 			})
 		}
 
@@ -253,7 +280,11 @@ func checkMediaGroups() []configFinding {
 					Level:   checkError,
 					Subject: logger.JoinStrings(subject, " (quality ", q.Name, ")"),
 					Fix:     "/admin/config/quality",
-					Message: logger.JoinStrings("Indexer ", qi.TemplateIndexer, " has no download client: found releases can't be downloaded."),
+					Message: logger.JoinStrings(
+						"Indexer ",
+						qi.TemplateIndexer,
+						" has no download client: found releases can't be downloaded.",
+					),
 				})
 			}
 		}
@@ -272,6 +303,7 @@ func checkTools(ctx context.Context) []configFinding {
 	for itemIndex := range items {
 		r := items[itemIndex]
 		need, why := "", ""
+
 		if r.tool.need != nil {
 			need, why = r.tool.need(kinds)
 		}
@@ -288,7 +320,10 @@ func checkTools(ctx context.Context) []configFinding {
 
 		switch {
 		case r.path != "":
-			f.Level, f.Message = checkOK, strings.TrimSpace(logger.JoinStrings(r.path, " ", r.version))
+			f.Level, f.Message = checkOK, strings.TrimSpace(
+				logger.JoinStrings(r.path, " ", r.version),
+			)
+
 		case need == "required":
 			f.Level, f.Message = checkError, logger.JoinStrings("Not found. ", why, ".")
 		default:
@@ -296,7 +331,12 @@ func checkTools(ctx context.Context) []configFinding {
 		}
 
 		if r.path == "" && r.hint != "" {
-			f.Message = logger.JoinStrings(f.Message, " Found ", r.hint, ": set it in the general settings.")
+			f.Message = logger.JoinStrings(
+				f.Message,
+				" Found ",
+				r.hint,
+				": set it in the general settings.",
+			)
 		}
 
 		out = append(out, f)
@@ -500,7 +540,10 @@ func checkClients(ctx context.Context, live bool) []configFinding {
 	wg.Wait()
 
 	slices.SortFunc(out, func(a, b configFinding) int {
-		return strings.Compare(logger.JoinStrings(a.Area, "\x00", a.Subject), logger.JoinStrings(b.Area, "\x00", b.Subject))
+		return strings.Compare(
+			logger.JoinStrings(a.Area, "\x00", a.Subject),
+			logger.JoinStrings(b.Area, "\x00", b.Subject),
+		)
 	})
 
 	return out
@@ -596,7 +639,7 @@ func HandleConfigCheck(c *gin.Context) {
 }
 
 func renderConfigCheck(findings []configFinding) gomponents.Node {
-	count := map[string]int{}
+	count := make(map[string]int)
 	for findingIndex := range findings {
 		f := findings[findingIndex]
 		count[f.Level]++
@@ -630,7 +673,10 @@ func renderConfigCheck(findings []configFinding) gomponents.Node {
 
 			rows = append(rows, html.Tr(
 				html.Td(
-					html.Span(html.Class(logger.JoinStrings("badge ", badge[f.Level])), gomponents.Text(label[f.Level])),
+					html.Span(
+						html.Class(logger.JoinStrings("badge ", badge[f.Level])),
+						gomponents.Text(label[f.Level]),
+					),
 				),
 				html.Td(gomponents.Text(f.Area)),
 				html.Td(html.Class("text-break"), gomponents.Text(f.Subject)),

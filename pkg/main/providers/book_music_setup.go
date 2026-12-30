@@ -42,6 +42,7 @@ func RegisterBookMusicProviders() {
 	}
 
 	var gr *goodreads.Provider
+
 	if general.GoodreadsAPIKey != "" {
 		gr = goodreads.NewProvider(general.GoodreadsAPIKey)
 	}
@@ -53,12 +54,15 @@ func RegisterBookMusicProviders() {
 	// a source removed from the list stops being asked.
 	on := make(map[string]bool)
 	sources := config.GetMusicMetaSourcePriority()
+
 	for sourceIndex := range sources {
 		source := sources[sourceIndex]
+
 		on[source] = true
 	}
 
 	var mb *musicbrainz.Provider
+
 	if on["musicbrainz"] {
 		mb = musicbrainz.NewProviderWithConfig(base.ClientConfig{
 			Timeout:          30 * time.Second,
@@ -72,6 +76,7 @@ func RegisterBookMusicProviders() {
 
 	// API keys are already checked by GetMusicMetaSourcePriority.
 	var ac *acoustid.Provider
+
 	if on["acoustid"] {
 		ac = acoustid.NewProviderWithConfig(base.ClientConfig{
 			Timeout:          15 * time.Second,
@@ -84,6 +89,7 @@ func RegisterBookMusicProviders() {
 	SetAcoustID(ac)
 
 	var lf *lastfm.Provider
+
 	if on["lastfm"] {
 		lf = lastfm.NewProvider()
 	}
@@ -91,6 +97,7 @@ func RegisterBookMusicProviders() {
 	SetLastFM(lf)
 
 	var dc *discogs.Provider
+
 	if on["discogs"] {
 		if general.DiscogsToken != "" {
 			dc = discogs.NewProviderWithToken(general.DiscogsToken)
@@ -102,6 +109,7 @@ func RegisterBookMusicProviders() {
 	SetDiscogs(dc)
 
 	var dz *deezer.Provider
+
 	if on["deezer"] {
 		dz = deezer.NewProvider()
 	}
@@ -109,6 +117,7 @@ func RegisterBookMusicProviders() {
 	SetDeezer(dz)
 
 	var ad *theaudiodb.Provider
+
 	if on["theaudiodb"] {
 		ad = theaudiodb.NewProvider()
 	}
@@ -116,6 +125,7 @@ func RegisterBookMusicProviders() {
 	SetTheAudioDB(ad)
 
 	var it *itunes.Provider
+
 	if on["itunes"] {
 		it = itunes.NewProvider()
 	}
@@ -130,6 +140,7 @@ func RegisterBookMusicProviders() {
 	// Initialize Audnex provider (region-agnostic, provides chapter data)
 	// unless audiobook_meta_source_priority leaves it out.
 	var an *audnex.Provider
+
 	if config.AudiobookMetaSourceOn("audnex") {
 		an = audnex.NewProviderWithConfig(base.ClientConfig{
 			Timeout:          30 * time.Second,

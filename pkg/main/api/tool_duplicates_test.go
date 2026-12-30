@@ -192,8 +192,10 @@ func TestDuplicates(t *testing.T) {
 	w := get("/admin/duplicates?type=movie&mode=title")
 
 	body := w.Body.String()
-	if w.Code != http.StatusOK || !strings.Contains(body, "Heat (1995)") || !strings.Contains(body, `data-best="1" disabled`) ||
-		strings.Count(body, `class="dup-set"`) != 2 || !strings.Contains(body, `data-size="999"`) ||
+	if w.Code != http.StatusOK || !strings.Contains(body, "Heat (1995)") ||
+		!strings.Contains(body, `data-best="1" disabled`) ||
+		strings.Count(body, `class="dup-set"`) != 2 ||
+		!strings.Contains(body, `data-size="999"`) ||
 		!strings.Contains(body, `data-path="`+a+`"`) ||
 		!strings.Contains(body, `id="dupPrefer"`) {
 		t.Errorf("page: %d", w.Code)

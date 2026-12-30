@@ -1,6 +1,7 @@
 package downloader
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -211,6 +212,12 @@ func (d *downloadertype) downloadNzb() error {
 		database.AppendCacheMap(d.Cfgp.IsType, logger.CacheHistoryURL, d.Nzb.NZB.DownloadURL)
 	}
 
+	// Download Station's states are keyed by task id, which its add call
+	// doesn't return: a magnet's info hash would never match them.
+	if listedByTaskID(d.DownloaderCfg.DlType) {
+		downloadID = ""
+	}
+
 	if downloadID == "" && before != nil {
 		downloadID = d.findNewDownload(before)
 	}
@@ -238,7 +245,8 @@ func (d *downloadertype) stateLister() apiexternal_v2.DownloadStateLister {
 // info hash, and some clients' add calls return none.
 func (d *downloadertype) snapshotDownloads() map[string]apiexternal_v2.DownloadState {
 	if !providers.IsTorrentClient(d.DownloaderCfg.DlType) ||
-		base.InfoHashFromURL(d.Nzb.NZB.DownloadURL) != "" {
+		(base.InfoHashFromURL(d.Nzb.NZB.DownloadURL) != "" &&
+			!listedByTaskID(d.DownloaderCfg.DlType)) {
 		return nil
 	}
 
@@ -257,6 +265,11 @@ func (d *downloadertype) snapshotDownloads() map[string]apiexternal_v2.DownloadS
 
 	return states
 }
+
+// listedByTaskID: the client's download states are keyed by its own task
+// id, not by the info hash, so even a magnet's id comes from comparing the
+// task lists.
+func listedByTaskID(dlType string) bool { return dlType == "downloadstation" }
 
 // findNewDownload returns the id of the download that appeared since before;
 // of several new ones the one named like the release.
@@ -279,11 +292,13 @@ func (d *downloadertype) findNewDownload(before map[string]apiexternal_v2.Downlo
 
 		for id, st := range now {
 			if _, ok := before[id]; !ok {
+				// The client's own id: the key is upper-cased.
+				clientID := cmp.Or(st.ID, id)
 				if strings.EqualFold(st.Name, d.Nzb.NZB.Title) {
-					return id
+					return clientID
 				}
 
-				added = append(added, id)
+				added = append(added, clientID)
 			}
 		}
 
@@ -410,9 +425,9 @@ func (d *downloadertype) notify() {
 // It constructs the filename based on Targetfile, downloads the file to the Path
 // in TargetCfg using scanner.DownloadFile, and returns any error.
 func (d *downloadertype) downloadByDrone() error {
-	filename := (logger.JoinStrings(d.Targetfile, ".nzb"))
+	filename := logger.JoinStrings(d.Targetfile, ".nzb")
 	if d.Nzb.NZB.IsTorrent {
-		filename = (logger.JoinStrings(d.Targetfile, ".torrent"))
+		filename = logger.JoinStrings(d.Targetfile, ".torrent")
 	}
 
 	urlv := logger.Checkhtmlentities(d.Nzb.NZB.DownloadURL)

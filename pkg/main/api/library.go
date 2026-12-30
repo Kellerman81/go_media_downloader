@@ -474,7 +474,12 @@ func (q libQuery) limit() string {
 		return ""
 	}
 
-	return logger.JoinStrings(" LIMIT ", strconv.Itoa(q.Size), " OFFSET ", strconv.Itoa((q.Page-1)*q.Size))
+	return logger.JoinStrings(
+		" LIMIT ",
+		strconv.Itoa(q.Size),
+		" OFFSET ",
+		strconv.Itoa((q.Page-1)*q.Size),
+	)
 }
 
 // capacity is the row slice to allocate for a page.
@@ -532,7 +537,10 @@ func libSortControl(q libQuery, sorts [][2]string) gomponents.Node {
 			gomponents.Attr("aria-label", t("Reverse the order")),
 			html.I(
 				html.Class(
-					logger.JoinStrings("fa-solid ", map[bool]string{false: "fa-arrow-down-wide-short", true: "fa-arrow-up-short-wide"}[q.Rev]),
+					logger.JoinStrings(
+						"fa-solid ",
+						map[bool]string{false: "fa-arrow-down-wide-short", true: "fa-arrow-up-short-wide"}[q.Rev],
+					),
 				),
 			),
 		),
@@ -715,10 +723,19 @@ func libWhere(g *libGroup, q libQuery) (string, []any) {
 		// One pass over the files table (serie_episode_files is large).
 		ids := strings.Split(q.Res, ",")
 
-		where = logger.JoinStrings(where, " AND id IN (SELECT ", k.FilesFK, " FROM ", k.Files, " WHERE resolution_id IN (?", strings.Repeat(
-			", ?",
-			len(ids)-1,
-		), "))")
+		where = logger.JoinStrings(
+			where,
+			" AND id IN (SELECT ",
+			k.FilesFK,
+			" FROM ",
+			k.Files,
+			" WHERE resolution_id IN (?",
+			strings.Repeat(
+				", ?",
+				len(ids)-1,
+			),
+			"))",
+		)
 
 		for idIndex := range ids {
 			id := ids[idIndex]
@@ -748,19 +765,28 @@ func libWhere(g *libGroup, q libQuery) (string, []any) {
 	if q.Artist != "" && k.Type == "album" {
 		artist, _ := strconv.ParseUint(q.Artist, 10, 64)
 
-		where = logger.JoinStrings(where, " AND COALESCE((SELECT dbartist_id FROM dbalbum_artists WHERE dbalbum_id = db_id ORDER BY position LIMIT 1), 0) = ?")
+		where = logger.JoinStrings(
+			where,
+			" AND COALESCE((SELECT dbartist_id FROM dbalbum_artists WHERE dbalbum_id = db_id ORDER BY position LIMIT 1), 0) = ?",
+		)
 
 		args = append(args, artist)
 	}
 
 	if ck := libCastKind(k); q.Cast != "" && ck != "" {
-		where = logger.JoinStrings(where, " AND EXISTS (SELECT 1 FROM media_cast mc WHERE mc.kind = ? AND mc.db_id = e.db_id AND mc.name = ? COLLATE NOCASE)")
+		where = logger.JoinStrings(
+			where,
+			" AND EXISTS (SELECT 1 FROM media_cast mc WHERE mc.kind = ? AND mc.db_id = e.db_id AND mc.name = ? COLLATE NOCASE)",
+		)
 
 		args = append(args, ck, q.Cast)
 	}
 
 	if q.Coll > 0 && k.Type == "movie" {
-		where = logger.JoinStrings(where, " AND db_id IN (SELECT id FROM dbmovies WHERE collection_id = ?)")
+		where = logger.JoinStrings(
+			where,
+			" AND db_id IN (SELECT id FROM dbmovies WHERE collection_id = ?)",
+		)
 
 		args = append(args, q.Coll)
 	}
@@ -784,7 +810,14 @@ func libWhere(g *libGroup, q libQuery) (string, []any) {
 			cond = logger.JoinStrings(cond, " AND ", libRatingNum(r.Column), " > 0")
 		}
 
-		where = logger.JoinStrings(where, " AND db_id IN (SELECT d.id FROM ", k.DbTable, " d WHERE ", cond, ")")
+		where = logger.JoinStrings(
+			where,
+			" AND db_id IN (SELECT d.id FROM ",
+			k.DbTable,
+			" d WHERE ",
+			cond,
+			")",
+		)
 
 		to := q.RatingTo
 		if to <= 0 {
@@ -805,7 +838,12 @@ func libWhere(g *libGroup, q libQuery) (string, []any) {
 				return "", nil
 			}
 
-			return mediatype.FoldersFilter(k.Files, k.FilesFK, "e.id", mediatype.SplitValues(q.Folders, false))
+			return mediatype.FoldersFilter(
+				k.Files,
+				k.FilesFK,
+				"e.id",
+				mediatype.SplitValues(q.Folders, false),
+			)
 		},
 	}
 	for fIndex := range fList {
@@ -822,7 +860,14 @@ func libWhere(g *libGroup, q libQuery) (string, []any) {
 			cond = logger.JoinStrings("(", k.Age, " < 0 OR ", cond, ")")
 		}
 
-		where = logger.JoinStrings(where, " AND db_id IN (SELECT d.id FROM ", k.DbTable, " d WHERE ", cond, ")")
+		where = logger.JoinStrings(
+			where,
+			" AND db_id IN (SELECT d.id FROM ",
+			k.DbTable,
+			" d WHERE ",
+			cond,
+			")",
+		)
 
 		args = append(args, q.Age)
 	}
@@ -978,13 +1023,22 @@ func libSearchWhere(search string, trs []libTrSearch, castKind string) (string, 
 
 			for trIndex := range trs {
 				tr := trs[trIndex]
-				cond = logger.JoinStrings(cond, " OR EXISTS (SELECT 1 FROM metadata_translations mt WHERE mt.media_type = ? AND mt.media_id = ", tr.column, " AND mt.translation LIKE ?)")
+
+				cond = logger.JoinStrings(
+					cond,
+					" OR EXISTS (SELECT 1 FROM metadata_translations mt WHERE mt.media_type = ? AND mt.media_id = ",
+					tr.column,
+					" AND mt.translation LIKE ?)",
+				)
 
 				args = append(args, tr.mediaType, like)
 			}
 
 			if castKind != "" {
-				cond = logger.JoinStrings(cond, " OR EXISTS (SELECT 1 FROM media_cast mc WHERE mc.kind = ? AND mc.db_id = e.db_id AND mc.name LIKE ?)")
+				cond = logger.JoinStrings(
+					cond,
+					" OR EXISTS (SELECT 1 FROM media_cast mc WHERE mc.kind = ? AND mc.db_id = e.db_id AND mc.name LIKE ?)",
+				)
 
 				args = append(args, castKind, like)
 			}
@@ -1088,6 +1142,7 @@ func HandleLibraryPlayAll(c *gin.Context) {
 	for rowIndex := range rows {
 		r := rows[rowIndex]
 		label := path.Base(r.Location)
+
 		if k.Type == "movie" && r.Title != "" {
 			label = r.Title
 		}
@@ -1108,10 +1163,26 @@ func HandleLibraryPlayAll(c *gin.Context) {
 func libSortJoin(k *libKind, sort string) (sortKey, join string) {
 	switch sort {
 	case "downloaded":
-		return "sk.d", logger.JoinStrings(" LEFT JOIN (SELECT ", k.FilesFK, " AS fk, max(downloaded_at) AS d FROM ", k.History, " GROUP BY ", k.FilesFK, ") sk ON sk.fk = e.id")
+		return "sk.d", logger.JoinStrings(
+			" LEFT JOIN (SELECT ",
+			k.FilesFK,
+			" AS fk, max(downloaded_at) AS d FROM ",
+			k.History,
+			" GROUP BY ",
+			k.FilesFK,
+			") sk ON sk.fk = e.id",
+		)
 
 	case "filed":
-		return "sk.d", logger.JoinStrings(" LEFT JOIN (SELECT ", k.FilesFK, " AS fk, max(created_at) AS d FROM ", k.Files, " GROUP BY ", k.FilesFK, ") sk ON sk.fk = e.id")
+		return "sk.d", logger.JoinStrings(
+			" LEFT JOIN (SELECT ",
+			k.FilesFK,
+			" AS fk, max(created_at) AS d FROM ",
+			k.Files,
+			" GROUP BY ",
+			k.FilesFK,
+			") sk ON sk.fk = e.id",
+		)
 
 	case "rating":
 		if k.Rating != "" {
@@ -1424,7 +1495,12 @@ func libEpisodeItem(r *libEpRow, order int) gomponents.Node {
 		),
 		html.Img(
 			html.Class("rounded flex-shrink-0 lib-thumb"),
-			html.Src(logger.JoinStrings("/library/cover/series/", strconv.FormatUint(uint64(r.DbID), 10))),
+			html.Src(
+				logger.JoinStrings(
+					"/library/cover/series/",
+					strconv.FormatUint(uint64(r.DbID), 10),
+				),
+			),
 			html.Alt(""),
 			gomponents.Attr("loading", "lazy"),
 		),
@@ -1435,7 +1511,7 @@ func libEpisodeItem(r *libEpRow, order int) gomponents.Node {
 				html.Class("d-flex gap-2 align-items-center"),
 				gomponents.If(
 					r.FileID > 0,
-					html.Button(
+					html.Div(html.Class("btn-group"), html.Button(
 						html.Type("button"),
 						html.Class("btn btn-sm btn-outline-success py-0"),
 						html.Title(t("Play")),
@@ -1452,7 +1528,7 @@ func libEpisodeItem(r *libEpRow, order int) gomponents.Node {
 						html.Data("play-label", label),
 						gomponents.Attr("onclick", "event.stopPropagation(); libPlayGrid(this)"),
 						html.I(html.Class("fa-solid fa-play")),
-					),
+					), libQueueArrow("btn-outline-success py-0", "event.stopPropagation(); libQueueRow(this)")),
 				),
 				html.Strong(
 					html.Class("text-truncate"),
@@ -1591,7 +1667,7 @@ func LibraryPage(c *gin.Context) {
 	}
 
 	if q.Seed == 0 {
-		q.Seed = rand.Int64N(1 << 30)
+		q.Seed = rand.Int64N(1 << 30) //nolint:gosec // shuffle seed of the grid, not a secret
 	}
 
 	content := html.P(
@@ -1627,7 +1703,14 @@ func LibraryPage(c *gin.Context) {
 		html.Class("config-section-enhanced"),
 		gomponents.If(
 			len(hide) > 0,
-			html.StyleEl(gomponents.Raw(logger.JoinStrings(logger.JoinStringsSep(hide, ", "), " { display: none !important; }"))),
+			html.StyleEl(
+				gomponents.Raw(
+					logger.JoinStrings(
+						logger.JoinStringsSep(hide, ", "),
+						" { display: none !important; }",
+					),
+				),
+			),
 		),
 		renderEnhancedPageHeader(
 			"fa-solid fa-photo-film",
@@ -1685,8 +1768,12 @@ func renderLibrary(
 				html.Value(view),
 				gomponents.If(q.View == view && offered, html.Checked()),
 			),
-			html.Label(html.Class(class), html.For(logger.JoinStrings("libView", view)), html.Title(label),
-				html.I(html.Class(logger.JoinStrings("fa-solid ", icon)))),
+			html.Label(
+				html.Class(class),
+				html.For(logger.JoinStrings("libView", view)),
+				html.Title(label),
+				html.I(html.Class(logger.JoinStrings("fa-solid ", icon))),
+			),
 		})
 	}
 
@@ -1875,7 +1962,10 @@ func renderLibrary(
 						),
 					),
 				),
-				html.Div(html.Class("gmd-mf"), renderLibraryExtraFilters(libGroupByName(q.Group), q)),
+				html.Div(
+					html.Class("gmd-mf"),
+					renderLibraryExtraFilters(libGroupByName(q.Group), q),
+				),
 			),
 			html.Div(
 				html.ID("libSelBar"),
@@ -1894,7 +1984,11 @@ func renderLibrary(
 				libSelBtn("libSelectClear()", "btn-outline-secondary", "fa-eraser", t("Clear")),
 				html.Span(html.Class("flex-grow-1")),
 				libSearchMenu(func(title bool) string {
-					return logger.JoinStrings("libBulk('search", map[bool]string{true: "title"}[title], "')")
+					return logger.JoinStrings(
+						"libBulk('search",
+						map[bool]string{true: "title"}[title],
+						"')",
+					)
 				}, t("Search"), "libBulk('searchalt')"),
 				libPlaylistAddMenu("selection", t("Playlist"), "btn-outline-success"),
 				libSelBtn("libBulk('watched')", "btn-outline-success", "fa-check", t("Watched")),
@@ -1911,7 +2005,12 @@ func renderLibrary(
 					t("Refresh metadata"),
 				),
 				libDeleteMenu(func(files, exclude bool) string {
-					return logger.JoinStrings("libBulk('delete", map[bool]string{true: "files"}[files], map[bool]string{true: "excl"}[exclude], "')")
+					return logger.JoinStrings(
+						"libBulk('delete",
+						map[bool]string{true: "files"}[files],
+						map[bool]string{true: "excl"}[exclude],
+						"')",
+					)
 				}, true, t("and their files")),
 				libSelBtn("libSelectMode(false)", "btn-outline-secondary", "fa-xmark", t("Done")),
 			),
@@ -1923,11 +2022,12 @@ func renderLibrary(
 		})),
 		renderLibraryModal(),
 		renderPlaylistModal(),
+		renderDJModal(),
 		renderReaderModal(),
 		// The player docks at the bottom of the page, outside the dialog, so
 		// it keeps playing while the library is browsed.
 		playerDock(),
-		html.StyleEl(gomponents.Raw(libraryCSS + playerCSS + playlistCSS + readerCSS + libMenuCSS)),
+		html.StyleEl(gomponents.Raw(libraryCSS + playerCSS + playlistCSS + djCSS + readerCSS + libMenuCSS)),
 		html.Script(gomponents.Raw(playerJS)),
 		html.Script(
 			gomponents.Raw(
@@ -1936,6 +2036,7 @@ func renderLibrary(
 			),
 		),
 		html.Script(gomponents.Raw(playlistJS)),
+		html.Script(gomponents.Raw(djJS)),
 		html.Script(gomponents.Raw(libMenuJS)),
 		html.Script(gomponents.Raw(favoriteJS)),
 		html.Script(gomponents.Raw(ratingJS)),
@@ -1998,6 +2099,7 @@ func commonGenres(lists []string, limit int) []string {
 	for listIndex := range lists {
 		list := lists[listIndex]
 		items := strings.Split(list, ",")
+
 		for itemIndex := range items {
 			g := items[itemIndex]
 			if g = strings.TrimSpace(g); g == "" {
@@ -2035,6 +2137,7 @@ func commonGenres(lists []string, limit int) []string {
 	for keyIndex := range keys {
 		k := keys[keyIndex]
 		best, n, upper := "", 0, false
+
 		for s, c := range byKey[k].spellings {
 			r, _ := utf8.DecodeRuneInString(s)
 			u := unicode.IsUpper(r)
@@ -2092,6 +2195,7 @@ func renderLibraryExtraFilters(g *libGroup, q libQuery) gomponents.Node {
 		opts := make([][2]string, 0, len(lists))
 		for listIndex := range lists {
 			l := lists[listIndex]
+
 			opts = append(opts, [2]string{l, listDisplayName(g.Name, l)})
 		}
 
@@ -2121,6 +2225,7 @@ func renderLibraryExtraFilters(g *libGroup, q libQuery) gomponents.Node {
 		))
 		for itemIndex := range items {
 			r := items[itemIndex]
+
 			opts = append(opts, [2]string{strconv.Itoa(r.ID), r.Name})
 		}
 
@@ -2143,6 +2248,7 @@ func renderLibraryExtraFilters(g *libGroup, q libQuery) gomponents.Node {
 		opts := make([][2]string, 0, len(genres))
 		for genreIndex := range genres {
 			genre := genres[genreIndex]
+
 			opts = append(opts, [2]string{genre, genre})
 		}
 
@@ -2164,7 +2270,13 @@ func renderLibraryExtraFilters(g *libGroup, q libQuery) gomponents.Node {
 
 		for aIndex := range ageLimitAges {
 			if q.MaxAge < 0 || ageLimitAges[aIndex] <= q.MaxAge {
-				opts = append(opts, [2]string{strconv.Itoa(ageLimitAges[aIndex]), tf("Up to %d years", ageLimitAges[aIndex])})
+				opts = append(
+					opts,
+					[2]string{
+						strconv.Itoa(ageLimitAges[aIndex]),
+						tf("Up to %d years", ageLimitAges[aIndex]),
+					},
+				)
 			}
 		}
 
@@ -2239,8 +2351,10 @@ func libRatingInputs(k *libKind, q libQuery) []gomponents.Node {
 	if len(k.RatingFilters) > 1 {
 		opts := make([]gomponents.Node, 0, len(k.RatingFilters))
 		items := k.RatingFilters
+
 		for itemIndex := range items {
 			r := items[itemIndex]
+
 			opts = append(
 				opts,
 				html.Option(
@@ -2465,7 +2579,11 @@ func HandleLibraryPlaylist(c *gin.Context) {
 			return
 		}
 
-		entryID, label = uint64(ep[0].SerieID), strings.TrimSpace(logger.JoinStrings(ep[0].Ident, " ", ep[0].Title))
+		entryID, label = uint64(
+			ep[0].SerieID,
+		), strings.TrimSpace(
+			logger.JoinStrings(ep[0].Ident, " ", ep[0].Title),
+		)
 	}
 
 	k := libKindByType(typ)
@@ -2502,6 +2620,7 @@ func HandleLibraryPlaylist(c *gin.Context) {
 	for itemIndex := range items {
 		f := items[itemIndex]
 		l := path.Base(f.Location)
+
 		if label != "" {
 			l = label
 		}
@@ -2525,10 +2644,12 @@ func HandleLibraryGrid(c *gin.Context) {
 func libContinueRows(q libQuery, g *libGroup) gomponents.Node {
 	g = q.shared(g)
 
+	user := q.User
+
 	return html.Div(
 		html.ID("libContinueRows"),
-		libContinueRow(&q.User, g),
-		libNextUpRow(&q.User, q.Lang, g),
+		libContinueRow(&user, g),
+		libNextUpRow(&user, q.Lang, g),
 		libSuggestRow(q, g, false),
 	)
 }
@@ -2641,7 +2762,11 @@ func renderLibraryGrid(q libQuery) gomponents.Node {
 	case "list":
 		body = html.Div(html.Class("list-group shadow-sm"), gomponents.Group(items))
 	case "cards":
-		body = html.Div(html.Class(logger.JoinStrings("lib-grid lib-desc", square)), gomponents.Group(items))
+		body = html.Div(
+			html.Class(logger.JoinStrings("lib-grid lib-desc", square)),
+			gomponents.Group(items),
+		)
+
 	default:
 		body = html.Div(html.Class(logger.JoinStrings("lib-grid", square)), gomponents.Group(items))
 	}
@@ -2659,12 +2784,16 @@ func renderLibraryGrid(q libQuery) gomponents.Node {
 }
 
 func libCoverURL(k *libKind, r *libRow) string {
-	return logger.JoinStrings("/library/cover/", k.Type, "/", strconv.FormatUint(uint64(r.DbID), 10))
+	return logger.JoinStrings(
+		"/library/cover/",
+		k.Type,
+		"/",
+		strconv.FormatUint(uint64(r.DbID), 10),
+	)
 }
 
 func libStatusBadge(r *libRow) gomponents.Node {
-	switch {
-	case r.Watched:
+	if r.Watched {
 		label := t("Watched")
 		if r.Heard {
 			label = t("Heard")
@@ -2759,12 +2888,24 @@ func libWatchedExpr(k *libKind, user string) (string, []any) {
 		return "", nil
 	}
 
-	return logger.JoinStrings("(EXISTS (SELECT 1 FROM ", k.Files, " wf WHERE wf.", k.FilesFK, " = e.id) AND NOT EXISTS (SELECT 1 FROM ", k.Files, " wf WHERE wf.", k.FilesFK, " = e.id AND NOT EXISTS (SELECT 1 FROM play_history wh WHERE wh.username = ? AND wh.kind = ? "+"AND wh.file_id = wf.id AND wh.completion >= ", strconv.FormatFloat(
-		database.Watched,
-		'f',
-		2,
-		64,
-	), ")))"), []any{
+	return logger.JoinStrings(
+		"(EXISTS (SELECT 1 FROM ",
+		k.Files,
+		" wf WHERE wf.",
+		k.FilesFK,
+		" = e.id) AND NOT EXISTS (SELECT 1 FROM ",
+		k.Files,
+		" wf WHERE wf.",
+		k.FilesFK,
+		" = e.id AND NOT EXISTS (SELECT 1 FROM play_history wh WHERE wh.username = ? AND wh.kind = ? "+"AND wh.file_id = wf.id AND wh.completion >= ",
+		strconv.FormatFloat(
+			database.Watched,
+			'f',
+			2,
+			64,
+		),
+		")))",
+	), []any{
 		user,
 		kind,
 	}
@@ -2783,7 +2924,12 @@ func libDeleteMenu(
 		return html.Li(
 			html.Button(
 				html.Type("button"),
-				html.Class(logger.JoinStrings("dropdown-item", map[bool]string{true: " text-danger"}[files])),
+				html.Class(
+					logger.JoinStrings(
+						"dropdown-item",
+						map[bool]string{true: " text-danger"}[files],
+					),
+				),
 				gomponents.Attr("onclick", onclick(files, exclude)),
 				html.I(html.Class(logger.JoinStrings("fa-solid ", icon, " me-2"))),
 				gomponents.Text(label),
@@ -2828,9 +2974,15 @@ func libDeleteMenu(
 // searchByTitle explicitly, as the endpoints default differently.
 func libSearchMenu(onclick func(title bool) string, label, chooseTitles string) gomponents.Node {
 	item := func(icon, text string, title bool) gomponents.Node {
-		return html.Li(html.Button(html.Type("button"), html.Class("dropdown-item"),
+		return html.Li(html.Button(
+			html.Type("button"),
+			html.Class("dropdown-item"),
 			gomponents.Attr("onclick", onclick(title)),
-			html.I(html.Class(logger.JoinStrings("fa-solid ", icon, " me-2"))), gomponents.Text(text)))
+			html.I(
+				html.Class(logger.JoinStrings("fa-solid ", icon, " me-2")),
+			),
+			gomponents.Text(text),
+		))
 	}
 
 	return html.Div(html.Class("btn-group lib-search"),
@@ -2845,12 +2997,23 @@ func libSearchMenu(onclick func(title bool) string, label, chooseTitles string) 
 			html.I(html.Class("fa-solid fa-magnifying-glass me-1")),
 			gomponents.Text(label),
 		),
-		html.Ul(html.Class("dropdown-menu"),
+		html.Ul(
+			html.Class("dropdown-menu"),
 			item("fa-fingerprint", t("Search by ID"), false),
 			item("fa-font", t("Search by ID and title"), true),
-			gomponents.If(chooseTitles != "", html.Li(html.Button(html.Type("button"), html.Class("dropdown-item"),
-				gomponents.Attr("onclick", chooseTitles),
-				html.I(html.Class("fa-solid fa-list-check me-2")), gomponents.Text(t("Search by ID and alternate title")))))))
+			gomponents.If(
+				chooseTitles != "",
+				html.Li(html.Button(
+					html.Type("button"),
+					html.Class("dropdown-item"),
+					gomponents.Attr("onclick", chooseTitles),
+					html.I(
+						html.Class("fa-solid fa-list-check me-2"),
+					),
+					gomponents.Text(t("Search by ID and alternate title")),
+				)),
+			),
+		))
 }
 
 // libSearchTitles are the title and the alternate titles of a movie or
@@ -2867,7 +3030,11 @@ func libSearchTitles(k *libKind, title string, dbID uint) []string {
 	}
 
 	out := []string{title}
-	alts := database.GetDbstaticTwoStringOneInt(database.Getentryalternatetitlesdirect(&dbID, isType), dbID)
+	entryID := dbID
+	alts := database.GetDbstaticTwoStringOneInt(
+		database.Getentryalternatetitlesdirect(&entryID, isType),
+		dbID,
+	)
 
 	for i := range alts {
 		if a := strings.TrimSpace(alts[i].Str1); a != "" &&
@@ -2926,7 +3093,11 @@ func libAgeBadge(k *libKind, dbID *uint) gomponents.Node {
 
 	var cert string
 
-	database.GetdatarowArgs(logger.JoinStrings("SELECT certification FROM ", k.DbTable, " WHERE id = ?"), dbID, &cert)
+	database.GetdatarowArgs(
+		logger.JoinStrings("SELECT certification FROM ", k.DbTable, " WHERE id = ?"),
+		dbID,
+		&cert,
+	)
 
 	if cert == "" || cert == "-" {
 		return nil
@@ -2959,11 +3130,19 @@ func libOpenAttrs(k *libKind, r *libRow) gomponents.Node {
 		html.Data("lib-title", r.Title),
 		gomponents.If(
 			!r.DontSearch,
-			html.Data("lib-search", logger.JoinStrings(k.SearchURL, strconv.FormatUint(uint64(r.ID), 10))),
+			html.Data(
+				"lib-search",
+				logger.JoinStrings(k.SearchURL, strconv.FormatUint(uint64(r.ID), 10)),
+			),
 		),
 		html.Data(
 			"lib-refresh",
-			logger.JoinStrings("/api/", libRefreshPaths[k.Type], "/refresh/", strconv.FormatUint(uint64(r.DbID), 10)),
+			logger.JoinStrings(
+				"/api/",
+				libRefreshPaths[k.Type],
+				"/refresh/",
+				strconv.FormatUint(uint64(r.DbID), 10),
+			),
 		),
 		gomponents.Attr(
 			"onclick",
@@ -3065,7 +3244,10 @@ func libListItem(k *libKind, r *libRow) gomponents.Node {
 		libOpenAttrs(k, r),
 		html.Img(
 			html.Class(
-				logger.JoinStrings("rounded flex-shrink-0 lib-thumb", map[bool]string{true: " lib-thumb-square"}[k.Square]),
+				logger.JoinStrings(
+					"rounded flex-shrink-0 lib-thumb",
+					map[bool]string{true: " lib-thumb-square"}[k.Square],
+				),
 			),
 			html.Src(libCoverURL(k, r)),
 			html.Alt(""),
@@ -3130,7 +3312,7 @@ func libCountLine(q libQuery, total int, countFormat string, playable bool) gomp
 		// Everything found (all pages) as the player's playlist.
 		gomponents.If(playable && total > 0, gomponents.Group([]gomponents.Node{
 			html.Span(html.Class("flex-grow-1")),
-			html.Button(
+			html.Div(html.Class("btn-group"), html.Button(
 				html.Type("button"),
 				html.Class("btn btn-sm btn-success"),
 				html.Title(tf("Play everything found (all pages, up to %d files)", libPlayAllMax)),
@@ -3140,7 +3322,7 @@ func libCountLine(q libQuery, total int, countFormat string, playable bool) gomp
 				),
 				html.I(html.Class("fa-solid fa-play me-1")),
 				gomponents.Text(t("Play all")),
-			),
+			), libQueueArrow("btn-success", "libQueueMenu(this, function (how) { libPlayAll(false, how); })")),
 			html.Button(
 				html.Type("button"),
 				html.Class("btn btn-sm btn-outline-success"),
@@ -3172,8 +3354,12 @@ func libPagerAt(q libQuery, total int, top bool) gomponents.Node {
 		v.Page = page
 
 		return []gomponents.Node{
-			html.Class("page-link lib-pager"), html.Href("#"),
-			hx.Get(logger.JoinStrings("/library/grid?", v.values().Encode())), hx.Target("#libGrid"),
+			html.Class("page-link lib-pager"),
+			html.Href("#"),
+			hx.Get(
+				logger.JoinStrings("/library/grid?", v.values().Encode()),
+			),
+			hx.Target("#libGrid"),
 		}
 	})
 }
@@ -3288,9 +3474,9 @@ func libPlayButton(
 	label string,
 	watched, last bool,
 ) gomponents.Node {
-	return html.Button(
+	return html.Div(html.Class("btn-group me-1"), html.Button(
 		html.Type("button"),
-		html.Class("btn btn-sm btn-outline-success py-0 me-1"),
+		html.Class("btn btn-sm btn-outline-success py-0"),
 		html.Title(t("Play")),
 		html.Data("play-kind", kind),
 		html.Data("play-id", strconv.FormatUint(uint64(fileID), 10)),
@@ -3304,6 +3490,19 @@ func libPlayButton(
 		gomponents.If(last, html.Data("last", "1")),
 		gomponents.Attr("onclick", "libPlay(this)"),
 		html.I(html.Class("fa-solid fa-play")),
+	), libQueueArrow("btn-outline-success py-0", "libQueueRow(this)"))
+}
+
+// libQueueArrow is the arrow next to a play button: its menu (onclick, see
+// libQueueMenu) plays the same next or adds it to the running playlist.
+func libQueueArrow(btnClass, onclick string) gomponents.Node {
+	return html.Button(
+		html.Type("button"),
+		html.Class(logger.JoinStrings("btn btn-sm dropdown-toggle dropdown-toggle-split ", btnClass)),
+		html.Title(t("Play next or add to the current playlist")),
+		gomponents.Attr("aria-label", t("Play next or add to the current playlist")),
+		gomponents.Attr("aria-haspopup", "menu"),
+		gomponents.Attr("onclick", onclick),
 	)
 }
 
@@ -3365,7 +3564,7 @@ func (m multiPick) joined() string {
 }
 
 func (m multiPick) node() gomponents.Node {
-	chosen := map[string]bool{}
+	chosen := make(map[string]bool)
 
 	values := m.chosen
 	for valueIndex := range values {
@@ -3444,7 +3643,10 @@ func (m multiPick) node() gomponents.Node {
 		html.Button(
 			html.Type("button"),
 			html.Class(
-				logger.JoinStrings(map[bool]string{false: "form-select form-select-sm", true: "form-select"}[m.fullSize], " text-start text-truncate"),
+				logger.JoinStrings(
+					map[bool]string{false: "form-select form-select-sm", true: "form-select"}[m.fullSize],
+					" text-start text-truncate",
+				),
 			),
 			gomponents.Attr("data-bs-toggle", "dropdown"),
 			gomponents.Attr("data-bs-auto-close", "outside"),

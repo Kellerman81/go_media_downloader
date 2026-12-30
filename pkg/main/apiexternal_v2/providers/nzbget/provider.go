@@ -374,7 +374,9 @@ func (p *Provider) makeJSONRPCCall(
 
 	// Add authentication if provided
 	if p.username != "" && p.password != "" {
-		auth := base64.StdEncoding.EncodeToString([]byte(logger.JoinStrings(p.username, ":", p.password)))
+		auth := base64.StdEncoding.EncodeToString(
+			[]byte(logger.JoinStrings(p.username, ":", p.password)),
+		)
 		headers["Authorization"] = logger.JoinStrings("Basic ", auth)
 	}
 
@@ -610,7 +612,11 @@ func nzbgetCategoryDir(opts map[string]string, category string) string {
 				break
 			}
 
-			v = logger.JoinStrings(v[:start], opts[strings.ToLower(v[start+2:start+end])], v[start+end+1:])
+			v = logger.JoinStrings(
+				v[:start],
+				opts[strings.ToLower(v[start+2:start+end])],
+				v[start+end+1:],
+			)
 		}
 
 		return v
@@ -631,7 +637,9 @@ func nzbgetCategoryDir(opts map[string]string, category string) string {
 			continue
 		}
 
-		if dir := expand(opts[logger.JoinStrings("category", strconv.Itoa(iteration), ".destdir")]); dir != "" {
+		if dir := expand(
+			opts[logger.JoinStrings("category", strconv.Itoa(iteration), ".destdir")],
+		); dir != "" {
 			return dir
 		}
 

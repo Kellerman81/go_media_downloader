@@ -20,8 +20,8 @@ import (
 )
 
 // The photo diary: notes on a picture, a day or an album folder. Everyone
-// who sees the pictures reads and writes them; a note is changed by its
-// author or an admin.
+// who sees the pictures reads and writes them; only its author changes a
+// note, admins can delete it.
 
 // maxPhotoNote caps a note's text (in characters).
 const maxPhotoNote = 5000
@@ -33,6 +33,7 @@ type photoNote struct {
 	Text string `json:"text"`
 	When string `json:"when"` // RFC 3339
 	Edit bool   `json:"edit,omitempty"`
+	Del  bool   `json:"del,omitempty"`
 	// Private: only its author sees it.
 	Private bool `json:"private,omitempty"`
 }
@@ -47,17 +48,25 @@ type photoNotes struct {
 	FolderRef string `json:"folderRef"`
 }
 
+// photoNoteMine reports whether the account wrote the note.
+func photoNoteMine(acc *userAccess, n *database.PictureNote) bool {
+	return acc.Name != "" && strings.EqualFold(n.Username, acc.Name)
+}
+
 func photoNotesOf(acc *userAccess, notes []database.PictureNote) []photoNote {
 	out := make([]photoNote, 0, len(notes))
 
 	for noteIndex := range notes {
-		n := notes[noteIndex]
+		n := &notes[noteIndex]
+		mine := photoNoteMine(acc, n)
+
 		out = append(out, photoNote{
 			ID:      n.ID,
 			User:    n.Username,
 			Text:    n.Text,
 			When:    n.CreatedAt.Format(time.RFC3339),
-			Edit:    acc.Admin() || (acc.Name != "" && n.Username == acc.Name),
+			Edit:    mine,
+			Del:     mine || acc.Admin(),
 			Private: n.Private,
 		})
 	}
@@ -95,10 +104,18 @@ func pictureNotesFor(acc *userAccess, p *database.Picture) *photoNotes {
 		FolderRef: p.Folder,
 	}
 
-	n.Day = photoNotesOf(acc, database.PictureNotes(new(accName(acc)), &p.MediaGroup, new(database.NoteDay), n.DayRef))
+	n.Day = photoNotesOf(
+		acc,
+		database.PictureNotes(new(accName(acc)), &p.MediaGroup, new(database.NoteDay), n.DayRef),
+	)
 	n.Folder = photoNotesOf(
 		acc,
-		database.PictureNotes(new(accName(acc)), &p.MediaGroup, new(database.NoteFolder), n.FolderRef),
+		database.PictureNotes(
+			new(accName(acc)),
+			&p.MediaGroup,
+			new(database.NoteFolder),
+			n.FolderRef,
+		),
 	)
 
 	return n
@@ -157,8 +174,8 @@ func photoNoteVisible(acc *userAccess, group, kind, ref string) bool {
 }
 
 // HandlePhotoNote adds a note (/photos/note: group, kind, ref, text),
-// changes one (id, text) or removes one (id, delete=1); private=1 shows
-// the note to its author only.
+// changes one (id, text; its author) or removes one (id, delete=1; its author
+// or an admin); private=1 shows the note to its author only.
 func HandlePhotoNote(c *gin.Context) {
 	acc := accessOf(c)
 	text := strings.TrimSpace(c.PostForm("text"))
@@ -180,22 +197,25 @@ func HandlePhotoNote(c *gin.Context) {
 			return
 		}
 
-		if !acc.Admin() && n.Username != acc.Name {
+		remove := c.PostForm("delete") == "1"
+		if !photoNoteMine(acc, n) && (!remove || !acc.Admin()) {
 			c.JSON(http.StatusForbidden, gin.H{"error": t("Only its author changes a note.")})
 
 			return
 		}
 
-		if c.PostForm("delete") == "1" {
+		switch {
+		case remove:
 			err = database.DeletePictureNote(&n.ID)
-		} else if text == "" || utf8.RuneCountInString(text) > maxPhotoNote {
+		case text == "" || utf8.RuneCountInString(text) > maxPhotoNote:
 			c.JSON(
 				http.StatusBadRequest,
 				gin.H{"error": t("Write a note of at most 5000 characters.")},
 			)
 
 			return
-		} else {
+
+		default:
 			err = database.UpdatePictureNote(&n.ID, &text, &private)
 		}
 
@@ -291,6 +311,7 @@ func photoTrips(days []string, gap int) []photoTrip {
 
 	for dayIndex := range days {
 		day := days[dayIndex]
+
 		d, err := time.Parse(time.DateOnly, day)
 		if err != nil {
 			continue
@@ -315,6 +336,7 @@ func photoTripFolder(q photoQuery, days []string) string {
 	in := make([]any, 0, len(days))
 	for dayIndex := range days {
 		d := days[dayIndex]
+
 		in = append(in, d)
 	}
 
@@ -373,6 +395,7 @@ func photoDiaryCards(
 	if base != "/photos" {
 		editor = &userAccess{}
 	}
+
 	hidden := photoDiaryHidden(new(q.Group), &viewer)
 	cards := make([]gomponents.Node, 0, len(days))
 
@@ -385,10 +408,12 @@ func photoDiaryCards(
 			refs = append(refs, strconv.FormatUint(uint64(pics[picIndex].ID), 10))
 		}
 
-		notesOf := map[string][]database.PictureNote{}
+		notesOf := make(map[string][]database.PictureNote)
 		items := database.PictureNotes(&viewer, &q.Group, new(database.NotePicture), refs...)
+
 		for itemIndex := range items {
 			n := items[itemIndex]
+
 			notesOf[n.Ref] = append(notesOf[n.Ref], n)
 		}
 
@@ -399,7 +424,10 @@ func photoDiaryCards(
 
 		flush := func() {
 			if len(tiles) > 0 {
-				parts = append(parts, html.Div(html.Class("ph-grid ph-diary-grid mb-2"), gomponents.Group(tiles)))
+				parts = append(
+					parts,
+					html.Div(html.Class("ph-grid ph-diary-grid mb-2"), gomponents.Group(tiles)),
+				)
 				tiles = nil
 			}
 		}
@@ -413,7 +441,11 @@ func photoDiaryCards(
 					continue
 				}
 
-				tile = html.Div(html.Class("ph-diary-hidden"), html.Title(t("Hidden from the diary")), tile)
+				tile = html.Div(
+					html.Class("ph-diary-hidden"),
+					html.Title(t("Hidden from the diary")),
+					tile,
+				)
 			}
 
 			if len(notesOf[ref]) == 0 {
@@ -451,7 +483,10 @@ func photoDiaryCards(
 					html.Class("ph-notes mb-2"),
 					html.Data("kind", database.NoteDay),
 					html.Data("ref", day),
-					photoNotesData(editor, database.PictureNotes(&viewer, &q.Group, new(database.NoteDay), day)),
+					photoNotesData(
+						editor,
+						database.PictureNotes(&viewer, &q.Group, new(database.NoteDay), day),
+					),
 				),
 				gomponents.Group(parts),
 			),
@@ -475,6 +510,7 @@ func photoDiaryHidden(group *string, user *string) map[string]bool {
 	out := make(map[string]bool, len(refs))
 	for referenceIndex := range refs {
 		r := refs[referenceIndex]
+
 		out[r] = true
 	}
 
@@ -491,7 +527,12 @@ func HandlePhotoDiaryHide(c *gin.Context) {
 		return
 	}
 
-	if err := database.SetDiaryHidden(&p.MediaGroup, p.ID, new(accName(acc)), c.PostForm("hide") == "1"); err != nil {
+	if err := database.SetDiaryHidden(
+		&p.MediaGroup,
+		p.ID,
+		new(accName(acc)),
+		c.PostForm("hide") == "1",
+	); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 
 		return
@@ -585,11 +626,19 @@ func (v photoDiaryView) url(group string) string {
 	return logger.JoinStrings("/photos/diary?", q.Encode())
 }
 
-func renderPhotoDiary(acc *userAccess, groups []string, group string, view photoDiaryView) gomponents.Node {
+func renderPhotoDiary(
+	acc *userAccess,
+	groups []string,
+	group string,
+	view photoDiaryView,
+) gomponents.Node {
 	q := photoQuery{Group: group, User: accName(acc)}
 	q.limitTo(acc)
 
-	trips := photoTrips(photoDiaryAllDays(q, new(accName(acc))), config.GetSettingsGeneral().PhotoDiaryGapDays)
+	trips := photoTrips(
+		photoDiaryAllDays(q, &q.User),
+		photoDiaryGap(&q.User),
+	)
 
 	var trip *photoTrip
 
@@ -615,12 +664,14 @@ func renderPhotoDiary(acc *userAccess, groups []string, group string, view photo
 	}
 
 	pages := max(1, (len(days)+photoDiaryDays-1)/photoDiaryDays)
+
 	view.Page = min(view.Page, pages-1)
 	days = days[min(view.Page*photoDiaryDays, len(days)):min((view.Page+1)*photoDiaryDays, len(days))]
 
 	tabs := make([]pageTab, 0, len(groups))
 	for groupIndex := range groups {
 		g := groups[groupIndex]
+
 		tabs = append(tabs, pageTab{
 			icon:   "fa-book-open",
 			label:  collectionDisplayName(config.GetSettingsPicture(g), g),
@@ -641,6 +692,7 @@ func renderPhotoDiary(acc *userAccess, groups []string, group string, view photo
 
 	pager := func(p int, label, icon string) gomponents.Node {
 		v := view
+
 		v.Page = p
 
 		return html.A(
@@ -706,7 +758,14 @@ func renderPhotoDiary(acc *userAccess, groups []string, group string, view photo
 func photoDiaryScript(q photoQuery, trip *photoTrip) string {
 	js := "window.phDiary = true;"
 	if trip != nil {
-		js = logger.JoinStrings(js, " window.phDiaryTrip = ", jsString(trip.from()), "; window.phShareTitle = ", jsString(photoTripFolder(q, trip.Days)), ";")
+		js = logger.JoinStrings(
+			js,
+			" window.phDiaryTrip = ",
+			jsString(trip.from()),
+			"; window.phShareTitle = ",
+			jsString(photoTripFolder(q, trip.Days)),
+			";",
+		)
 	}
 
 	return js
@@ -716,6 +775,7 @@ func photoDiaryScript(q photoQuery, trip *photoTrip) string {
 // pictures hidden from the diary (shown faded, to show them again).
 func photoDiaryHiddenToggle(view photoDiaryView, group string) gomponents.Node {
 	v := view
+
 	v.Hidden = !view.Hidden
 	v.Page = 0
 
@@ -735,13 +795,18 @@ func photoDiaryHiddenToggle(view photoDiaryView, group string) gomponents.Node {
 // photoDiaryPrivacy chooses who sees the account's notes: everyone who
 // sees the pictures, or only the account.
 func photoDiaryPrivacy(acc *userAccess) gomponents.Node {
-	private := database.GetUserSetting(new(accName(acc)), new(string(database.NotePrivateSetting))) == "1"
+	private := database.GetUserSetting(
+		new(accName(acc)),
+		new(string(database.NotePrivateSetting)),
+	) == "1"
 
 	return html.Select(
 		html.Class("form-select form-select-sm w-auto"),
 		gomponents.Attr("aria-label", t("Who sees my notes")),
-		gomponents.Attr("onchange",
-			"gmdSetSetting('"+database.NotePrivateSetting+"', this.value).then(function () { location.reload(); })"),
+		gomponents.Attr(
+			"onchange",
+			"gmdSetSetting('"+database.NotePrivateSetting+"', this.value).then(function () { location.reload(); })",
+		),
 		html.Option(html.Value(""), gomponents.Text(t("My notes: everyone who sees the pictures")),
 			gomponents.If(!private, html.Selected())),
 		html.Option(html.Value("1"), gomponents.Text(t("My notes: only me")),

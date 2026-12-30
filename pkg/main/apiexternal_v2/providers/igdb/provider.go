@@ -34,7 +34,11 @@ func CoverURL(imageID string) string {
 		return ""
 	}
 
-	return logger.JoinStrings("https://images.igdb.com/igdb/image/upload/t_cover_big/", imageID, ".jpg")
+	return logger.JoinStrings(
+		"https://images.igdb.com/igdb/image/upload/t_cover_big/",
+		imageID,
+		".jpg",
+	)
 }
 
 // Client is an IGDB client of one Twitch application.
@@ -91,14 +95,20 @@ func (c *Client) accessToken(ctx context.Context) (string, error) {
 		"grant_type":    {"client_credentials"},
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, logger.JoinStrings(TokenURL, "?", q.Encode()), nil)
+	req, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodPost,
+		logger.JoinStrings(TokenURL, "?", q.Encode()),
+		nil,
+	)
 	if err != nil {
 		return "", err
 	}
 
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return "", err
+		// The URL carries client_id and client_secret.
+		return "", logger.RedactURLError(err)
 	}
 	defer resp.Body.Close()
 
@@ -108,15 +118,13 @@ func (c *Client) accessToken(ctx context.Context) (string, error) {
 		Message     string `json:"message"`
 	}
 
-	if err := json.NewDecoder(resp.Body).
-		Decode(&tok); err != nil || resp.StatusCode != http.StatusOK ||
-		tok.AccessToken == "" {
-		return "", fmt.Errorf(
-			"igdb: twitch token: HTTP %d %s %w",
-			resp.StatusCode,
-			tok.Message,
-			err,
-		)
+	derr := json.NewDecoder(resp.Body).Decode(&tok)
+	if derr != nil || resp.StatusCode != http.StatusOK || tok.AccessToken == "" {
+		if derr != nil {
+			return "", fmt.Errorf("igdb: twitch token: HTTP %d: %w", resp.StatusCode, derr)
+		}
+
+		return "", fmt.Errorf("igdb: twitch token: HTTP %d %s", resp.StatusCode, tok.Message)
 	}
 
 	c.token = tok.AccessToken
@@ -140,16 +148,18 @@ type Game struct {
 }
 
 type gameJSON struct {
-	ID               uint          `json:"id"`
-	Name             string        `json:"name"`
-	Summary          string        `json:"summary"`
-	FirstReleaseDate int64         `json:"first_release_date"`
-	Cover            gameJSONCover `json:"cover"`
-	Platforms        []int         `json:"platforms"`
-	ReleaseDates     []struct {
-		Platform int   `json:"platform"`
-		Date     int64 `json:"date"`
-	} `json:"release_dates"`
+	ID               uint                   `json:"id"`
+	Name             string                 `json:"name"`
+	Summary          string                 `json:"summary"`
+	FirstReleaseDate int64                  `json:"first_release_date"`
+	Cover            gameJSONCover          `json:"cover"`
+	Platforms        []int                  `json:"platforms"`
+	ReleaseDates     []gameJSONReleaseDates `json:"release_dates"`
+}
+
+type gameJSONReleaseDates struct {
+	Platform int   `json:"platform"`
+	Date     int64 `json:"date"`
 }
 
 // gameJSONCover is the Cover part of gameJSON.
@@ -182,9 +192,11 @@ func (c *Client) Search(
 
 	out := make([]Game, 0, len(raw))
 	items := raw
+
 	for itemIndex := range items {
 		g := items[itemIndex]
 		year := 0
+
 		if g.FirstReleaseDate > 0 {
 			year = time.Unix(g.FirstReleaseDate, 0).UTC().Year()
 		}
@@ -245,7 +257,15 @@ func rerelease(g Game) int {
 // the platforms when given.
 func searchQuery(name string, platforms []int, limit int, fields string) string {
 	// Quotes in the search text are escaped.
-	q := logger.JoinStrings(`search "`, strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(name), `"; fields `, fields, `; limit `, strconv.Itoa(min(max(limit, 1), 50)), ";")
+	q := logger.JoinStrings(
+		`search "`,
+		strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(name),
+		`"; fields `,
+		fields,
+		`; limit `,
+		strconv.Itoa(min(max(limit, 1), 50)),
+		";",
+	)
 
 	if len(platforms) > 0 {
 		ids := make([]string, len(platforms))
@@ -336,29 +356,41 @@ type AgeRating struct {
 }
 
 type detailsJSON struct {
-	ID        uint          `json:"id"`
-	Name      string        `json:"name"`
-	Summary   string        `json:"summary"`
-	Cover     gameJSONCover `json:"cover"`
-	Platforms []int         `json:"platforms"`
-	Genres    []struct {
-		Name string `json:"name"`
-	} `json:"genres"`
-	ReleaseDates []struct {
-		Date          int64 `json:"date"`
-		Platform      int   `json:"platform"`
-		ReleaseRegion struct {
-			Region string `json:"region"`
-		} `json:"release_region"`
-	} `json:"release_dates"`
-	AgeRatings []struct {
-		Organization struct {
-			Name string `json:"name"`
-		} `json:"organization"`
-		RatingCategory struct {
-			Rating string `json:"rating"`
-		} `json:"rating_category"`
-	} `json:"age_ratings"`
+	ID           uint                      `json:"id"`
+	Name         string                    `json:"name"`
+	Summary      string                    `json:"summary"`
+	Cover        gameJSONCover             `json:"cover"`
+	Platforms    []int                     `json:"platforms"`
+	Genres       []detailsJSONGenres       `json:"genres"`
+	ReleaseDates []detailsJSONReleaseDates `json:"release_dates"`
+	AgeRatings   []detailsJSONAgeRatings   `json:"age_ratings"`
+}
+
+type detailsJSONAgeRatings struct {
+	Organization   detailsJSONAgeRatingsOrganization   `json:"organization"`
+	RatingCategory detailsJSONAgeRatingsRatingCategory `json:"rating_category"`
+}
+
+type detailsJSONReleaseDates struct {
+	Date          int64                                `json:"date"`
+	Platform      int                                  `json:"platform"`
+	ReleaseRegion detailsJSONReleaseDatesReleaseRegion `json:"release_region"`
+}
+
+type detailsJSONAgeRatingsRatingCategory struct {
+	Rating string `json:"rating"`
+}
+
+type detailsJSONAgeRatingsOrganization struct {
+	Name string `json:"name"`
+}
+
+type detailsJSONReleaseDatesReleaseRegion struct {
+	Region string `json:"region"`
+}
+
+type detailsJSONGenres struct {
+	Name string `json:"name"`
 }
 
 // detailFields are the fields of SearchDetails.
@@ -399,12 +431,14 @@ func (c *Client) SearchDetails(
 		items := r.Genres
 		for itemIndex := range items {
 			g := items[itemIndex]
+
 			d.Genres = append(d.Genres, g.Name)
 		}
 
 		rds := r.ReleaseDates
 		for rdIndex := range rds {
 			rd := rds[rdIndex]
+
 			d.Releases = append(
 				d.Releases,
 				Release{Date: rd.Date, Platform: rd.Platform, Region: rd.ReleaseRegion.Region},
@@ -475,6 +509,10 @@ var Platforms = map[string][]int{
 	"msx":      {27, 53},
 	"vectrex":  {70},
 	"odyssey2": {133},
+	// WADs and ScummVM games came out for DOS and the PC (ScummVM's also
+	// for the Amiga).
+	"doom":    {13, 6},
+	"scummvm": {13, 6, 16},
 	// Download-only consoles.
 	"dreamcast":  {23},
 	"gc":         {21},

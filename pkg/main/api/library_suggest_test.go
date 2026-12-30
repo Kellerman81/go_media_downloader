@@ -71,7 +71,10 @@ func TestLibrarySuggestRow(t *testing.T) {
 		t.Fatalf("row without the setting: %s", renderComponentToString(row))
 	}
 
-	if err := database.SaveUserSettings(new(string("anna")), new(string(`{"suggestions":"1"}`))); err != nil {
+	if err := database.SaveUserSettings(
+		new(string("anna")),
+		new(string(`{"suggestions":"1"}`)),
+	); err != nil {
 		t.Fatal(err)
 	}
 

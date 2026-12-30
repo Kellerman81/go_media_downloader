@@ -41,6 +41,10 @@ func useTestConfig(t *testing.T, cfg config.MainConfig) {
 
 	t.Cleanup(restore)
 
+	// The shares of another test's accounts.
+	clearShareCache()
+	t.Cleanup(clearShareCache)
+
 	oldFile := config.Configfile
 	config.Configfile = filepath.Join(t.TempDir(), "config.toml")
 	t.Cleanup(func() { config.Configfile = oldFile })

@@ -310,7 +310,7 @@ func NewBaseClient(cfg ClientConfig) *BaseClient {
 	// Configure TLS if needed
 	if cfg.DisableTLSVerify {
 		transport.TLSClientConfig = &tls.Config{
-			InsecureSkipVerify: true,
+			InsecureSkipVerify: true, //nolint:gosec // only with the disable_tls_verify setting
 		}
 	}
 
@@ -322,7 +322,11 @@ func NewBaseClient(cfg ClientConfig) *BaseClient {
 
 	ua := cfg.UserAgent
 	if ua == "" {
-		ua = logger.JoinStrings("GoMediaDownloader/", cfg.Name, " (https://github.com/Kellerman81/go_media_downloader)")
+		ua = logger.JoinStrings(
+			"GoMediaDownloader/",
+			cfg.Name,
+			" (https://github.com/Kellerman81/go_media_downloader)",
+		)
 	}
 
 	client := &BaseClient{
@@ -426,7 +430,7 @@ func (bc *BaseClient) initializeOAuth2() {
 func (bc *BaseClient) CheckFreeNonBlocking() error {
 	// Non-consuming check: no request follows, so no half-open probe slot may be taken.
 	if bc.circuitBreaker != nil && !bc.circuitBreaker.Allow() {
-		return errors.New(logger.JoinStrings("circuit breaker is open for ", bc.config.Name))
+		return fmt.Errorf("%w for %s", logger.ErrCircuitOpen, bc.config.Name)
 	}
 
 	// Check server-side rate limiting (HTTP 429)
@@ -662,7 +666,7 @@ func (bc *BaseClient) doRequest(
 				Int("failure_count", cb.GetFailureCount()).
 				Msg("Circuit breaker blocked request")
 
-			return errors.New(logger.JoinStrings("circuit breaker is open for ", bc.config.Name))
+			return fmt.Errorf("%w for %s", logger.ErrCircuitOpen, bc.config.Name)
 		}
 	}
 
@@ -787,7 +791,10 @@ func (bc *BaseClient) doRequest(
 		// A server that asks for a pause (MusicBrainz' 503 "busy") gets it,
 		// up to maxRetryAfterWait.
 		if resp != nil {
-			if until := parseRetryAfter(resp.Header.Get("Retry-After"), time.Now()); !until.IsZero() {
+			if until := parseRetryAfter(
+				resp.Header.Get("Retry-After"),
+				time.Now(),
+			); !until.IsZero() {
 				backoff = min(max(backoff, time.Until(until)), maxRetryAfterWait)
 			}
 
@@ -795,6 +802,7 @@ func (bc *BaseClient) doRequest(
 
 			resp = nil
 		}
+
 		logger.Logtype(logger.StatusDebug, 2).
 			Err(logger.RedactURLError(reqErr)).
 			Str("url", safeURL).
@@ -873,8 +881,8 @@ func (bc *BaseClient) doRequest(
 		// ordinary client errors (bad request, invalid API key, forbidden) -
 		// treating them as rate limits swallowed the real status/body and
 		// told the user to wait for something waiting would never fix.
-		isRateLimited := resp.StatusCode == 429 ||
-			(resp.StatusCode == 400 && bytes.Contains(bytes.ToLower(bodyBytes), []byte("request limit reached")))
+		isRateLimited := resp.StatusCode == http.StatusTooManyRequests ||
+			(resp.StatusCode == http.StatusBadRequest && bytes.Contains(bytes.ToLower(bodyBytes), []byte("request limit reached")))
 
 		if isRateLimited {
 			bc.handleRateLimitResponse(resp, bodyBytes)
@@ -905,8 +913,8 @@ func (bc *BaseClient) doRequest(
 			(resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden)
 		shouldCountAsFailure := resp.StatusCode >= 500 ||
 			authFailure ||
-			resp.StatusCode == 408 ||
-			resp.StatusCode == 425
+			resp.StatusCode == http.StatusRequestTimeout ||
+			resp.StatusCode == http.StatusTooEarly
 
 		if shouldCountAsFailure {
 			recordFailure()
@@ -1069,7 +1077,7 @@ func (bc *BaseClient) handleRateLimitResponse(resp *http.Response, bodyBytes []b
 		until = now.Add(defaultServerRateLimitBlock)
 		msg = "Server rate limit detected, unparseable Retry-After header, using 5min default"
 
-	case resp.StatusCode == 400 &&
+	case resp.StatusCode == http.StatusBadRequest &&
 		bytes.Contains(bytes.ToLower(bodyBytes), []byte("request limit reached")):
 		until = now.Add(3 * time.Hour)
 		msg = "Daily rate limit reached (body contains 'Request limit reached'), waiting 3 hours"
@@ -1364,7 +1372,11 @@ func (bc *BaseClient) applyAuth(req *http.Request) error {
 			return nil
 		}
 
-		param := logger.JoinStrings(url.QueryEscape(bc.config.APIKeyParam), "=", url.QueryEscape(bc.config.APIKey))
+		param := logger.JoinStrings(
+			url.QueryEscape(bc.config.APIKeyParam),
+			"=",
+			url.QueryEscape(bc.config.APIKey),
+		)
 		if req.URL.RawQuery == "" {
 			req.URL.RawQuery = param
 		} else {

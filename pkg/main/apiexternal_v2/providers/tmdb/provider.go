@@ -622,7 +622,10 @@ func videoLanguages(languages []string) string {
 		return ""
 	}
 
-	return logger.JoinStrings("?include_video_language=", url.QueryEscape(logger.JoinStringsSep(languages, ",")))
+	return logger.JoinStrings(
+		"?include_video_language=",
+		url.QueryEscape(logger.JoinStringsSep(languages, ",")),
+	)
 }
 
 // GetMovieVideos retrieves videos for a movie, in the given languages
@@ -632,7 +635,10 @@ func (p *Provider) GetMovieVideos(
 	id int,
 	languages ...string,
 ) ([]apiexternal_v2.Video, error) {
-	reqURL := logger.JoinStrings(fmt.Sprintf("%s/movie/%d/videos", p.baseURL, id), videoLanguages(languages))
+	reqURL := logger.JoinStrings(
+		fmt.Sprintf("%s/movie/%d/videos", p.baseURL, id),
+		videoLanguages(languages),
+	)
 
 	var response struct {
 		Results []tmdbVideo `json:"results"`
@@ -657,7 +663,10 @@ func (p *Provider) GetSeriesVideos(
 	id int,
 	languages ...string,
 ) ([]apiexternal_v2.Video, error) {
-	reqURL := logger.JoinStrings(fmt.Sprintf("%s/tv/%d/videos", p.baseURL, id), videoLanguages(languages))
+	reqURL := logger.JoinStrings(
+		fmt.Sprintf("%s/tv/%d/videos", p.baseURL, id),
+		videoLanguages(languages),
+	)
 
 	var response struct {
 		Results []tmdbVideo `json:"results"`
@@ -1135,9 +1144,11 @@ func (p *Provider) reviews(ctx context.Context, reqURL string) ([]Review, error)
 
 	out := make([]Review, 0, len(response.Results))
 	items := response.Results
+
 	for itemIndex := range items {
 		r := items[itemIndex]
 		rv := Review{Author: r.Author, Content: r.Content, CreatedAt: r.CreatedAt, URL: r.URL}
+
 		if r.AuthorDetails.Rating != nil {
 			rv.Rating = *r.AuthorDetails.Rating
 		}

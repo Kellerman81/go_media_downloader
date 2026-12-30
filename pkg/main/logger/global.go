@@ -326,11 +326,14 @@ var (
 		"&yen",
 		"&yuml",
 	}
-	ErrNoID                   = errors.New("no id")
-	ErrNotFound               = errors.New("not found")
-	ErrNotAllowed             = errors.New("not allowed")
-	ErrDisabled               = errors.New("disabled")
-	ErrToWait                 = errors.New("please wait")
+	ErrNoID       = errors.New("no id")
+	ErrNotFound   = errors.New("not found")
+	ErrNotAllowed = errors.New("not allowed")
+	ErrDisabled   = errors.New("disabled")
+	ErrToWait     = errors.New("please wait")
+	// ErrCircuitOpen: a service failed too often and its requests are
+	// paused for a while (wrapped with the service's name).
+	ErrCircuitOpen            = errors.New("circuit breaker is open")
 	ErrLowDiskSpace           = errors.New("not enough free disk space (min_free_space_gb)")
 	ErrContextCanceled        = errors.New("context canceled")
 	Errnoresults              = errors.New("no results")
@@ -640,7 +643,9 @@ func seMulti(season string, episodes []int) string {
 // "The Hobbit" → "Hobbit, The", "A Song" → "Song, A".
 func titleThe(s string) string {
 	s = strings.TrimSpace(s)
+
 	articles := []string{"The ", "A ", "An "}
+
 	for articleIndex := range articles {
 		article := articles[articleIndex]
 		if strings.HasPrefix(s, article) {
@@ -651,8 +656,6 @@ func titleThe(s string) string {
 	return s
 }
 
-// ParseStringTemplate parses a text/template string into a template.Template, caches it, and executes it with the given data.
-// It returns whether an error occurred, the executed template string, and any error encountered.
 // CheckTemplate reports why a naming or notification template doesn't
 // parse (nil: it does), with the same functions as when it is used.
 func CheckTemplate(text string) error {
@@ -670,6 +673,8 @@ func CheckTemplate(text string) error {
 	return err
 }
 
+// ParseStringTemplate parses a text/template string into a template.Template, caches it, and executes it with the given data.
+// It returns whether an error occurred, the executed template string, and any error encountered.
 func ParseStringTemplate(message string, messagedata any) (bool, string, error) {
 	if message == "" {
 		return false, "", nil
@@ -970,7 +975,7 @@ func TrimSpace(s string) string {
 		return s
 	}
 
-	return Trim(s, ' ')
+	return strings.TrimSpace(s)
 }
 
 // Trim returns a slice of the string s, with all leading and trailing Unicode code points contained in cutset removed.
@@ -981,21 +986,11 @@ func Trim(s string, cutset ...rune) string {
 	}
 
 	i := getfirstinstring(s, cutset)
-
-	j := getlastinstring(s, cutset)
-	if i == -1 && j == -1 {
-		return s
+	if i == len(s) {
+		return "" // every character is in cutset
 	}
 
-	if i == -1 {
-		return s[:j]
-	}
-
-	if j == -1 {
-		return s[i:]
-	}
-
-	return s[i:j]
+	return s[i:getlastinstring(s, cutset)]
 }
 
 // TrimLeft returns a slice of the string s, with all leading Unicode code points contained in cutset removed.
@@ -1005,36 +1000,20 @@ func TrimLeft(s string, cutset ...rune) string {
 		return s
 	}
 
-	if i := getfirstinstring(s, cutset); i != -1 {
-		return s[i:]
-	}
-
-	return s
+	return s[getfirstinstring(s, cutset):]
 }
 
-// getfirstinstring returns the index of the first character in the string s that is not in the cutset.
-// If no such character is found, it returns -1.
+// getfirstinstring returns the byte index of the first character in s that
+// is not in cutset (the slice start of a left trim); len(s) when every
+// character is in cutset.
 func getfirstinstring(s string, cutset []rune) int {
-	runeIdx := 0
-	byteIdx := 0
-
-	for _, y := range s {
-		found := slices.Contains(cutset, y)
-
-		if !found {
-			if runeIdx == 0 {
-				return -1
-			}
-
-			return byteIdx
+	for i, y := range s {
+		if !slices.Contains(cutset, y) {
+			return i
 		}
-
-		runeIdx++
-
-		byteIdx += len(string(y))
 	}
 
-	return -1
+	return len(s)
 }
 
 // func getfirstinstring(s string, cutset []rune) int {
@@ -1062,8 +1041,8 @@ func getfirstinstring(s string, cutset []rune) int {
 // }
 
 // getlastinstring returns the byte index just past the last character in s that
-// is not in cutset (i.e. the slice end for a right trim). If every character is
-// in cutset, it returns -1. Walks runes from the end in O(n).
+// is not in cutset (i.e. the slice end for a right trim); 0 when every
+// character is in cutset. Walks runes from the end in O(n).
 func getlastinstring(s string, cutset []rune) int {
 	for len(s) > 0 {
 		r, size := utf8.DecodeLastRuneInString(s)
@@ -1074,7 +1053,7 @@ func getlastinstring(s string, cutset []rune) int {
 		s = s[:len(s)-size]
 	}
 
-	return -1
+	return 0
 }
 
 // func getlastinstring(s string, cutset []rune) int {
@@ -1099,11 +1078,7 @@ func TrimRight(s string, cutset ...rune) string {
 		return s
 	}
 
-	if i := getlastinstring(s, cutset); i != -1 {
-		return s[:i]
-	}
-
-	return s
+	return s[:getlastinstring(s, cutset)]
 }
 
 // ContainsI checks if string a contains string b, ignoring case.
@@ -1265,6 +1240,7 @@ func JoinStringsSep(elems []string, sep string) string {
 	defer PlAddBuffer.Put(b)
 
 	b.WriteString(elems[0])
+
 	tail := elems[1:]
 	for tailIndex := range tail {
 		b.WriteString(sep)
@@ -1320,15 +1296,14 @@ func IndexI(a, b string) int {
 	hasUppera, hasUpperb := false, false
 	isASCIIb := true
 
+	// Over all of a: stopping at the first other non-ASCII rune ("été.BluRay")
+	// missed the capitals after it and fell back to a case-sensitive search.
 	for _, c := range a {
-		if c >= utf8.RuneSelf {
-			if _, ok := diacriticslowermap[c]; !ok {
-				// isASCIIa = false
-				break
-			}
-		}
+		if ('A' <= c && c <= 'Z') || c == 'Ö' || c == 'Ü' || c == 'Ä' {
+			hasUppera = true
 
-		hasUppera = hasUppera || ('A' <= c && c <= 'Z') || c == 'Ö' || c == 'Ü' || c == 'Ä'
+			break
+		}
 	}
 
 	for _, c := range b {
@@ -1402,14 +1377,14 @@ func LastIndexI(a, b string) int {
 	hasUppera, hasUpperb := false, false
 	isASCIIb := true
 
+	// Over all of a: stopping at the first other non-ASCII rune ("été.BluRay")
+	// missed the capitals after it and fell back to a case-sensitive search.
 	for _, c := range a {
-		if c >= utf8.RuneSelf {
-			if _, ok := diacriticslowermap[c]; !ok {
-				break
-			}
-		}
+		if ('A' <= c && c <= 'Z') || c == 'Ö' || c == 'Ü' || c == 'Ä' {
+			hasUppera = true
 
-		hasUppera = hasUppera || ('A' <= c && c <= 'Z') || c == 'Ö' || c == 'Ü' || c == 'Ä'
+			break
+		}
 	}
 
 	for _, c := range b {
@@ -1499,7 +1474,7 @@ func StringToFileMode(s string) fs.FileMode {
 		return 0
 	}
 
-	return fs.FileMode(uint32(in)) //nolint:gosec // safe: value within target type range
+	return fs.FileMode(uint32(in)) // safe: value within target type range
 }
 
 // StringToInt converts the given string to an int.
@@ -1596,6 +1571,25 @@ func StringToInt64(s string) int64 {
 // global timeZone variable.
 func TimeGetNow() time.Time {
 	return time.Now().In(&timeZone)
+}
+
+// ErrorLevel is the log level of a failure: "debug" for a canceled context
+// (a job stopped by a shutdown or an admin didn't fail), else "error".
+func ErrorLevel(err error) string {
+	if errors.Is(err, context.Canceled) {
+		return StatusDebug
+	}
+
+	return "error"
+}
+
+// ModifiedWithin reports whether a file time t lies within window of now. A
+// time further in the future is a bogus file date (seen: 2098-01-01), not a
+// write in progress; counting it would hold the file back for good.
+func ModifiedWithin(t time.Time, window time.Duration) bool {
+	now := TimeGetNow()
+
+	return TimeAfter(t, now.Add(-window)) && t.Before(now.Add(window))
 }
 
 // UnquoteUnescape unquotes a quoted string and unescapes HTML entities.
@@ -1850,6 +1844,7 @@ func GetFieldComments(v any) map[string]string {
 	for fieldIndex := range fields {
 		field := fields[fieldIndex]
 		comment := field.Tag.Get("longcomment")
+
 		if comment == "" {
 			comment = field.Tag.Get("comment")
 		}
@@ -1893,6 +1888,7 @@ func GetFieldDisplayNames(v any) map[string]string {
 	for fieldIndex := range fields {
 		field := fields[fieldIndex]
 		displayName := field.Tag.Get("displayname")
+
 		if displayName != "" {
 			displayNames[field.Name] = displayName
 		}

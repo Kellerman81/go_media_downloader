@@ -68,7 +68,11 @@ func renderBackupRemotes(csrf string, msg gomponents.Node) gomponents.Node {
 			html.Div(
 				html.Class("alert alert-warning"),
 				gomponents.Text(
-					logger.JoinStrings("rclone doesn't run: ", err.Error(), ". Install it or set its path under General → External Tools (rclone_path)."),
+					logger.JoinStrings(
+						"rclone doesn't run: ",
+						err.Error(),
+						". Install it or set its path under General → External Tools (rclone_path).",
+					),
 				),
 			),
 		)
@@ -86,10 +90,16 @@ func renderBackupRemotes(csrf string, msg gomponents.Node) gomponents.Node {
 	rows := make([]gomponents.Node, 0, len(remotes))
 	for remoteIndex := range remotes {
 		r := remotes[remoteIndex]
+
 		rows = append(rows, html.Tr(
 			html.Td(html.Strong(gomponents.Text(r.Name))),
 			html.Td(gomponents.Text(r.Type)),
-			html.Td(html.Code(html.Class("user-select-all"), gomponents.Text(logger.JoinStrings(r.Name, ":Backup")))),
+			html.Td(
+				html.Code(
+					html.Class("user-select-all"),
+					gomponents.Text(logger.JoinStrings(r.Name, ":Backup")),
+				),
+			),
 			html.Td(
 				html.Class("text-end text-nowrap"),
 				rcButton(csrf, "test", r.Name, "fa-plug", "Test", "btn-outline-secondary", ""),
@@ -100,7 +110,11 @@ func renderBackupRemotes(csrf string, msg gomponents.Node) gomponents.Node {
 					"fa-trash",
 					"Delete",
 					"btn-outline-danger ms-1",
-					logger.JoinStrings("Delete the remote ", r.Name, " from the rclone config? Backup targets using it stop working."),
+					logger.JoinStrings(
+						"Delete the remote ",
+						r.Name,
+						" from the rclone config? Backup targets using it stop working.",
+					),
 				),
 			),
 		))
@@ -129,7 +143,11 @@ func renderBackupRemotes(csrf string, msg gomponents.Node) gomponents.Node {
 
 	for providerIndex := range providers {
 		p := providers[providerIndex]
-		opt := html.Option(html.Value(p.Name), gomponents.Text(logger.JoinStrings(p.Name, " - ", p.Description)))
+		opt := html.Option(
+			html.Value(p.Name),
+			gomponents.Text(logger.JoinStrings(p.Name, " - ", p.Description)),
+		)
+
 		if slices.Contains(rcCommonTypes, p.Name) {
 			common = append(common, opt)
 		} else {
@@ -315,7 +333,10 @@ func renderRemoteFields(csrf string, p *cloudbackup.Provider, provider string) g
 		html.P(
 			html.Class("small text-muted mb-2"),
 			gomponents.Text(
-				logger.JoinStrings(p.Description, ". Empty settings use rclone's default (shown as placeholder)."),
+				logger.JoinStrings(
+					p.Description,
+					". Empty settings use rclone's default (shown as placeholder).",
+				),
 			),
 		),
 		oauth,
@@ -420,7 +441,11 @@ func rcField(o *cloudbackup.Option, provider, typ string) gomponents.Node {
 		var list gomponents.Node
 
 		if len(examples) > 0 {
-			list = gomponents.El("datalist", html.ID(logger.JoinStrings(id, "_list")), gomponents.Group(examples))
+			list = gomponents.El(
+				"datalist",
+				html.ID(logger.JoinStrings(id, "_list")),
+				gomponents.Group(examples),
+			)
 		}
 
 		input = gomponents.Group([]gomponents.Node{
@@ -430,7 +455,10 @@ func rcField(o *cloudbackup.Option, provider, typ string) gomponents.Node {
 				html.Class("form-control form-control-sm"),
 				html.Name(name),
 				gomponents.If(def != "", html.Placeholder(def)),
-				gomponents.If(len(examples) > 0, gomponents.Attr("list", logger.JoinStrings(id, "_list"))),
+				gomponents.If(
+					len(examples) > 0,
+					gomponents.Attr("list", logger.JoinStrings(id, "_list")),
+				),
 				gomponents.Attr("spellcheck", "false"),
 			),
 			list,
@@ -493,7 +521,13 @@ func HandleBackupRemoteAction(c *gin.Context) {
 		defer cancel()
 
 		err = cloudbackup.CreateRemote(ctx, name, c.PostForm("type"), settings)
-		ok = logger.JoinStrings("Remote ", name, " created. Test it, then use it in a backup target as ", name, ":<folder>.")
+		ok = logger.JoinStrings(
+			"Remote ",
+			name,
+			" created. Test it, then use it in a backup target as ",
+			name,
+			":<folder>.",
+		)
 
 	case "test":
 		ctx, cancel := rcContext(time.Minute)

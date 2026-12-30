@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -36,9 +37,7 @@ func (p *Provider) request(
 		"Authorization": logger.JoinStrings(`MediaBrowser Token="`, apiKey, `"`),
 		"X-Emby-Token":  apiKey,
 	}
-	for k, v := range headers {
-		h[k] = v
-	}
+	maps.Copy(h, headers)
 
 	return p.MakeRequestWithHeaders(ctx, method, endpoint, body, target, nil, h)
 }
@@ -89,7 +88,8 @@ type Genre struct {
 }
 
 type watchlistResponse struct {
-	Items []WatchlistItem `json:"Items"`
+	Items            []WatchlistItem `json:"Items"`
+	TotalRecordCount int             `json:"TotalRecordCount"`
 }
 
 type user struct {
@@ -118,30 +118,55 @@ func (p *Provider) GetWatchlist(
 	params.Set("IncludeItemTypes", "Movie,Series")
 	params.Set("Recursive", "true")
 	params.Set("Fields", "ProviderIds,Overview,Genres,CommunityRating,DateCreated")
-	params.Set("limit", "1000")
+	params.Set("Limit", strconv.Itoa(libraryPageSize))
 
-	var response watchlistResponse
+	// Paged like the library lists: favorites past the first page were
+	// dropped before.
+	var all []WatchlistItem
 
-	err = p.request(
-		ctx,
-		http.MethodGet,
-		logger.JoinStrings(serverURL, "/Users/", url.PathEscape(userID), "/Items?", params.Encode()),
-		apiKey,
-		nil,
-		&response,
-		nil,
-	)
-	if err != nil {
-		return nil, err
+	for start := 0; ; start += libraryPageSize {
+		params.Set("StartIndex", strconv.Itoa(start))
+
+		var response watchlistResponse
+
+		err = p.request(
+			ctx,
+			http.MethodGet,
+			logger.JoinStrings(
+				serverURL,
+				"/Users/",
+				url.PathEscape(userID),
+				"/Items?",
+				params.Encode(),
+			),
+			apiKey,
+			nil,
+			&response,
+			nil,
+		)
+		if err != nil {
+			return nil, err
+		}
+
+		all = append(all, response.Items...)
+		if len(response.Items) < libraryPageSize || len(all) >= response.TotalRecordCount {
+			return all, nil
+		}
 	}
-
-	return response.Items, nil
 }
 
 func (p *Provider) userID(ctx context.Context, serverURL, apiKey, username string) (string, error) {
 	var users []user
 
-	err := p.request(ctx, http.MethodGet, logger.JoinStrings(serverURL, "/Users"), apiKey, nil, &users, nil)
+	err := p.request(
+		ctx,
+		http.MethodGet,
+		logger.JoinStrings(serverURL, "/Users"),
+		apiKey,
+		nil,
+		&users,
+		nil,
+	)
 	if err != nil {
 		return "", err
 	}

@@ -31,7 +31,10 @@ const (
 // QuickTime chapter track the audio track refers to (what Apple players show;
 // no count limit), else the Nero chpl list (at most 255 entries). nil when
 // the file has neither.
-func ReadMP4Chapters(path string) ([]Chapter, error) {
+func ReadMP4Chapters(path string) (chapters []Chapter, err error) {
+	// Malformed (untrusted) files must not panic the import, as for ReadTags.
+	defer recoverRead(path, &err)
+
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, &ErrReadFailed{Path: path, Reason: err.Error()}
@@ -146,6 +149,10 @@ func readChapterTrack(f *os.File, trak []byte) ([]Chapter, error) {
 	sizes, err := sampleSizes(stbl)
 	if err != nil {
 		return nil, err
+	}
+
+	if len(sizes) == 0 {
+		return nil, errBadChapterTrack
 	}
 
 	durations, err := sampleDurations(stbl, len(sizes))
@@ -458,7 +465,9 @@ func ffmetadataChapters(chapters []Chapter) string {
 		b.WriteString("[CHAPTER]\nTIMEBASE=1/1000\nSTART=")
 		b.WriteString(strconv.FormatInt(chapters[chapterIndex].StartMS, 10))
 		b.WriteString("\nEND=")
-		b.WriteString(strconv.FormatInt(chapters[chapterIndex].StartMS+chapters[chapterIndex].RuntimeMS, 10))
+		b.WriteString(
+			strconv.FormatInt(chapters[chapterIndex].StartMS+chapters[chapterIndex].RuntimeMS, 10),
+		)
 		b.WriteString("\ntitle=")
 		b.WriteString(escape.Replace(chapters[chapterIndex].Title))
 		b.WriteString("\n")

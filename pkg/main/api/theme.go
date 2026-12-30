@@ -31,6 +31,10 @@ func accountSettingAllowed(key, value string) bool {
 		return err == nil && len(value) <= 2000
 	}
 
+	if ok, known := preferenceAllowed(key, value); known {
+		return ok
+	}
+
 	switch key {
 	case "theme":
 		return slices.Contains(themes, value)
@@ -60,7 +64,7 @@ func accountSettingAllowed(key, value string) bool {
 		return value == "" || slices.Contains(subModes, value)
 	case settingPlayerSize:
 		return value == "" || slices.Contains(playerSizes, value)
-	case settingSkipIntro, settingPhotoStopped, database.NotePrivateSetting:
+	case settingSkipIntro, settingPhotoStopped, settingPhotoFull, database.NotePrivateSetting:
 		return value == "" || value == "1"
 	case settingQualityInternet, settingQualityHome:
 		return value == "" ||
@@ -287,6 +291,7 @@ func themeMenuItems() gomponents.Node {
 	items := languages
 	for itemIndex := range items {
 		l := items[itemIndex]
+
 		langs = append(langs, lang(l, languageNames[l]))
 	}
 
@@ -335,7 +340,11 @@ func savedViewKey(key string) bool {
 	items := savedViewPages
 	for itemIndex := range items {
 		p := items[itemIndex]
-		if rest, ok := strings.CutPrefix(key, logger.JoinStrings("view_", p, "_")); ok && rest != "" && len(rest) <= 200 {
+		if rest, ok := strings.CutPrefix(
+			key,
+			logger.JoinStrings("view_", p, "_"),
+		); ok && rest != "" &&
+			len(rest) <= 200 {
 			return true
 		}
 	}
@@ -358,7 +367,10 @@ func lastGridView(c *gin.Context, page, group string) (url.Values, bool) {
 	}
 
 	saved, err := url.ParseQuery(
-		database.GetUserSetting(new(accName(accessOf(c))), new(logger.JoinStrings("view_", page, "_", group))),
+		database.GetUserSetting(
+			new(accName(accessOf(c))),
+			new(logger.JoinStrings("view_", page, "_", group)),
+		),
 	)
 	if err != nil || len(saved) == 0 {
 		return nil, false

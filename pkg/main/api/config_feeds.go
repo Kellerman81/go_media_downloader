@@ -5,6 +5,7 @@ import (
 	"fmt"
 	stdhtml "html"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
@@ -95,6 +96,7 @@ func feedTypeValue(posted string) string {
 	for ftIndex := range fts {
 		ft := fts[ftIndex]
 		v, _ := ft.Value.(string)
+
 		if strings.EqualFold(ft.Label, posted) || strings.EqualFold(v, posted) {
 			return v
 		}
@@ -581,7 +583,10 @@ func HandleFeedParsing(c *gin.Context) {
 	}
 
 	if tempListConfig == nil || tempListConfig.CfgList == nil {
-		c.String(http.StatusOK, renderAlert(logger.JoinStrings("List not found: ", req.ListName), "warning"))
+		c.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("List not found: ", req.ListName), "warning"),
+		)
 
 		return
 	}
@@ -611,7 +616,10 @@ func HandleFeedParsing(c *gin.Context) {
 	)
 	if err != nil {
 		utils.ReturnFeeds(feedResults)
-		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Feed parsing failed: ", err.Error()), "danger"))
+		c.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("Feed parsing failed: ", err.Error()), "danger"),
+		)
 
 		return
 	}
@@ -673,7 +681,7 @@ func renderFeedParsingResults(result map[string]any) string {
 				),
 				html.Tr(
 					html.Td(gomponents.Text("Show All Entries:")),
-					html.Td(gomponents.Text(fmt.Sprintf("%t", dryRun))),
+					html.Td(gomponents.Text(strconv.FormatBool(dryRun))),
 				),
 				html.Tr(
 					html.Td(gomponents.Text("Parse Limit:")),
@@ -718,7 +726,11 @@ func renderFeedParsingResults(result map[string]any) string {
 		for maxDisplayIndex := range maxDisplay {
 			text := items[maxDisplayIndex].Name
 			if withTVDB {
-				text = fmt.Sprintf("%s (TVDB ID: %d)", items[maxDisplayIndex].Name, items[maxDisplayIndex].TvdbID)
+				text = fmt.Sprintf(
+					"%s (TVDB ID: %d)",
+					items[maxDisplayIndex].Name,
+					items[maxDisplayIndex].TvdbID,
+				)
 			}
 
 			listItems = append(listItems, html.Li(gomponents.Text(text)))
@@ -751,7 +763,10 @@ func renderFeedParsingResults(result map[string]any) string {
 
 		movieItems := make([]gomponents.Node, 0, maxDisplay+1)
 		for maxDisplayIndex2 := range maxDisplay {
-			movieItems = append(movieItems, html.Li(html.Code(gomponents.Text(movies[maxDisplayIndex2]))))
+			movieItems = append(
+				movieItems,
+				html.Li(html.Code(gomponents.Text(movies[maxDisplayIndex2]))),
+			)
 		}
 
 		if count > displayCap {
@@ -833,7 +848,7 @@ func renderFeedParsingResults(result map[string]any) string {
 					),
 					html.Span(
 						html.Class("fw-bold text-info"),
-						gomponents.Text(fmt.Sprintf("%d", count)),
+						gomponents.Text(strconv.Itoa(count)),
 					),
 					html.Span(html.Class("text-muted ms-2"), gomponents.Text("entries found")),
 				),

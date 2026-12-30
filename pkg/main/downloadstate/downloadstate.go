@@ -5,11 +5,13 @@
 package downloadstate
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -98,10 +100,10 @@ func PendingFor(isType uint, mediaID *uint) []Pending {
 			k.mediaCol,
 			" = ?",
 			" and downloaded_at > datetime('now','localtime','-",
-			fmt.Sprint(trackDays),
+			strconv.Itoa(trackDays),
 			" days')",
 			" and (download_state = ? or downloaded_at > datetime('now','localtime','-",
-			fmt.Sprint(pendingHours),
+			strconv.Itoa(pendingHours),
 			" hours'))",
 		),
 		Added, Downloading, Completed, mediaID, Downloading)
@@ -170,9 +172,7 @@ func (k *kind) rows(where string, args ...any) []row {
 			" as media_id, (julianday('now','localtime') - julianday(coalesce(state_changed_at, downloaded_at))) * 86400 as age from ",
 			k.history,
 			" where downloaded_at > datetime('now','localtime','-",
-			fmt.Sprint(
-				trackDays,
-			),
+			strconv.Itoa(trackDays),
 			" days') and ",
 			where,
 			" order by id desc",
@@ -180,32 +180,46 @@ func (k *kind) rows(where string, args ...any) []row {
 		args...)
 }
 
-func (k *kind) set(r *row, state string, progress float64, message string) {
+// set writes the new state and reports whether the row moved to it.
+func (k *kind) set(r *row, state string, progress float64, message string) bool {
 	if state == r.State && message == r.Message && int(progress) == int(r.Progress) {
-		return
+		return false
 	}
 
-	query := logger.JoinStrings("update ", k.history, " set download_state = ?, download_progress = ?, download_message = ?")
+	query := logger.JoinStrings(
+		"update ",
+		k.history,
+		" set download_state = ?, download_progress = ?, download_message = ?",
+	)
 	if state != r.State {
 		query = logger.JoinStrings(query, ", state_changed_at = datetime('now','localtime')")
 	}
 
-	if err := database.ExecNErr(
-		logger.JoinStrings(query, " where id = ?"),
+	// The old state in the where clause keeps a slow Check from overwriting
+	// what Organized wrote since the row was read.
+	n, err := database.ExecNAffected(
+		logger.JoinStrings(query, " where id = ? and download_state = ?"),
 		state,
 		progress,
 		message,
 		&r.ID,
-	); err != nil {
+		&r.State,
+	)
+	if err != nil {
 		logger.Logtype("error", 0).
 			Err(err).
 			Uint("history_id", r.ID).
 			Msg("Updating download state failed")
 
-		return
+		return false
 	}
 
-	if state != r.State {
+	if n == 0 {
+		return false
+	}
+
+	changed := state != r.State
+	if changed {
 		logger.Logtype("info", 1).
 			Str("title", r.Title).
 			Str("client", r.Client).
@@ -216,6 +230,8 @@ func (k *kind) set(r *row, state string, progress float64, message string) {
 	}
 
 	r.State, r.Progress, r.Message = state, progress, message
+
+	return changed
 }
 
 // resetLastscan makes the item due for the next missing/upgrade search.
@@ -224,7 +240,10 @@ func (k *kind) resetLastscan(mediaID *uint) {
 		return
 	}
 
-	database.ExecN(logger.JoinStrings("update ", k.mediaTable, " set lastscan = null where id = ?"), mediaID)
+	database.ExecN(
+		logger.JoinStrings("update ", k.mediaTable, " set lastscan = null where id = ?"),
+		mediaID,
+	)
 }
 
 // normName compares release names regardless of separators and case.
@@ -251,7 +270,10 @@ func Check(ctx context.Context) error {
 
 		rows := k.rows("download_state in (?, ?) and download_client != ''", Added, Downloading)
 		for rowIndex := range rows {
-			byClient[rows[rowIndex].Client] = append(byClient[rows[rowIndex].Client], tracked{k, &rows[rowIndex]})
+			byClient[rows[rowIndex].Client] = append(
+				byClient[rows[rowIndex].Client],
+				tracked{k, &rows[rowIndex]},
+			)
 		}
 	}
 
@@ -295,16 +317,36 @@ func checkRow(
 	if r.DlID == "" {
 		r.DlID = matchByName(states, r.Title)
 		if r.DlID == "" {
+			// A client that returned no id and never lists the name: the
+			// row would stay Added and be checked every run until it ages
+			// out of trackDays. After pendingHours it no longer holds the
+			// item's search back anyway, so it ends as Removed; the last
+			// scan stays, the download may still run under another name.
+			if r.Age > (pendingHours * time.Hour).Seconds() {
+				k.set(
+					r,
+					Removed,
+					r.Progress,
+					logger.JoinStrings("not found by name in ", client),
+				)
+			}
+
 			return
 		}
 
-		database.ExecN(logger.JoinStrings("update ", k.history, " set download_id = ? where id = ?"), &r.DlID, &r.ID)
+		database.ExecN(
+			logger.JoinStrings("update ", k.history, " set download_id = ? where id = ?"),
+			&r.DlID,
+			&r.ID,
+		)
 	}
 
 	st, ok := states[apiexternal_v2.NormalizeDownloadID(r.DlID)]
 	if !ok {
 		if r.Age > removedAfter.Seconds() {
-			k.set(r, Removed, r.Progress, logger.JoinStrings("no longer in ", client))
+			if k.set(r, Removed, r.Progress, logger.JoinStrings("no longer in ", client)) {
+				k.resetLastscan(&r.MediaID)
+			}
 		}
 
 		return
@@ -312,8 +354,9 @@ func checkRow(
 
 	switch st.State {
 	case apiexternal_v2.DownloadFailed:
-		k.set(r, Failed, st.Progress, st.Message)
-		k.resetLastscan(&r.MediaID)
+		if k.set(r, Failed, st.Progress, st.Message) {
+			k.resetLastscan(&r.MediaID)
+		}
 
 		if dlCfg == nil || !dlCfg.RemoveFailed {
 			break
@@ -364,7 +407,9 @@ func matchByName(states map[string]apiexternal_v2.DownloadState, title string) s
 				return "" // ambiguous
 			}
 
-			found = id
+			// The client's own id (the key is upper-cased): it is stored and
+			// handed to RemoveDownload.
+			found = cmp.Or(st.ID, id)
 		}
 	}
 
@@ -409,11 +454,12 @@ func Organized(isType uint, mediaIDs []uint, folder, file, reason, detail string
 		}
 
 		rows := k.rows(
-			logger.JoinStrings(k.mediaCol, " = ? and download_state in (?, ?, ?)"),
+			logger.JoinStrings(k.mediaCol, " = ? and download_state in (?, ?, ?, ?)"),
 			&mediaIDs[mediaIDIndex],
 			Added,
 			Downloading,
 			Completed,
+			Removed,
 		)
 		if len(rows) == 0 {
 			continue

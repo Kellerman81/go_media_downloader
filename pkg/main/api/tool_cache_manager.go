@@ -218,7 +218,7 @@ func (cd cacheDirs) infos() ([]cacheFolderInfo, error) {
 			filepath.Join(cd.root, e.Name()),
 			func(_ string, d fs.DirEntry, err error) error {
 				if err != nil || d.IsDir() {
-					return nil
+					return nil //nolint:nilerr // unreadable entries don't count
 				}
 
 				if st, err := d.Info(); err == nil {
@@ -293,7 +293,11 @@ func adminPageCacheManager(c *gin.Context) {
 	renderPageIn(c, "Cache Manager", true, html.Div(html.Class("config-section-enhanced"),
 		renderPageHeaderActions(
 			"Cache Manager",
-			logger.JoinStrings("The folders of the file cache next to the cover cache (", currentCacheDirs().root, "): what each holds, its size, and emptying it."),
+			logger.JoinStrings(
+				"The folders of the file cache next to the cover cache (",
+				currentCacheDirs().root,
+				"): what each holds, its size, and emptying it.",
+			),
 			html.Button(
 				html.Type("button"),
 				html.Class("btn btn-outline-primary text-nowrap"),
@@ -342,7 +346,10 @@ func HandleCacheEmpty(c *gin.Context) {
 		writeCacheFolders(
 			c,
 			renderAlert(
-				logger.JoinStrings(f.label, " is not precached by any media group: nothing to rebuild."),
+				logger.JoinStrings(
+					f.label,
+					" is not precached by any media group: nothing to rebuild.",
+				),
 				"warning",
 			),
 		)
@@ -355,7 +362,10 @@ func HandleCacheEmpty(c *gin.Context) {
 			writeCacheFolders(
 				c,
 				renderAlert(
-					logger.JoinStrings(strconv.Itoa(n), " transcodes are running; the folder is emptied when they end."),
+					logger.JoinStrings(
+						strconv.Itoa(n),
+						" transcodes are running; the folder is emptied when they end.",
+					),
 					"warning",
 				),
 			)
@@ -367,7 +377,10 @@ func HandleCacheEmpty(c *gin.Context) {
 	freed, err := cd.empty(f, dir)
 	if err != nil {
 		logger.Logtype("error", 0).Err(err).Str("folder", dir).Msg("Cache manager: emptying failed")
-		writeCacheFolders(c, renderAlert(logger.JoinStrings("Emptying ", dir, " failed: ", err.Error()), "danger"))
+		writeCacheFolders(
+			c,
+			renderAlert(logger.JoinStrings("Emptying ", dir, " failed: ", err.Error()), "danger"),
+		)
 
 		return
 	}
@@ -414,7 +427,10 @@ func startPrecacheRebuild(kind string) string {
 func HandleCacheCleanup(c *gin.Context) {
 	res, err := CleanupFileCache(c.Request.Context())
 	if err != nil {
-		writeCacheFolders(c, renderAlert(logger.JoinStrings("Cleanup failed: ", err.Error()), "danger"))
+		writeCacheFolders(
+			c,
+			renderAlert(logger.JoinStrings("Cleanup failed: ", err.Error()), "danger"),
+		)
 
 		return
 	}
@@ -449,7 +465,13 @@ func writeCacheFolders(c *gin.Context, alert string) {
 	if err != nil {
 		c.String(
 			http.StatusOK,
-			logger.JoinStrings(alert, renderAlert(logger.JoinStrings("The cache folder can't be read: ", err.Error()), "danger")),
+			logger.JoinStrings(
+				alert,
+				renderAlert(
+					logger.JoinStrings("The cache folder can't be read: ", err.Error()),
+					"danger",
+				),
+			),
 		)
 
 		return
@@ -474,6 +496,7 @@ func renderCacheFolders(infos []cacheFolderInfo, csrf string) gomponents.Node {
 
 	for infoIndex := range infos {
 		f := infos[infoIndex]
+
 		total += f.bytes
 
 		confirm := logger.JoinStrings("Empty ", f.label, " (", cacheSize(f.bytes), ")?")
@@ -519,7 +542,12 @@ func renderCacheFolders(infos []cacheFolderInfo, csrf string) gomponents.Node {
 					hx.Vals(string(jsonValue(map[string]string{"folder": f.dir, "rebuild": "1"}))),
 					hx.Headers(wizardCSRFHeader(csrf)),
 					hx.Target("#cacheFolders"),
-					hx.Confirm(logger.JoinStrings(confirm, " Precaching then fills it again from the start.")),
+					hx.Confirm(
+						logger.JoinStrings(
+							confirm,
+							" Precaching then fills it again from the start.",
+						),
+					),
 					html.Title("Empty and rebuild: precaching fills it again from the start"),
 					html.I(html.Class("fa-solid fa-rotate")),
 					html.Span(
@@ -590,6 +618,7 @@ func keepDaysSelect(fieldName, current string) string {
 
 	for folderIndex := range folders {
 		f := &folders[folderIndex]
+
 		b.WriteString(`<option value="`)
 		b.WriteString(html2.EscapeString(f.key))
 		b.WriteString(`"`)
@@ -623,7 +652,9 @@ func keepDaysInput(fieldName, days string) string {
 	return logger.JoinStrings(
 		`<input class="form-control me-2" style="max-width: 10rem" type="number" min="1" step="1" placeholder="days" name="`,
 		html2.EscapeString(logger.JoinStrings(fieldName, "_value")),
-		`" value="`, html2.EscapeString(days), `">`,
+		`" value="`,
+		html2.EscapeString(days),
+		`">`,
 	)
 }
 
@@ -638,6 +669,7 @@ func renderKeepDays(fieldName string, value any) gomponents.Node {
 
 	for entryIndex := range entries {
 		key, days, _ := strings.Cut(entries[entryIndex], "=")
+
 		nodes = append(nodes, html.Div(
 			html.Class(ClassDFlex+" mb-2"),
 			gomponents.Raw(keepDaysSelect(fieldName, strings.ToLower(strings.TrimSpace(key)))),

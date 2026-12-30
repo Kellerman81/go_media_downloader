@@ -96,7 +96,14 @@ func adminPageSetupWizard(ctx *gin.Context) {
 	csrfToken := getCSRFToken(ctx)
 	// The built-in login creates the admin account first.
 	first := accessOf(ctx).Name == DefaultUsername
-	pageNode := page(ctx, "Setup Wizard", false, false, true, renderSetupWizardShell(csrfToken, first))
+	pageNode := page(
+		ctx,
+		"Setup Wizard",
+		false,
+		false,
+		true,
+		renderSetupWizardShell(csrfToken, first),
+	)
 
 	var buf strings.Builder
 
@@ -206,7 +213,10 @@ func HandleWizardStepGet(c *gin.Context) {
 func HandleWizardStepSave(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
 		c.Header("Content-Type", "text/html")
-		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"))
+		c.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"),
+		)
 
 		return
 	}
@@ -255,20 +265,23 @@ func HandleWizardStepSave(c *gin.Context) {
 		c.Header("HX-Reswap", "innerHTML")
 		c.String(
 			http.StatusOK,
-			logger.JoinStrings(alert, "<script>document.getElementById('wizardStepAlert').scrollIntoView({behavior: 'smooth'})</script>"),
+			logger.JoinStrings(
+				alert,
+				"<script>document.getElementById('wizardStepAlert').scrollIntoView({behavior: 'smooth'})</script>",
+			),
 		)
 
 		return
 	}
 
-	next := n + 1
-	if next > wizardLastStep {
-		next = wizardLastStep
-	}
+	next := min(n+1, wizardLastStep)
 
 	c.String(
 		http.StatusOK,
-		logger.JoinStrings(alert, renderComponentToString(renderWizardFragment(next, csrfToken, state))),
+		logger.JoinStrings(
+			alert,
+			renderComponentToString(renderWizardFragment(next, csrfToken, state)),
+		),
 	)
 }
 
@@ -303,11 +316,24 @@ func readWizardState(c *gin.Context) wizardState {
 	for itemIndex := range items {
 		d := items[itemIndex]
 		g := wizardGroupState{
-			Enabled:     wizardFormOrQuery(c, logger.JoinStrings("wizard_ctx_group_", d.key, "_enabled")) != "",
-			Name:        wizardFormOrQuery(c, logger.JoinStrings("wizard_ctx_group_", d.key, "_name")),
-			LibraryPath: wizardFormOrQuery(c, logger.JoinStrings("wizard_ctx_group_", d.key, "_library")),
-			ImportPath:  wizardFormOrQuery(c, logger.JoinStrings("wizard_ctx_group_", d.key, "_import")),
+			Enabled: wizardFormOrQuery(
+				c,
+				logger.JoinStrings("wizard_ctx_group_", d.key, "_enabled"),
+			) != "",
+			Name: wizardFormOrQuery(
+				c,
+				logger.JoinStrings("wizard_ctx_group_", d.key, "_name"),
+			),
+			LibraryPath: wizardFormOrQuery(
+				c,
+				logger.JoinStrings("wizard_ctx_group_", d.key, "_library"),
+			),
+			ImportPath: wizardFormOrQuery(
+				c,
+				logger.JoinStrings("wizard_ctx_group_", d.key, "_import"),
+			),
 		}
+
 		if g.Enabled || g.Name != "" || g.LibraryPath != "" || g.ImportPath != "" {
 			state.Groups[d.key] = g
 		}
@@ -520,6 +546,7 @@ func wizardNames[T any](items []T, name func(T) string) []string {
 	out := make([]string, 0, len(items))
 	for itemIndex := range items {
 		it := items[itemIndex]
+
 		out = append(out, name(it))
 	}
 
@@ -611,16 +638,24 @@ var wizardMediaGroupDefs = []wizardMediaGroupDef{
 		target: func(mc *config.MediaConfig) *[]config.MediaTypeConfig { return &mc.Comics },
 	},
 	{
-		key: "pictures", enabledField: "EnablePictures", nameField: "NamePictures",
-		label: "Pictures", defaultName: "Photos", qualityKind: "picture",
-		hint:   "Your picture folders on the Photos page: albums, map, people, sharing. Nothing is downloaded, the files are only read.",
-		target: func(mc *config.MediaConfig) *[]config.MediaTypeConfig { return &mc.Pictures },
+		key:          "pictures",
+		enabledField: "EnablePictures",
+		nameField:    "NamePictures",
+		label:        "Pictures",
+		defaultName:  "Photos",
+		qualityKind:  "picture",
+		hint:         "Your picture folders on the Photos page: albums, map, people, sharing. Nothing is downloaded, the files are only read.",
+		target:       func(mc *config.MediaConfig) *[]config.MediaTypeConfig { return &mc.Pictures },
 	},
 	{
-		key: "games", enabledField: "EnableGames", nameField: "NameGames",
-		label: "Games", defaultName: "Games", qualityKind: "game",
-		hint:   "Your ROMs and PC games on the Games page, many playable in the browser; wanted games are searched on the indexers.",
-		target: func(mc *config.MediaConfig) *[]config.MediaTypeConfig { return &mc.Games },
+		key:          "games",
+		enabledField: "EnableGames",
+		nameField:    "NameGames",
+		label:        "Games",
+		defaultName:  "Games",
+		qualityKind:  "game",
+		hint:         "Your ROMs and PC games on the Games page, many playable in the browser; wanted games are searched on the indexers.",
+		target:       func(mc *config.MediaConfig) *[]config.MediaTypeConfig { return &mc.Games },
 	},
 }
 
@@ -705,7 +740,11 @@ func wizardConflicts(
 		for existingIndex := range existings {
 			existing := existings[existingIndex]
 			if strings.EqualFold(existing.Name, name) {
-				conflicts = append(conflicts, logger.JoinStrings(d.label, " media group \"", name, "\""))
+				conflicts = append(
+					conflicts,
+					logger.JoinStrings(d.label, " media group \"", name, "\""),
+				)
+
 				break
 			}
 		}
@@ -715,7 +754,10 @@ func wizardConflicts(
 		}
 
 		if _, ok := config.GetSettingsQualityOk(logger.JoinStrings(name, "-Quality")); ok {
-			conflicts = append(conflicts, logger.JoinStrings("quality profile \"", name, "-Quality\""))
+			conflicts = append(
+				conflicts,
+				logger.JoinStrings("quality profile \"", name, "-Quality\""),
+			)
 		}
 
 		if d.game() {
@@ -753,9 +795,17 @@ func renderWizardStepGroups(csrfToken string, state wizardState) gomponents.Node
 			html.Class("col-md-6 col-lg-4 mb-3"),
 			renderFormGroup(
 				"wizard_group",
-				map[string]string{d.enabledField: cmp.Or(d.hint, logger.JoinStrings("Create a ", d.label, " media group"))},
+				map[string]string{
+					d.enabledField: cmp.Or(
+						d.hint,
+						logger.JoinStrings("Create a ", d.label, " media group"),
+					),
+				},
 				map[string]string{d.enabledField: logger.JoinStrings("Enable ", d.label)},
-				d.enabledField, "checkbox", g.Enabled, nil,
+				d.enabledField,
+				"checkbox",
+				g.Enabled,
+				nil,
 			),
 			renderFormGroup(
 				"wizard_group",
@@ -800,8 +850,10 @@ func wizardSaveGroupsStep(
 		prev := state.Groups[d.key]
 
 		g := wizardGroupState{
-			Enabled:     c.PostForm(logger.JoinStrings("wizard_group_", d.enabledField)) != "",
-			Name:        strings.TrimSpace(c.PostForm(logger.JoinStrings("wizard_group_", d.nameField))),
+			Enabled: c.PostForm(logger.JoinStrings("wizard_group_", d.enabledField)) != "",
+			Name: strings.TrimSpace(
+				c.PostForm(logger.JoinStrings("wizard_group_", d.nameField)),
+			),
 			LibraryPath: prev.LibraryPath,
 			ImportPath:  prev.ImportPath,
 		}
@@ -820,7 +872,10 @@ func wizardSaveGroupsStep(
 		return "", groups
 	}
 
-	return renderAlert(logger.JoinStrings("Selected: ", logger.JoinStringsSep(enabledNames, ", ")), "success"), groups
+	return renderAlert(
+		logger.JoinStrings("Selected: ", logger.JoinStringsSep(enabledNames, ", ")),
+		"success",
+	), groups
 }
 
 // ---- Storage paths step (templated per group selected in the first step) ----
@@ -849,7 +904,10 @@ func renderWizardStepPaths(csrfToken string, state wizardState) gomponents.Node 
 		d := enabled[enabledIndex]
 		g := state.Groups[d.key]
 
-		extensions, library, libraryLabel := "Extensions applied automatically: ", logger.JoinStrings("Main storage folder for finished ", g.Name), "Library Path"
+		extensions, library, libraryLabel := "Extensions applied automatically: ", logger.JoinStrings(
+			"Main storage folder for finished ",
+			g.Name,
+		), "Library Path"
 		if d.picture() {
 			extensions, library, libraryLabel = "Holds: ", "The folder with your pictures; its subfolders are the albums. More folders can be added later under Settings → Media.", "Picture Folder"
 		} else if d.game() {
@@ -857,16 +915,30 @@ func renderWizardStepPaths(csrfToken string, state wizardState) gomponents.Node 
 		}
 
 		var importField gomponents.Node
+
 		if !d.picture() {
-			importField = gomponents.Group([]gomponents.Node{renderFormGroup(
-				"wizard_path",
-				map[string]string{
-					logger.JoinStrings("Import", d.label): logger.JoinStrings("Where the download client puts this group's finished downloads, as this app sees the folder (e.g. /downloads/completed/", d.label, "). The organizer moves them from here into the library. Leave empty if this group doesn't download."),
-				},
-				map[string]string{logger.JoinStrings("Import", d.label): "Download / Import Path"},
-				logger.JoinStrings("Import", d.label), "folderpath", "", nil,
-			),
-				renderPathCheckControl(csrfToken, logger.JoinStrings("wizard_path_Import", d.label)),
+			importField = gomponents.Group([]gomponents.Node{
+				renderFormGroup(
+					"wizard_path",
+					map[string]string{
+						logger.JoinStrings("Import", d.label): logger.JoinStrings(
+							"Where the download client puts this group's finished downloads, as this app sees the folder (e.g. /downloads/completed/",
+							d.label,
+							"). The organizer moves them from here into the library. Leave empty if this group doesn't download.",
+						),
+					},
+					map[string]string{
+						logger.JoinStrings("Import", d.label): "Download / Import Path",
+					},
+					logger.JoinStrings("Import", d.label),
+					"folderpath",
+					"",
+					nil,
+				),
+				renderPathCheckControl(
+					csrfToken,
+					logger.JoinStrings("wizard_path_Import", d.label),
+				),
 			})
 		}
 
@@ -947,12 +1019,16 @@ func wizardSavePathsStep(
 			wizardFolder{
 				group: name,
 				kind:  library,
-				path:  strings.TrimSpace(c.PostForm(logger.JoinStrings("wizard_path_Library", d.label))),
+				path: strings.TrimSpace(
+					c.PostForm(logger.JoinStrings("wizard_path_Library", d.label)),
+				),
 			},
 			wizardFolder{
 				group: name,
 				kind:  "import",
-				path:  strings.TrimSpace(c.PostForm(logger.JoinStrings("wizard_path_Import", d.label))),
+				path: strings.TrimSpace(
+					c.PostForm(logger.JoinStrings("wizard_path_Import", d.label)),
+				),
 			},
 		)
 	}
@@ -964,7 +1040,10 @@ func wizardSavePathsStep(
 		problems,
 	) > 0 {
 		return renderAlert(
-			logger.JoinStrings("Nothing was saved, please correct: ", logger.JoinStringsSep(problems, "; ")),
+			logger.JoinStrings(
+				"Nothing was saved, please correct: ",
+				logger.JoinStringsSep(problems, "; "),
+			),
 			"danger",
 		), groups
 	}
@@ -976,8 +1055,14 @@ func wizardSavePathsStep(
 		d := items[itemIndex]
 		g := groups[d.key]
 
-		if lib := strings.TrimSpace(c.PostForm(logger.JoinStrings("wizard_path_Library", d.label))); lib != "" {
-			cfg := config.PathsConfig{Name: logger.JoinStrings(g.Name, "-Library"), Path: lib, Upgrade: d.searches()}
+		if lib := strings.TrimSpace(
+			c.PostForm(logger.JoinStrings("wizard_path_Library", d.label)),
+		); lib != "" {
+			cfg := config.PathsConfig{
+				Name:    logger.JoinStrings(g.Name, "-Library"),
+				Path:    lib,
+				Upgrade: d.searches(),
+			}
 			wizardApplyExtensions(&cfg, d.qualityKind)
 
 			if err := config.UpdateCfgEntry(
@@ -990,7 +1075,10 @@ func wizardSavePathsStep(
 			}
 		}
 
-		if imp := strings.TrimSpace(c.PostForm(logger.JoinStrings("wizard_path_Import", d.label))); imp != "" && !d.picture() {
+		if imp := strings.TrimSpace(
+			c.PostForm(logger.JoinStrings("wizard_path_Import", d.label)),
+		); imp != "" &&
+			!d.picture() {
 			cfg := config.PathsConfig{Name: logger.JoinStrings(g.Name, "-Import"), Path: imp}
 			wizardApplyExtensions(&cfg, d.qualityKind)
 
@@ -1008,14 +1096,20 @@ func wizardSavePathsStep(
 	}
 
 	if len(failed) > 0 {
-		return renderAlert(logger.JoinStrings("Failed to save path(s): ", logger.JoinStringsSep(failed, "; ")), "danger"), groups
+		return renderAlert(
+			logger.JoinStrings("Failed to save path(s): ", logger.JoinStringsSep(failed, "; ")),
+			"danger",
+		), groups
 	}
 
 	if len(created) == 0 {
 		return "", groups
 	}
 
-	return renderAlert(logger.JoinStrings("Path(s) saved: ", logger.JoinStringsSep(created, ", ")), "success"), groups
+	return renderAlert(
+		logger.JoinStrings("Path(s) saved: ", logger.JoinStringsSep(created, ", ")),
+		"success",
+	), groups
 }
 
 // ---- Indexer step ----
@@ -1163,8 +1257,13 @@ func wizardSaveIndexerStep(c *gin.Context) (alert, name string) {
 		RssEntriesloop:    2,
 	}
 
-	if err := config.UpdateCfgEntry(config.Conf{Name: logger.JoinStrings("indexer_", nm), Data: cfg}); err != nil {
-		return renderAlert(logger.JoinStrings("Failed to save indexer: ", err.Error()), "danger"), ""
+	if err := config.UpdateCfgEntry(
+		config.Conf{Name: logger.JoinStrings("indexer_", nm), Data: cfg},
+	); err != nil {
+		return renderAlert(
+			logger.JoinStrings("Failed to save indexer: ", err.Error()),
+			"danger",
+		), ""
 	}
 
 	providers.ReloadClientProviders()
@@ -1177,7 +1276,10 @@ func wizardSaveIndexerStep(c *gin.Context) (alert, name string) {
 func HandleWizardTestIndexer(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
 		c.Header("Content-Type", "text/html")
-		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form: ", err.Error()), "danger"))
+		c.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("Failed to parse form: ", err.Error()), "danger"),
+		)
 
 		return
 	}
@@ -1204,7 +1306,10 @@ func HandleWizardTestIndexer(c *gin.Context) {
 	defer cancel()
 
 	if err := provider.TestConnection(ctx); err != nil {
-		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Connection failed: ", err.Error()), "danger"))
+		c.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("Connection failed: ", err.Error()), "danger"),
+		)
 
 		return
 	}
@@ -1320,8 +1425,13 @@ func wizardSaveDownloaderStep(c *gin.Context) (alert, name string) {
 		Enabled:  true,
 	}
 
-	if err := config.UpdateCfgEntry(config.Conf{Name: logger.JoinStrings("downloader_", nm), Data: cfg}); err != nil {
-		return renderAlert(logger.JoinStrings("Failed to save download client: ", err.Error()), "danger"), ""
+	if err := config.UpdateCfgEntry(
+		config.Conf{Name: logger.JoinStrings("downloader_", nm), Data: cfg},
+	); err != nil {
+		return renderAlert(
+			logger.JoinStrings("Failed to save download client: ", err.Error()),
+			"danger",
+		), ""
 	}
 
 	providers.ReloadClientProviders()
@@ -1334,7 +1444,10 @@ func wizardSaveDownloaderStep(c *gin.Context) (alert, name string) {
 func HandleWizardTestDownloader(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
 		c.Header("Content-Type", "text/html")
-		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form: ", err.Error()), "danger"))
+		c.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("Failed to parse form: ", err.Error()), "danger"),
+		)
 
 		return
 	}
@@ -1370,7 +1483,10 @@ func HandleWizardTestDownloader(c *gin.Context) {
 		username,
 		password,
 	); err != nil {
-		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Connection failed: ", err.Error()), "danger"))
+		c.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("Connection failed: ", err.Error()), "danger"),
+		)
 
 		return
 	}
@@ -1391,7 +1507,12 @@ func HandleWizardTestDownloader(c *gin.Context) {
 		msg, level := wizardDirVerdict(dir, "")
 
 		result = logger.JoinStrings(result, renderAlert(
-			logger.JoinStrings("Finished downloads go to ", dir, " (per-category folders are checked in the Finalize step). ", msg),
+			logger.JoinStrings(
+				"Finished downloads go to ",
+				dir,
+				" (per-category folders are checked in the Finalize step). ",
+				msg,
+			),
 			level,
 		))
 	}
@@ -1484,7 +1605,10 @@ func renderWizardStepFinalize(csrfToken string, state wizardState) gomponents.No
 		)
 	}
 
-	downloads := slices.ContainsFunc(enabled, func(d wizardMediaGroupDef) bool { return !d.picture() })
+	downloads := slices.ContainsFunc(
+		enabled,
+		func(d wizardMediaGroupDef) bool { return !d.picture() },
+	)
 
 	warn := ""
 	if downloads && (state.Indexer == "" || state.Downloader == "") {
@@ -1532,11 +1656,23 @@ func renderWizardStepFinalize(csrfToken string, state wizardState) gomponents.No
 					html.Class("wizard-rec mt-2"),
 					html.Data("rec", wizardRecommendJSON(d.key)),
 					html.Data("prefix", logger.JoinStrings("wizard_rec_", d.key, "_")),
-					html.Input(html.Type("hidden"), html.Name(logger.JoinStrings("wizard_rec_", d.key, "_shown")), html.Value("1")),
+					html.Input(
+						html.Type("hidden"),
+						html.Name(logger.JoinStrings("wizard_rec_", d.key, "_shown")),
+						html.Value("1"),
+					),
 					html.P(html.Class("small mb-1"), gomponents.Text(
-						logger.JoinStrings("Wanted games (added on the Games page with IGDB) are searched with the quality profile ", g.Name, "-Quality: its indexer and download client, in these categories."),
+						logger.JoinStrings(
+							"Wanted games (added on the Games page with IGDB) are searched with the quality profile ",
+							g.Name,
+							"-Quality: its indexer and download client, in these categories.",
+						),
 					)),
-					renderWizardDownloadFields(d.key, "any", logger.JoinStrings("wizard_rec_", d.key, "_")),
+					renderWizardDownloadFields(
+						d.key,
+						"any",
+						logger.JoinStrings("wizard_rec_", d.key, "_"),
+					),
 				),
 			))
 
@@ -1549,9 +1685,16 @@ func renderWizardStepFinalize(csrfToken string, state wizardState) gomponents.No
 			html.P(html.Class("text-muted small"), gomponents.Text(pathSummary)),
 			renderFormGroup(
 				"wizard_finalize",
-				map[string]string{logger.JoinStrings("Lists", d.label): logger.JoinStrings("Feed(s) that add wanted ", g.Name)},
+				map[string]string{
+					logger.JoinStrings("Lists", d.label): logger.JoinStrings(
+						"Feed(s) that add wanted ",
+						g.Name,
+					),
+				},
 				map[string]string{logger.JoinStrings("Lists", d.label): "Lists"},
-				logger.JoinStrings("Lists", d.label), "selectarray", make([]string, 0),
+				logger.JoinStrings("Lists", d.label),
+				"selectarray",
+				make([]string, 0),
 				map[string][]string{"options": listNames},
 			),
 			renderWizardGroupRecommend(d, g),
@@ -1563,7 +1706,10 @@ func renderWizardStepFinalize(csrfToken string, state wizardState) gomponents.No
 		renderEnhancedPageHeader(
 			"fa-solid fa-check-double",
 			fmt.Sprintf("Step %d: Finalize Groups", wizStepFinalize),
-			logger.JoinStrings("Attach lists to each group and check the recommended naming, release filters, categories and schedule, then Review what will be written. Each group gets its own quality profile, regex filter and schedule, tailored to its media kind; a games group only the quality profile its wanted games are searched with, a pictures group nothing but its folder.", warn),
+			logger.JoinStrings(
+				"Attach lists to each group and check the recommended naming, release filters, categories and schedule, then Review what will be written. Each group gets its own quality profile, regex filter and schedule, tailored to its media kind; a games group only the quality profile its wanted games are searched with, a pictures group nothing but its folder.",
+				warn,
+			),
 		),
 		wizardRecommendScriptNode(),
 		html.Form(
@@ -1639,7 +1785,11 @@ func wizardPlanFinalize(c *gin.Context, state wizardState) ([]wizardPlannedGroup
 		return nil, renderAlertNode(
 			gomponents.Group([]gomponents.Node{
 				gomponents.Text(
-					logger.JoinStrings("Nothing was saved: these already exist and the wizard would overwrite them: ", logger.JoinStringsSep(conflicts, ", "), ". Choose different group names in the first step, or edit the existing entries under Settings."),
+					logger.JoinStrings(
+						"Nothing was saved: these already exist and the wizard would overwrite them: ",
+						logger.JoinStringsSep(conflicts, ", "),
+						". Choose different group names in the first step, or edit the existing entries under Settings.",
+					),
 				),
 				wizardGoToButton(wizStepGroups),
 			}),
@@ -1712,9 +1862,12 @@ func wizardPlanFinalize(c *gin.Context, state wizardState) ([]wizardPlannedGroup
 			mtc.DataImport = []config.MediaDataImportConfig{imp}
 		}
 
-		values := wizardNonEmpty(c.PostFormArray(logger.JoinStrings("wizard_finalize_Lists", d.label)))
+		values := wizardNonEmpty(
+			c.PostFormArray(logger.JoinStrings("wizard_finalize_Lists", d.label)),
+		)
 		for valueIndex := range values {
 			l := values[valueIndex]
+
 			mtc.Lists = append(mtc.Lists, config.MediaListsConfig{
 				Name:              logger.JoinStrings(g.Name, "-", l),
 				TemplateList:      l,
@@ -1754,7 +1907,10 @@ func wizardPlanFinalize(c *gin.Context, state wizardState) ([]wizardPlannedGroup
 			}
 			quality.Indexer[0].TemplateRegex = ""
 
-			plan = append(plan, wizardPlannedGroup{def: d, settings: gs, media: mtc, quality: quality})
+			plan = append(
+				plan,
+				wizardPlannedGroup{def: d, settings: gs, media: mtc, quality: quality},
+			)
 
 			continue
 		}
@@ -1775,7 +1931,10 @@ func wizardPlanFinalize(c *gin.Context, state wizardState) ([]wizardPlannedGroup
 
 	if len(invalid) > 0 {
 		return nil, renderAlert(
-			logger.JoinStrings("Nothing was saved, please correct: ", logger.JoinStringsSep(invalid, "; ")),
+			logger.JoinStrings(
+				"Nothing was saved, please correct: ",
+				logger.JoinStringsSep(invalid, "; "),
+			),
 			"danger",
 		)
 	}
@@ -1807,7 +1966,10 @@ func wizardSaveFinalizeStep(c *gin.Context, state wizardState) string {
 	backup, err := config.BackupConfig()
 	if err != nil {
 		return renderAlert(
-			logger.JoinStrings("Nothing was saved: the backup of config.toml failed: ", err.Error()),
+			logger.JoinStrings(
+				"Nothing was saved: the backup of config.toml failed: ",
+				err.Error(),
+			),
 			"danger",
 		)
 	}
@@ -1825,6 +1987,7 @@ func wizardSaveFinalizeStep(c *gin.Context, state wizardState) string {
 			{Name: logger.JoinStrings("regex_", p.regex.Name), Data: p.regex},
 			{Name: logger.JoinStrings("quality_", p.quality.Name), Data: p.quality},
 		}
+
 		for itemIndex := range items {
 			e := items[itemIndex]
 			if strings.HasSuffix(e.Name, "_") { // not made for this kind
@@ -1833,7 +1996,15 @@ func wizardSaveFinalizeStep(c *gin.Context, state wizardState) string {
 
 			if err := config.UpdateCfgEntry(e); err != nil {
 				return renderAlert(
-					logger.JoinStrings("Failed to save ", e.Name, ": ", err.Error(), ". The previous configuration is in ", backup, "."),
+					logger.JoinStrings(
+						"Failed to save ",
+						e.Name,
+						": ",
+						err.Error(),
+						". The previous configuration is in ",
+						backup,
+						".",
+					),
 					"danger",
 				)
 			}
@@ -1845,7 +2016,13 @@ func wizardSaveFinalizeStep(c *gin.Context, state wizardState) string {
 
 	if err := config.UpdateCfgEntryAny(&mc); err != nil {
 		return renderAlert(
-			logger.JoinStrings("Failed to save media groups: ", err.Error(), ". The previous configuration is in ", backup, "."),
+			logger.JoinStrings(
+				"Failed to save media groups: ",
+				err.Error(),
+				". The previous configuration is in ",
+				backup,
+				".",
+			),
 			"danger",
 		)
 	}
@@ -1854,7 +2031,13 @@ func wizardSaveFinalizeStep(c *gin.Context, state wizardState) string {
 	scheduler.Reload()
 
 	return renderAlert(
-		logger.JoinStrings("Media group(s) saved: ", logger.JoinStringsSep(created, ", "), ". Schedules and download clients have been updated - no restart needed. The previous configuration was backed up to ", backup, "."),
+		logger.JoinStrings(
+			"Media group(s) saved: ",
+			logger.JoinStringsSep(created, ", "),
+			". Schedules and download clients have been updated - no restart needed. The previous configuration was backed up to ",
+			backup,
+			".",
+		),
 		"success",
 	)
 }
@@ -1919,9 +2102,15 @@ func renderWizardReview(plan []wizardPlannedGroup, csrfToken string) gomponents.
 		if p.def.picture() {
 			cards = append(cards, html.Div(html.Class("border rounded p-3 mb-3"),
 				html.H6(gomponents.Text(logger.JoinStrings(p.def.label, " group ", p.media.Name))),
-				html.Ul(html.Class("small mb-0 ps-3"),
+				html.Ul(
+					html.Class("small mb-0 ps-3"),
 					item("Picture folder", code(library)),
-					item("Scan", gomponents.Text("every 12 hours (Scheduler: interval_photo_scan), and on the Photos page with Scan now")),
+					item(
+						"Scan",
+						gomponents.Text(
+							"every 12 hours (Scheduler: interval_photo_scan), and on the Photos page with Scan now",
+						),
+					),
 				)))
 
 			continue
@@ -1931,17 +2120,38 @@ func renderWizardReview(plan []wizardPlannedGroup, csrfToken string) gomponents.
 		qualityItem := item(
 			logger.JoinStrings("Quality profile ", p.quality.Name),
 			gomponents.Text(
-				logger.JoinStrings("indexer ", orNone(qi.TemplateIndexer, "none yet"), " in categories ", orNone(qi.CategoriesIndexer, "all"), "; download client ", orNone(qi.TemplateDownloader, "none yet"), " with category ", orNone(qi.CategoryDownloader, "none")),
+				logger.JoinStrings(
+					"indexer ",
+					orNone(qi.TemplateIndexer, "none yet"),
+					" in categories ",
+					orNone(qi.CategoriesIndexer, "all"),
+					"; download client ",
+					orNone(qi.TemplateDownloader, "none yet"),
+					" with category ",
+					orNone(qi.CategoryDownloader, "none"),
+				),
 			),
 		)
 
 		if p.def.game() {
 			cards = append(cards, html.Div(html.Class("border rounded p-3 mb-3"),
 				html.H6(gomponents.Text(logger.JoinStrings(p.def.label, " group ", p.media.Name))),
-				html.Ul(html.Class("small mb-0 ps-3"),
-					item("Folders", gomponents.Text("games "), code(library), gomponents.Text(", downloads/import "), code(imp)),
+				html.Ul(
+					html.Class("small mb-0 ps-3"),
+					item(
+						"Folders",
+						gomponents.Text("games "),
+						code(library),
+						gomponents.Text(", downloads/import "),
+						code(imp),
+					),
 					qualityItem,
-					item("Scan", gomponents.Text("every 12 hours (Scheduler: interval_game_scan), and on the Games page with Scan now")),
+					item(
+						"Scan",
+						gomponents.Text(
+							"every 12 hours (Scheduler: interval_game_scan), and on the Games page with Scan now",
+						),
+					),
 				)))
 
 			continue
@@ -1953,13 +2163,16 @@ func renderWizardReview(plan []wizardPlannedGroup, csrfToken string) gomponents.
 		items := p.media.Lists
 		for itemIndex := range items {
 			l := items[itemIndex]
+
 			lists = append(lists, l.TemplateList)
 		}
 
 		notify := make([]string, 0, len(p.media.Notification))
 		values := p.media.Notification
+
 		for valueIndex := range values {
 			n := values[valueIndex]
+
 			notify = append(notify, logger.JoinStrings(n.MapNotification, " (", n.Event, ")"))
 		}
 
@@ -2003,7 +2216,10 @@ func renderWizardReview(plan []wizardPlannedGroup, csrfToken string) gomponents.
 					),
 				),
 				item("Lists", gomponents.Text(orNone(logger.JoinStringsSep(lists, ", "), "none"))),
-				item("Notifications", gomponents.Text(orNone(logger.JoinStringsSep(notify, ", "), "none"))),
+				item(
+					"Notifications",
+					gomponents.Text(orNone(logger.JoinStringsSep(notify, ", "), "none")),
+				),
 				item(
 					"Options",
 					gomponents.Textf(
@@ -2103,7 +2319,10 @@ func renderWizardStepFinish(state wizardState, csrfToken string) gomponents.Node
 				html.Button(
 					html.Type("button"),
 					html.Class("btn btn-sm btn-outline-primary"),
-					gomponents.Attr("onclick", logger.JoinStrings("openPriorityEditor(", jsString(name), ")")),
+					gomponents.Attr(
+						"onclick",
+						logger.JoinStrings("openPriorityEditor(", jsString(name), ")"),
+					),
 					html.I(
 						html.Class("fa-solid fa-arrow-down-wide-short me-1"),
 					),

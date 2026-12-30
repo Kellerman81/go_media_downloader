@@ -160,7 +160,9 @@ func TestAdminUserContact(t *testing.T) {
 			&name,
 		); len(got) == 0 ||
 			got[0].Message != "New titles <today>." ||
-			string(translateOutput([]byte(got[0].Title), "en")) != "From the admin · Library announcement" {
+			string(
+				translateOutput([]byte(got[0].Title), "en"),
+			) != "From the admin · Library announcement" {
 			t.Fatalf("missing full-delivery browser notice for %s: %+v", name, got)
 		}
 	}
@@ -195,7 +197,8 @@ func TestAdminUserContact(t *testing.T) {
 	timeout := time.After(5 * time.Second)
 	select {
 	case mail := <-mails:
-		if mail.Get("to") != "anna@example.org" || mail.Get("subject") != "Family Cinema: Library announcement" ||
+		if mail.Get("to") != "anna@example.org" ||
+			mail.Get("subject") != "Family Cinema: Library announcement" ||
 			mail.Get("text") != "New titles <today>." ||
 			!strings.Contains(mail.Get("html"), "New titles &lt;today&gt;.") {
 			t.Error("mail did not respect the chosen recipient and styled template")

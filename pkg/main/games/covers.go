@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -118,6 +119,7 @@ func LookupCovers(ctx context.Context) {
 	games := database.GamesWithoutCover(new(min(budget, 500)))
 	for gameIndex := range games {
 		game := games[gameIndex]
+
 		if ctx.Err() != nil {
 			break
 		}
@@ -213,7 +215,12 @@ func saveCover(ctx context.Context, res *screenscraper.Game) (string, error) {
 	exts := []string{".png", ".jpg"}
 	for extIndex := range exts {
 		ext := exts[extIndex]
-		if p := filepath.Join(dir, logger.JoinStrings(fmt.Sprint(res.ID), ext)); fileExists(p) {
+		if p := filepath.Join(
+			dir,
+			logger.JoinStrings(strconv.FormatUint(uint64(res.ID), 10), ext),
+		); fileExists(
+			p,
+		) {
 			return p, nil
 		}
 	}
@@ -228,7 +235,7 @@ func saveCover(ctx context.Context, res *screenscraper.Game) (string, error) {
 		ext = ".jpg"
 	}
 
-	p := filepath.Join(dir, logger.JoinStrings(fmt.Sprint(res.ID), ext))
+	p := filepath.Join(dir, logger.JoinStrings(strconv.FormatUint(uint64(res.ID), 10), ext))
 
 	return p, os.WriteFile(p, b, 0o644)
 }

@@ -46,7 +46,11 @@ func davDatesFS(t *testing.T) (*davFS, string) {
 	}, dir
 }
 
-func davProppatchRequest(t *testing.T, fsys *davFS, name, body string) (*httptest.ResponseRecorder, bool) {
+func davProppatchRequest(
+	t *testing.T,
+	fsys *davFS,
+	name, body string,
+) (*httptest.ResponseRecorder, bool) {
 	t.Helper()
 
 	w := httptest.NewRecorder()
@@ -75,7 +79,8 @@ func TestDavProppatchDate(t *testing.T) {
 		t.Fatalf("handled %v, status %d", ok, w.Code)
 	}
 
-	if !strings.Contains(w.Body.String(), "Win32FileAttributes") || !strings.Contains(w.Body.String(), "200 OK") {
+	if !strings.Contains(w.Body.String(), "Win32FileAttributes") ||
+		!strings.Contains(w.Body.String(), "200 OK") {
 		t.Errorf("answer %s", w.Body.String())
 	}
 
@@ -85,8 +90,13 @@ func TestDavProppatchDate(t *testing.T) {
 	}
 
 	// DAV:getlastmodified, which the WebDAV handler refuses as protected.
-	_, ok = davProppatchRequest(t, fsys, "/a/p.jpg", `<D:propertyupdate xmlns:D="DAV:"><D:set><D:prop>
-<D:getlastmodified>Tue, 03 Jun 2025 08:00:00 GMT</D:getlastmodified></D:prop></D:set></D:propertyupdate>`)
+	_, ok = davProppatchRequest(
+		t,
+		fsys,
+		"/a/p.jpg",
+		`<D:propertyupdate xmlns:D="DAV:"><D:set><D:prop>
+<D:getlastmodified>Tue, 03 Jun 2025 08:00:00 GMT</D:getlastmodified></D:prop></D:set></D:propertyupdate>`,
+	)
 
 	st, _ = os.Stat(file)
 	if want := time.Date(2025, 6, 3, 8, 0, 0, 0, time.UTC); !ok || !st.ModTime().Equal(want) {
@@ -94,13 +104,23 @@ func TestDavProppatchDate(t *testing.T) {
 	}
 
 	// No date, or outside the albums: left to the WebDAV handler.
-	if _, ok := davProppatchRequest(t, fsys, "/a/p.jpg", `<D:propertyupdate xmlns:D="DAV:"><D:set><D:prop>
-<x:color xmlns:x="urn:x">red</x:color></D:prop></D:set></D:propertyupdate>`); ok {
+	if _, ok := davProppatchRequest(
+		t,
+		fsys,
+		"/a/p.jpg",
+		`<D:propertyupdate xmlns:D="DAV:"><D:set><D:prop>
+<x:color xmlns:x="urn:x">red</x:color></D:prop></D:set></D:propertyupdate>`,
+	); ok {
 		t.Error("PROPPATCH without a date handled")
 	}
 
-	if _, ok := davProppatchRequest(t, fsys, "/p.jpg", `<D:propertyupdate xmlns:D="DAV:"><D:set><D:prop>
-<D:getlastmodified>Tue, 03 Jun 2025 08:00:00 GMT</D:getlastmodified></D:prop></D:set></D:propertyupdate>`); ok {
+	if _, ok := davProppatchRequest(
+		t,
+		fsys,
+		"/p.jpg",
+		`<D:propertyupdate xmlns:D="DAV:"><D:set><D:prop>
+<D:getlastmodified>Tue, 03 Jun 2025 08:00:00 GMT</D:getlastmodified></D:prop></D:set></D:propertyupdate>`,
+	); ok {
 		t.Error("PROPPATCH outside the albums handled")
 	}
 }
@@ -133,8 +153,13 @@ func TestDavDatesFollowSavedName(t *testing.T) {
 		t.Fatalf("second file: %v", err)
 	}
 
-	_, ok := davProppatchRequest(t, fsys, "/a/IMG_1.jpg", `<D:propertyupdate xmlns:D="DAV:"><D:set><D:prop>
-<D:getlastmodified>Tue, 03 Jun 2025 08:00:00 GMT</D:getlastmodified></D:prop></D:set></D:propertyupdate>`)
+	_, ok := davProppatchRequest(
+		t,
+		fsys,
+		"/a/IMG_1.jpg",
+		`<D:propertyupdate xmlns:D="DAV:"><D:set><D:prop>
+<D:getlastmodified>Tue, 03 Jun 2025 08:00:00 GMT</D:getlastmodified></D:prop></D:set></D:propertyupdate>`,
+	)
 	if !ok {
 		t.Fatal("not handled")
 	}
@@ -165,7 +190,10 @@ func TestDavUploadMtime(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if st, err := os.Stat(filepath.Join(dir, "v.jpg")); err != nil || !st.ModTime().Equal(fsys.mtime) {
+	if st, err := os.Stat(
+		filepath.Join(dir, "v.jpg"),
+	); err != nil ||
+		!st.ModTime().Equal(fsys.mtime) {
 		t.Errorf("mtime not set: %v", err)
 	}
 }
@@ -206,7 +234,12 @@ func TestDavDateDuplicate(t *testing.T) {
 
 	// The photo's earlier date goes to the copy that stays.
 	taken := time.Date(2024, 7, 1, 12, 0, 0, 0, time.UTC)
-	if saved, _ := photoSyncSave(filepath.Join(dir, "a.jpg"), strings.NewReader("same"), known, taken); saved {
+	if saved, _ := photoSyncSave(
+		filepath.Join(dir, "a.jpg"),
+		strings.NewReader("same"),
+		known,
+		taken,
+	); saved {
 		t.Fatal("known upload saved")
 	}
 
@@ -222,8 +255,13 @@ func TestDavDateDuplicate(t *testing.T) {
 	patch := func(date string) {
 		t.Helper()
 
-		w, ok := davProppatchRequest(t, fsys, "/a/a.jpg", `<D:propertyupdate xmlns:D="DAV:"><D:set><D:prop>
-<D:getlastmodified>`+date+`</D:getlastmodified></D:prop></D:set></D:propertyupdate>`)
+		w, ok := davProppatchRequest(
+			t,
+			fsys,
+			"/a/a.jpg",
+			`<D:propertyupdate xmlns:D="DAV:"><D:set><D:prop>
+<D:getlastmodified>`+date+`</D:getlastmodified></D:prop></D:set></D:propertyupdate>`,
+		)
 		if !ok || w.Code != http.StatusMultiStatus {
 			t.Fatalf("PROPPATCH: %v %d", ok, w.Code)
 		}

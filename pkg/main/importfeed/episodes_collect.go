@@ -91,7 +91,11 @@ func mergeTraktIntoCollectedEpisodes(imdbID string, episodes map[string]*collect
 	}
 
 	for seasonIndex := range seasons {
-		seasonEpisodes, err := provider.GetSeasonEpisodes(ctx, seriesID, seasons[seasonIndex].SeasonNumber)
+		seasonEpisodes, err := provider.GetSeasonEpisodes(
+			ctx,
+			seriesID,
+			seasons[seasonIndex].SeasonNumber,
+		)
 		if err != nil {
 			continue
 		}

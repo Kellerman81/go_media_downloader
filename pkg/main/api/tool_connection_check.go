@@ -88,7 +88,11 @@ func probeURL(ctx context.Context, raw string) (string, string) {
 	resp.Body.Close()
 
 	if resp.StatusCode >= 500 {
-		return connWarning, logger.JoinStrings("Reachable, but the server answers ", resp.Status, ".")
+		return connWarning, logger.JoinStrings(
+			"Reachable, but the server answers ",
+			resp.Status,
+			".",
+		)
 	}
 
 	return connOK, logger.JoinStrings("Reachable (HTTP ", strconv.Itoa(resp.StatusCode), ").")
@@ -160,7 +164,10 @@ func folderJob(area, name, dir string, write bool) connJob {
 	return connJob{area, name, dir, func(context.Context) (string, string) {
 		f := checkFolder(area, name, dir, "", write)
 		if f.Level == checkOK {
-			return connOK, logger.JoinStrings("Exists", map[bool]string{true: " and is writable.", false: "."}[write])
+			return connOK, logger.JoinStrings(
+				"Exists",
+				map[bool]string{true: " and is writable.", false: "."}[write],
+			)
 		}
 
 		return connError, f.Message
@@ -262,7 +269,10 @@ func connectionJobs() []connJob {
 			l.URL,
 		); strings.HasPrefix(u, "http://") ||
 			strings.HasPrefix(u, "https://") {
-			jobs = append(jobs, urlJob("Lists", logger.JoinStrings(l.Name, " (", l.ListType, ")"), u))
+			jobs = append(
+				jobs,
+				urlJob("Lists", logger.JoinStrings(l.Name, " (", l.ListType, ")"), u),
+			)
 		}
 	}
 
@@ -298,7 +308,10 @@ func connectionJobs() []connJob {
 		}
 
 		if g.ScreenScraperDevID != "" {
-			jobs = append(jobs, urlJob("Games", "ScreenScraper", logger.JoinStrings(screenscraper.APIURL, "/")))
+			jobs = append(
+				jobs,
+				urlJob("Games", "ScreenScraper", logger.JoinStrings(screenscraper.APIURL, "/")),
+			)
 		}
 	}
 
@@ -308,14 +321,16 @@ func connectionJobs() []connJob {
 		}
 
 		if g.AIImageURL != "" {
-			jobs = append(jobs, connJob{"Photos", "AI image editing (ai_image_url)", redactURL(g.AIImageURL),
+			jobs = append(jobs, connJob{
+				"Photos", "AI image editing (ai_image_url)", redactURL(g.AIImageURL),
 				func(ctx context.Context) (string, string) {
 					if ok, msg := aiImageCheck(ctx, g.AIImageURL, g.AIImageKey); !ok {
 						return connError, msg
 					}
 
 					return connOK, "Answers."
-				}})
+				},
+			})
 		}
 
 		if g.PhotoPlaceLookup == "osm" {
@@ -360,19 +375,30 @@ func connectionJobs() []connJob {
 	values := config.GetSettingsPathAll()
 	for valueIndex := range values {
 		p := values[valueIndex]
+
 		jobs = append(jobs, folderJob("Folders", p.Name, p.Path, true))
 
 		if p.Usepresort && p.PresortFolderPath != "" {
 			jobs = append(
 				jobs,
-				folderJob("Folders", logger.JoinStrings(p.Name, " (presort)"), p.PresortFolderPath, true),
+				folderJob(
+					"Folders",
+					logger.JoinStrings(p.Name, " (presort)"),
+					p.PresortFolderPath,
+					true,
+				),
 			)
 		}
 
 		if p.MoveReplaced && p.MoveReplacedTargetPath != "" {
 			jobs = append(
 				jobs,
-				folderJob("Folders", logger.JoinStrings(p.Name, " (replaced files)"), p.MoveReplacedTargetPath, true),
+				folderJob(
+					"Folders",
+					logger.JoinStrings(p.Name, " (replaced files)"),
+					p.MoveReplacedTargetPath,
+					true,
+				),
 			)
 		}
 	}
@@ -423,6 +449,7 @@ func runConnectionCheck(ctx context.Context) []connResult {
 		for itemIndex2 := range items {
 			s := items[itemIndex2]
 			area := map[string]string{"Indexer": "Indexers", "Notification": "Notifications"}[s.Type]
+
 			if area == "" {
 				area = "Metadata services"
 			}
@@ -498,11 +525,15 @@ func adminPageConnectionCheck(c *gin.Context) {
 		renderEnhancedPageHeader(
 			"fa-solid fa-plug-circle-check",
 			"Connection Check",
-			logger.JoinStrings("Tries every connection the configuration uses: metadata services, media servers, indexers, download clients, notifications, "+
-				"list sources, the services of comics, games, photos, subtitles, lyrics and karaoke, and every folder. "+
-				"The ones that fail are listed on top. Takes up to ", strconv.Itoa(
-				int(connTimeout.Seconds()),
-			), " seconds."),
+			logger.JoinStrings(
+				"Tries every connection the configuration uses: metadata services, media servers, indexers, download clients, notifications, "+
+					"list sources, the services of comics, games, photos, subtitles, lyrics and karaoke, and every folder. "+
+					"The ones that fail are listed on top. Takes up to ",
+				strconv.Itoa(
+					int(connTimeout.Seconds()),
+				),
+				" seconds.",
+			),
 		),
 		html.Div(
 			html.Class("d-flex align-items-center gap-2 mb-3"),
@@ -559,7 +590,7 @@ var connBadges = map[string][2]string{
 func renderConnectionCheck(results []connResult) gomponents.Node {
 	var failed, warned []connResult
 
-	counts := map[string]int{}
+	counts := make(map[string]int)
 
 	for resultIndex2 := range results {
 		r := results[resultIndex2]
@@ -579,8 +610,10 @@ func renderConnectionCheck(results []connResult) gomponents.Node {
 	case len(failed)+len(warned) > 0:
 		items := make([]gomponents.Node, 0, len(failed)+len(warned))
 		values := slices.Concat(failed, warned)
+
 		for valueIndex := range values {
 			r := values[valueIndex]
+
 			items = append(items, html.Li(
 				html.Strong(gomponents.Text(logger.JoinStrings(r.Area, " · ", r.Name))),
 				gomponents.Text(logger.JoinStrings(": ", r.Message)),
@@ -593,7 +626,12 @@ func renderConnectionCheck(results []connResult) gomponents.Node {
 			html.Class(logger.JoinStrings("alert ", level)),
 			html.H6(
 				html.Class("alert-heading"),
-				gomponents.Text(logger.JoinStrings(fmt.Sprintf("%d of %d connections fail", len(failed), len(results)), map[bool]string{true: fmt.Sprintf(", %d with a warning", len(warned)), false: ""}[len(warned) > 0])),
+				gomponents.Text(
+					logger.JoinStrings(
+						fmt.Sprintf("%d of %d connections fail", len(failed), len(results)),
+						map[bool]string{true: fmt.Sprintf(", %d with a warning", len(warned)), false: ""}[len(warned) > 0],
+					),
+				),
 			),
 			html.Ul(html.Class("mb-0"), gomponents.Group(items)),
 		)
@@ -665,7 +703,9 @@ func renderConnectionCheck(results []connResult) gomponents.Node {
 		rows = append(rows, html.Tr(
 			html.Td(gomponents.Text(r.Name)),
 			html.Td(html.Class("small text-break font-monospace"), gomponents.Text(r.Target)),
-			html.Td(html.Span(html.Class(logger.JoinStrings("badge ", b[0])), gomponents.Text(b[1]))),
+			html.Td(
+				html.Span(html.Class(logger.JoinStrings("badge ", b[0])), gomponents.Text(b[1])),
+			),
 			html.Td(html.Class("small text-nowrap"), gomponents.Text(took)),
 			html.Td(html.Class("small text-break"), gomponents.Text(r.Message)),
 		))

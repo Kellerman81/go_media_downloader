@@ -61,7 +61,10 @@ func renderSchedulerConfigSections(
 		// Basic Settings
 		renderConfigGroupWithParent(
 			"Basic Settings",
-			logger.JoinStrings("basic-", strings.ReplaceAll(strings.ReplaceAll(configv.Name, " ", "-"), "_", "-")),
+			logger.JoinStrings(
+				"basic-",
+				strings.ReplaceAll(strings.ReplaceAll(configv.Name, " ", "-"), "_", "-"),
+			),
 			true,
 			[]FormFieldDefinition{
 				{Name: "", Type: "removebutton", Value: "", Options: nil},
@@ -80,7 +83,10 @@ func renderSchedulerConfigSections(
 		// Feed Intervals
 		renderConfigGroupWithParent(
 			"Feed Scheduling",
-			logger.JoinStrings("feeds-", strings.ReplaceAll(strings.ReplaceAll(configv.Name, " ", "-"), "_", "-")),
+			logger.JoinStrings(
+				"feeds-",
+				strings.ReplaceAll(strings.ReplaceAll(configv.Name, " ", "-"), "_", "-"),
+			),
 			false,
 			[]FormFieldDefinition{
 				{Name: "IntervalFeeds", Type: "duration", Value: configv.IntervalFeeds},
@@ -199,7 +205,10 @@ func renderSchedulerConfigSections(
 		// Indexer Intervals
 		renderConfigGroupWithParent(
 			"Indexer Scheduling",
-			logger.JoinStrings("indexer-", strings.ReplaceAll(strings.ReplaceAll(configv.Name, " ", "-"), "_", "-")),
+			logger.JoinStrings(
+				"indexer-",
+				strings.ReplaceAll(strings.ReplaceAll(configv.Name, " ", "-"), "_", "-"),
+			),
 			false,
 			[]FormFieldDefinition{
 				{
@@ -306,7 +315,10 @@ func renderSchedulerConfigSections(
 		// Title Search Scheduling
 		renderConfigGroupWithParent(
 			"Title Search Scheduling",
-			logger.JoinStrings("titles-", strings.ReplaceAll(strings.ReplaceAll(configv.Name, " ", "-"), "_", "-")),
+			logger.JoinStrings(
+				"titles-",
+				strings.ReplaceAll(strings.ReplaceAll(configv.Name, " ", "-"), "_", "-"),
+			),
 			false,
 			[]FormFieldDefinition{
 				{
@@ -363,7 +375,10 @@ func renderSchedulerConfigSections(
 		// Data Scanning & Maintenance
 		renderConfigGroupWithParent(
 			"Data Scanning & Maintenance",
-			logger.JoinStrings("maintenance-", strings.ReplaceAll(strings.ReplaceAll(configv.Name, " ", "-"), "_", "-")),
+			logger.JoinStrings(
+				"maintenance-",
+				strings.ReplaceAll(strings.ReplaceAll(configv.Name, " ", "-"), "_", "-"),
+			),
 			false,
 			[]FormFieldDefinition{
 				{Name: "IntervalImdb", Type: "duration", Value: configv.IntervalImdb},
@@ -426,7 +441,11 @@ func renderSchedulerConfigSections(
 				{Name: "CronFileCacheCleanup", Type: "text", Value: configv.CronFileCacheCleanup},
 				{Name: "IntervalWatchedSync", Type: "duration", Value: configv.IntervalWatchedSync},
 				{Name: "CronWatchedSync", Type: "text", Value: configv.CronWatchedSync},
-				{Name: "IntervalStorageCheck", Type: "duration", Value: configv.IntervalStorageCheck},
+				{
+					Name:  "IntervalStorageCheck",
+					Type:  "duration",
+					Value: configv.IntervalStorageCheck,
+				},
 				{Name: "CronStorageCheck", Type: "text", Value: configv.CronStorageCheck},
 				{Name: "IntervalPhotoScan", Type: "duration", Value: configv.IntervalPhotoScan},
 				{Name: "CronPhotoScan", Type: "text", Value: configv.CronPhotoScan},
@@ -434,7 +453,11 @@ func renderSchedulerConfigSections(
 				{Name: "CronGameScan", Type: "text", Value: configv.CronGameScan},
 				{Name: "IntervalAgeRatings", Type: "duration", Value: configv.IntervalAgeRatings},
 				{Name: "CronAgeRatings", Type: "text", Value: configv.CronAgeRatings},
-				{Name: "IntervalGameDownloads", Type: "duration", Value: configv.IntervalGameDownloads},
+				{
+					Name:  "IntervalGameDownloads",
+					Type:  "duration",
+					Value: configv.IntervalGameDownloads,
+				},
 				{Name: "CronGameDownloads", Type: "text", Value: configv.CronGameDownloads},
 				{Name: "IntervalPrecache", Type: "duration", Value: configv.IntervalPrecache},
 				{Name: "CronPrecache", Type: "text", Value: configv.CronPrecache},
@@ -444,6 +467,8 @@ func renderSchedulerConfigSections(
 				{Name: "CronBackups", Type: "text", Value: configv.CronBackups},
 				{Name: "IntervalSuggestions", Type: "duration", Value: configv.IntervalSuggestions},
 				{Name: "CronSuggestions", Type: "text", Value: configv.CronSuggestions},
+				{Name: "IntervalMusicAnalysis", Type: "duration", Value: configv.IntervalMusicAnalysis},
+				{Name: "CronMusicAnalysis", Type: "text", Value: configv.CronMusicAnalysis},
 			},
 			group,
 			comments,
@@ -505,23 +530,34 @@ func renderSchedulerInterval(name, value string) gomponents.Node {
 
 	return html.Div(
 		html.Div(html.Class("input-group"),
-			html.Input(html.Class("form-control"), html.Type("number"), html.ID(name),
-				html.Name(logger.JoinStrings(name, "_amount")), html.Value(amount), gomponents.Attr("min", "0"),
+			html.Input(
+				html.Class("form-control"),
+				html.Type("number"),
+				html.ID(name),
+				html.Name(
+					logger.JoinStrings(name, "_amount"),
+				),
+				html.Value(amount),
+				gomponents.Attr("min", "0"),
 				gomponents.Attr("step", "any"),
 				gomponents.Attr("oninput", `var unit=this.nextElementSibling;
 					if (this.value === '' || Number(this.value) === 0) { unit.value = ''; }
 					else if (unit.value === '' || unit.value === 'custom' || unit.value === 'off') { unit.value = 'm'; }
 					var custom=unit.parentElement.nextElementSibling;
-					if (custom) { custom.hidden = unit.value !== 'custom'; }`)),
+					if (custom) { custom.hidden = unit.value !== 'custom'; }`),
+			),
 			html.Select(
 				html.Class("form-select"),
 				html.Name(logger.JoinStrings(name, "_unit")),
 				gomponents.Attr("aria-label", "Interval unit"),
-				gomponents.Attr("onchange", `if (this.value === '' || this.value === 'custom' || this.value === 'off') {
+				gomponents.Attr(
+					"onchange",
+					`if (this.value === '' || this.value === 'custom' || this.value === 'off') {
 					this.previousElementSibling.value = '';
 				}
 				var custom=this.parentElement.nextElementSibling;
-				if (custom) { custom.hidden = this.value !== 'custom'; }`),
+				if (custom) { custom.hidden = this.value !== 'custom'; }`,
+				),
 				html.Option(
 					html.Value(""),
 					gomponents.Text("— not set —"),
@@ -556,10 +592,19 @@ func renderSchedulerInterval(name, value string) gomponents.Node {
 				)),
 			),
 		),
-		gomponents.If(legacy != "", html.Div(html.Class("mt-2"),
-			html.Label(html.For(logger.JoinStrings(name, "_custom")), gomponents.Text("Existing custom interval")),
-			html.Input(html.Class("form-control"), html.Type("text"), html.ID(logger.JoinStrings(name, "_custom")),
-				html.Name(logger.JoinStrings(name, "_custom")), html.Value(legacy)),
+		gomponents.If(legacy != "", html.Div(
+			html.Class("mt-2"),
+			html.Label(
+				html.For(logger.JoinStrings(name, "_custom")),
+				gomponents.Text("Existing custom interval"),
+			),
+			html.Input(
+				html.Class("form-control"),
+				html.Type("text"),
+				html.ID(logger.JoinStrings(name, "_custom")),
+				html.Name(logger.JoinStrings(name, "_custom")),
+				html.Value(legacy),
+			),
 		)),
 	)
 }

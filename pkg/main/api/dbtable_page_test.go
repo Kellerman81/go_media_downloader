@@ -40,7 +40,12 @@ func TestDatabaseSeriesReferenceFields(t *testing.T) {
 	}
 	for formIndex := range forms {
 		form := forms[formIndex]
-		wants := []string{url, `name="field-dbserie_id"`, `id="` + form.id + `"`, `for="` + form.id + `"`}
+		wants := []string{
+			url,
+			`name="field-dbserie_id"`,
+			`id="` + form.id + `"`,
+			`for="` + form.id + `"`,
+		}
 		for wantIndex := range wants {
 			want := wants[wantIndex]
 			if !strings.Contains(form.html, want) {

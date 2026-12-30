@@ -20,6 +20,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/mediatype/mtstrings"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/parser_v2"
 )
 
 const (
@@ -59,7 +60,31 @@ func LastResult(name string) (Result, bool) {
 		return Result{}, false
 	}
 
-	return v.(Result), true
+	r, ok := v.(Result)
+
+	return r, ok
+}
+
+// RenameTargets moves the records and last runs of renamed targets (old to
+// new name).
+func RenameTargets(names map[string]string) error {
+	if err := database.RenameBackupTargets(names); err != nil {
+		return err
+	}
+
+	last := make(map[string]any, len(names))
+
+	for from, to := range names {
+		if v, ok := results.LoadAndDelete(from); ok {
+			last[to] = v
+		}
+	}
+
+	for name, v := range last {
+		results.Store(name, v)
+	}
+
+	return nil
 }
 
 // Run queues, copies and removes the files of every enabled target. Only
@@ -112,6 +137,7 @@ func groupsOf(t *config.BackupTargetConfig) []groupOf {
 	for nameIndex := range names {
 		name := names[nameIndex]
 		cfgp := config.GetSettingsMedia(name)
+
 		if cfgp == nil {
 			continue
 		}
@@ -155,6 +181,7 @@ func runTarget(ctx context.Context, t *config.BackupTargetConfig) Result {
 	for groupIndex2 := range groups {
 		g := groups[groupIndex2]
 		items := g.roots
+
 		for itemIndex := range items {
 			root := items[itemIndex]
 			if r.Queued < queuePerRun {
@@ -171,15 +198,17 @@ func runTarget(ctx context.Context, t *config.BackupTargetConfig) Result {
 		}
 	}
 
-	byName := map[string]groupOf{}
+	byName := make(map[string]groupOf)
 	for groupIndex := range groups {
 		g := groups[groupIndex]
+
 		byName[strings.ToLower(g.name)] = g
 	}
 
 	values := database.PendingBackupFiles(&t.Name, new(int(uploadPerRun)))
 	for valueIndex := range values {
 		f := values[valueIndex]
+
 		if ctx.Err() != nil {
 			break
 		}
@@ -225,6 +254,7 @@ func runTarget(ctx context.Context, t *config.BackupTargetConfig) Result {
 		entries := database.BackupFilesToRemove(&t.Name, before, new(int(uploadPerRun)))
 		for entryIndex := range entries {
 			f := entries[entryIndex]
+
 			if ctx.Err() != nil {
 				break
 			}
@@ -234,7 +264,7 @@ func runTarget(ctx context.Context, t *config.BackupTargetConfig) Result {
 				continue
 			}
 
-			if err := removeLocal(ctx, g, f); err != nil {
+			if err := removeLocal(ctx, t, g, f); err != nil {
 				r.Failed++
 
 				database.MarkBackupFailed(&f.ID, new(logger.JoinStrings("remove: ", err.Error())))
@@ -263,6 +293,7 @@ func remotePath(t *config.BackupTargetConfig, g groupOf, location string) (strin
 	for itemIndex := range items {
 		root := items[itemIndex]
 		rel, err := filepath.Rel(root, location)
+
 		if err == nil && rel != "." && !strings.HasPrefix(rel, "..") {
 			return joinRemote(t.Remote, logger.JoinStrings(g.name, "/", filepath.ToSlash(rel))), nil
 		}
@@ -286,7 +317,10 @@ func companions(location string) []string {
 	out := []string{location}
 
 	dir := filepath.Dir(location)
-	stem := logger.JoinStrings(strings.TrimSuffix(filepath.Base(location), filepath.Ext(location)), ".")
+	stem := logger.JoinStrings(
+		strings.TrimSuffix(filepath.Base(location), filepath.Ext(location)),
+		".",
+	)
 
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -296,7 +330,12 @@ func companions(location string) []string {
 	for entryIndex := range entries {
 		e := entries[entryIndex]
 		n := e.Name()
-		if !e.IsDir() && strings.HasPrefix(n, stem) && n != filepath.Base(location) {
+
+		// "Movie.Extended.mkv" beside "Movie.mkv" is a media file of its
+		// own (its own record), not a companion.
+		if !e.IsDir() && strings.HasPrefix(n, stem) && n != filepath.Base(location) &&
+			!parser_v2.IsVideoExtension(filepath.Ext(n)) && !parser_v2.IsAudioExtension(filepath.Ext(n)) &&
+			!parser_v2.IsAudiobookExtension(filepath.Ext(n)) && !parser_v2.IsBookExtension(filepath.Ext(n)) {
 			out = append(out, filepath.Join(dir, n))
 		}
 	}
@@ -320,13 +359,7 @@ func upload(
 
 	items := companions(location)
 	for itemIndex := range items {
-		f := items[itemIndex]
-		args := []string{"copyto", f, logger.JoinStrings(remoteDir, filepath.Base(f))}
-		if t.BwLimit != "" {
-			args = append(args, "--bwlimit", t.BwLimit)
-		}
-
-		if _, err := runRclone(ctx, args...); err != nil {
+		if err := copyTo(ctx, t, items[itemIndex], remoteDir); err != nil {
 			return "", err
 		}
 	}
@@ -334,15 +367,38 @@ func upload(
 	return remote, nil
 }
 
+// copyTo copies one file into the remote folder remoteDir.
+func copyTo(ctx context.Context, t *config.BackupTargetConfig, file, remoteDir string) error {
+	args := []string{"copyto", file, logger.JoinStrings(remoteDir, filepath.Base(file))}
+
+	if t != nil && t.BwLimit != "" {
+		args = append(args, "--bwlimit", t.BwLimit)
+	}
+
+	_, err := runRclone(ctx, args...)
+
+	return err
+}
+
 // removeLocal deletes a copied file and its companions after checking the
 // remote copy, then drops its library record.
-func removeLocal(ctx context.Context, g groupOf, f database.BackupFile) error {
+func removeLocal(
+	ctx context.Context,
+	t *config.BackupTargetConfig,
+	g groupOf,
+	f database.BackupFile,
+) error {
 	fi, err := os.Stat(f.Location)
-	if err != nil {
+	if errors.Is(err, os.ErrNotExist) {
 		// Gone already (deleted by hand): only the record goes.
 		dropRecord(g, f.Location)
 
 		return nil
+	}
+
+	if err != nil {
+		// Unreadable for now (e.g. the share is gone): keep the record.
+		return err
 	}
 
 	size, err := RemoteSize(ctx, f.Remote)
@@ -354,7 +410,30 @@ func removeLocal(ctx context.Context, g groupOf, f database.BackupFile) error {
 		return fmt.Errorf("remote copy has %d bytes, the file %d", size, fi.Size())
 	}
 
+	// A companion may have come after the upload (subtitles are fetched for
+	// minutes after an import): only one with a remote copy is removed;
+	// a missing or different one is copied first.
 	items := companions(f.Location)
+	remoteDir := f.Remote[:strings.LastIndex(f.Remote, "/")+1]
+
+	for itemIndex := 1; itemIndex < len(items); itemIndex++ {
+		c := items[itemIndex]
+
+		ci, err := os.Stat(c)
+		if err != nil {
+			continue
+		}
+
+		if rs, err := RemoteSize(ctx, logger.JoinStrings(remoteDir, filepath.Base(c))); err == nil &&
+			rs == ci.Size() {
+			continue
+		}
+
+		if err := copyTo(ctx, t, c, remoteDir); err != nil {
+			return fmt.Errorf("companion %s: %w", filepath.Base(c), err)
+		}
+	}
+
 	for itemIndex := range items {
 		c := items[itemIndex]
 		if err := os.Remove(c); err != nil && !errors.Is(err, os.ErrNotExist) {

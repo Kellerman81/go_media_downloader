@@ -97,7 +97,10 @@ func adminPageConfig(ctx *gin.Context) {
 		)
 
 	case "sites":
-		title, content = "Config External Sites", renderSitesConfig(config.GetSettingsSiteAll(), csrfToken)
+		title, content = "Config External Sites", renderSitesConfig(
+			config.GetSettingsSiteAll(),
+			csrfToken,
+		)
 
 	case "export":
 		title, content = "Config Export", renderExportConfig(
@@ -162,9 +165,20 @@ func adminPageMovieMetadata(ctx *gin.Context) {
 	ctx.String(http.StatusOK, buf.String())
 }
 
-func adminPageTraktAuth(ctx *gin.Context) {
-	csrfToken := getCSRFToken(ctx)
-	pageNode := page(ctx, "Trakt Authentication", false, false, true, renderTraktAuthPage(csrfToken))
+func adminPageTraktAuth(ctx *gin.Context) { sendTraktAuthPage(ctx, authNoticeOf(ctx), nil) }
+
+// sendTraktAuthPage shows the page; entered are app settings that weren't
+// accepted.
+func sendTraktAuthPage(ctx *gin.Context, notice authNotice, entered *traktKeys) {
+	setup := traktKeySetup(getCSRFToken(ctx), adminPageURL(ctx, traktCallbackPath), entered)
+	pageNode := page(
+		ctx,
+		"Trakt Authentication",
+		false,
+		false,
+		true,
+		renderTraktAuthPage(setup, notice, traktAuthStatus(ctx.Request.Context())),
+	)
 
 	var buf strings.Builder
 
@@ -176,7 +190,14 @@ func adminPageTraktAuth(ctx *gin.Context) {
 
 func adminPageNamingTest(ctx *gin.Context) {
 	csrfToken := getCSRFToken(ctx)
-	pageNode := page(ctx, "Naming Convention Test", false, false, true, renderNamingTestPage(csrfToken))
+	pageNode := page(
+		ctx,
+		"Naming Convention Test",
+		false,
+		false,
+		true,
+		renderNamingTestPage(csrfToken),
+	)
 
 	var buf strings.Builder
 
@@ -238,10 +259,17 @@ func adminPageDatabaseMaintenance(ctx *gin.Context) {
 
 func adminPageSearchDownload(ctx *gin.Context) {
 	csrfToken := getCSRFToken(ctx)
-	pageNode := page(ctx, "Search & Download", false, false, true, gomponents.Group([]gomponents.Node{
-		renderSearchDownloadPage(csrfToken),
-		renderGameSearchDownload(csrfToken),
-	}))
+	pageNode := page(
+		ctx,
+		"Search & Download",
+		false,
+		false,
+		true,
+		gomponents.Group([]gomponents.Node{
+			renderSearchDownloadPage(csrfToken),
+			renderGameSearchDownload(csrfToken),
+		}),
+	)
 
 	var buf strings.Builder
 
@@ -253,7 +281,14 @@ func adminPageSearchDownload(ctx *gin.Context) {
 
 func adminPagePushoverTest(ctx *gin.Context) {
 	csrfToken := getCSRFToken(ctx)
-	pageNode := page(ctx, "Notification Test", false, false, true, renderPushoverTestPage(csrfToken))
+	pageNode := page(
+		ctx,
+		"Notification Test",
+		false,
+		false,
+		true,
+		renderPushoverTestPage(csrfToken),
+	)
 
 	var buf strings.Builder
 
@@ -277,7 +312,14 @@ func adminPageLogViewer(ctx *gin.Context) {
 
 func adminPageFeedParsing(ctx *gin.Context) {
 	csrfToken := getCSRFToken(ctx)
-	pageNode := page(ctx, "Feed Parser & Results", false, false, true, renderFeedParsingPage(csrfToken))
+	pageNode := page(
+		ctx,
+		"Feed Parser & Results",
+		false,
+		false,
+		true,
+		renderFeedParsingPage(csrfToken),
+	)
 
 	var buf strings.Builder
 
@@ -449,7 +491,10 @@ func adminPageDatabase(ctx *gin.Context) {
 	}
 
 	// Create page title from table name
-	pageTitle := logger.JoinStrings("Database ", strings.ToTitle(strings.ReplaceAll(tableName, "_", " ")))
+	pageTitle := logger.JoinStrings(
+		"Database ",
+		strings.ToTitle(strings.ReplaceAll(tableName, "_", " ")),
+	)
 
 	pageNode := page(ctx,
 		pageTitle,

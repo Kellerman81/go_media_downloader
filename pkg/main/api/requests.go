@@ -48,7 +48,7 @@ var requestQualityField = map[string][]string{
 
 // requestHandlers are the Add Media handlers by route, to run a request's
 // call when it is approved.
-var requestHandlers = map[string]gin.HandlerFunc{}
+var requestHandlers = make(map[string]gin.HandlerFunc)
 
 // postRequestable registers an Add Media route whose calls are requests
 // for non-admins.
@@ -428,7 +428,12 @@ func renderRequests(csrf, alert string) gomponents.Node {
 		case !r.Pending() && k != nil:
 			title = html.A(
 				html.Href(
-					logger.JoinStrings("/library#", r.Kind, "/", strconv.FormatUint(uint64(r.EntryID), 10)),
+					logger.JoinStrings(
+						"/library#",
+						r.Kind,
+						"/",
+						strconv.FormatUint(uint64(r.EntryID), 10),
+					),
 				),
 				gomponents.Text(label),
 			)
@@ -477,9 +482,17 @@ func renderRequests(csrf, alert string) gomponents.Node {
 					hx.Post(
 						"/admin/requests/approve",
 					),
-					hx.Vals(logger.JoinStrings(`{"id": "`, strconv.FormatUint(uint64(r.ID), 10), `"}`)),
+					hx.Vals(
+						logger.JoinStrings(`{"id": "`, strconv.FormatUint(uint64(r.ID), 10), `"}`),
+					),
 					hx.Include(
-						logger.JoinStrings("#", rowID, " select, #", rowID, " input[name=book_identifier]"),
+						logger.JoinStrings(
+							"#",
+							rowID,
+							" select, #",
+							rowID,
+							" input[name=book_identifier]",
+						),
 					),
 					hx.Headers(wizardCSRFHeader(csrf)),
 					hx.Target("#requestsContent"),
@@ -564,7 +577,13 @@ func HandleRequestApprove(c *gin.Context) {
 		) {
 		requestsReply(
 			c,
-			logger.JoinStrings("Not approved: ", listname, " is not a list of the media group of ", r.Listname, "."),
+			logger.JoinStrings(
+				"Not approved: ",
+				listname,
+				" is not a list of the media group of ",
+				r.Listname,
+				".",
+			),
 			"danger",
 		)
 
@@ -574,7 +593,11 @@ func HandleRequestApprove(c *gin.Context) {
 	if _, ok := config.GetSettingsQualityOk(quality); quality != "" && !ok {
 		requestsReply(
 			c,
-			logger.JoinStrings("Not approved: the quality profile ", quality, " is not configured."),
+			logger.JoinStrings(
+				"Not approved: the quality profile ",
+				quality,
+				" is not configured.",
+			),
 			"danger",
 		)
 
@@ -616,14 +639,26 @@ func HandleRequestApprove(c *gin.Context) {
 		&r.Username,
 		providers.EventRequest,
 		new(logger.JoinStrings("Request approved: ", r.Title)),
-		new(logger.JoinStrings(r.Title, " was approved and will be searched. You get another message once it was downloaded.")),
-		new(logger.JoinStrings("/library#", r.Kind, "/", strconv.FormatUint(uint64(r.EntryID), 10))),
+		new(
+			logger.JoinStrings(
+				r.Title,
+				" was approved and will be searched. You get another message once it was downloaded.",
+			),
+		),
+		new(
+			logger.JoinStrings("/library#", r.Kind, "/", strconv.FormatUint(uint64(r.EntryID), 10)),
+		),
 		"request_approved",
 		map[string]any{"Item": r.Title},
 	)
 	requestsReply(
 		c,
-		logger.JoinStrings(r.Title, " approved", where, ": it is searched with the next scheduled search."),
+		logger.JoinStrings(
+			r.Title,
+			" approved",
+			where,
+			": it is searched with the next scheduled search.",
+		),
 		"success",
 	)
 }
@@ -646,7 +681,14 @@ func HandleRequestReject(c *gin.Context) {
 		}
 	}
 
-	_ = database.CloseMediaRequest(&r.ID)
+	// Without closing it the request stays open, and declining it again
+	// would mail the account a second time.
+	if err := database.CloseMediaRequest(&r.ID); err != nil {
+		requestsReply(c, logger.JoinStrings("Not rejected: ", err.Error()), "danger")
+
+		return
+	}
+
 	providers.NotifyUserMail(
 		&r.Username,
 		providers.EventRequest,
@@ -663,7 +705,11 @@ func HandleRequestReject(c *gin.Context) {
 		return
 	}
 
-	requestsReply(c, logger.JoinStrings(r.Title, " rejected and removed from ", r.Listname, "."), "success")
+	requestsReply(
+		c,
+		logger.JoinStrings(r.Title, " rejected and removed from ", r.Listname, "."),
+		"success",
+	)
 }
 
 // requestQuality is the quality profile a request's entry has or gets.
@@ -674,6 +720,7 @@ func requestQuality(r *database.MediaRequest) string {
 
 	form, _ := url.ParseQuery(r.AddForm)
 	items := requestQualityField[r.Kind]
+
 	for itemIndex := range items {
 		f := items[itemIndex]
 		if v := form.Get(f); v != "" {
@@ -690,7 +737,11 @@ func requestQuality(r *database.MediaRequest) string {
 func requestGroupLists(r *database.MediaRequest) []string {
 	prefix := requestConfigPrefix[r.Kind]
 
-	cfgp, listid := findCfgpAndListID(r.Listname, logger.JoinStrings(prefix, "_"), mediaEntriesForKind(prefix))
+	cfgp, listid := findCfgpAndListID(
+		r.Listname,
+		logger.JoinStrings(prefix, "_"),
+		mediaEntriesForKind(prefix),
+	)
 	if cfgp == nil || listid < 0 {
 		return []string{r.Listname}
 	}
@@ -711,6 +762,7 @@ func requestListSelect(r *database.MediaRequest) gomponents.Node {
 	opts := make([]gomponents.Node, 0, len(lists))
 	for listIndex := range lists {
 		l := lists[listIndex]
+
 		opts = append(
 			opts,
 			html.Option(
@@ -749,6 +801,7 @@ func requestQualitySelect(names []string, current string, listDefault bool) gomp
 
 	for nameIndex := range names {
 		n := names[nameIndex]
+
 		opts = append(
 			opts,
 			html.Option(

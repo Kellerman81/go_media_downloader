@@ -469,8 +469,10 @@ func mdProvidersJSON() string {
 
 	byKind := make(map[string][]entry, len(mdKinds))
 	items := mdProviders
+
 	for itemIndex := range items {
 		p := items[itemIndex]
+
 		byKind[p.Kind] = append(byKind[p.Kind], entry{p.Key, p.Label, p.IDLabel, p.Test})
 	}
 
@@ -537,6 +539,7 @@ func mdRows(result any) [][2]string {
 
 	for keyIndex := range keys {
 		k := keys[keyIndex]
+
 		var v string
 
 		switch t := fields[k].(type) {

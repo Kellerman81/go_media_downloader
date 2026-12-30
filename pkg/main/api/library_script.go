@@ -455,8 +455,8 @@ function libSetCoverSize(px, keep) {
 })();
 
 // libPlayAll plays everything the search and filters find, all pages
-// (shuffled: in random order across all files).
-function libPlayAll(shuffle) {
+// (shuffled: in random order across all files); how: see lpPlayOr.
+function libPlayAll(shuffle, how) {
 	var params = new URLSearchParams(new FormData(document.getElementById('libForm')));
 	if (shuffle) { params.set('shuffle', '1'); }
 	fetch('/library/playall?' + params.toString(), { credentials: 'same-origin' })
@@ -464,7 +464,7 @@ function libPlayAll(shuffle) {
 		.then(function (d) {
 			if (!d.list || !d.list.length) { throw new Error(_t('nothing to play')); }
 			if (d.capped) { libNotify('info', _tf('Playing the first %d files.', d.list.length)); }
-			lpPlayList(d.list.map(function (x) { return { kind: x.kind, id: String(x.id), label: x.label }; }), 0, d.entry, '');
+			lpPlayOr(how, d.list.map(function (x) { return { kind: x.kind, id: String(x.id), label: x.label }; }), d.entry, '');
 		})
 		.catch(function (e) { libNotify('error', _t('Can\'t play: ') + e.message); });
 }
@@ -918,7 +918,7 @@ function libShare(type, id, title, files, coll) {
 		'<button type="button" class="btn-close lib-share-cancel" aria-label="' + _t('Close') + '"></button></div>' +
 		'<div class="card-body"><div class="small text-muted mb-2 text-break lib-share-label"></div>' +
 		'<div class="lib-share-form"><label class="form-label small" for="libShareMode">' + _t('Link type') + '</label>' +
-		'<select class="form-select form-select-sm mb-2" id="libShareMode"><option value="download">' + _t('Download') + '</option>' +
+		'<select class="form-select form-select-sm mb-2" id="libShareMode"><option value="download">' + (type === 'book' || type === 'comic' ? _t('Download') : _t('Play and download')) + '</option>' +
 		((coll ? coll.playable : files.some(function (file) { return file.playable; })) ? '<option value="player">' + _t('Play or read in browser') + '</option>' : '') + '</select>' +
 		'<div class="lib-share-files"><label class="form-label small" for="libShareFile">' + _t('File') + '</label>' +
 		'<select class="form-select form-select-sm mb-2" id="libShareFile"></select></div>' +
@@ -1069,6 +1069,21 @@ function libConvert(type, part, id, label, templates) {
 			.then(function (d) { libNotify('success', d.queued === 1 ? _t('Conversion started') : _tf('Conversion of %d files started', d.queued)); })
 			.catch(function (e) { libNotify('error', e.message); });
 	}, { confirmLabel: _t('Convert'), danger: false });
+}
+
+// libRetag queues writing cover, lyrics and tags to a file (part "file") or
+// to all files of the entry (part "entry").
+function libRetag(type, part, id, label) {
+	var msg = '<p class="mb-2 text-break">' + libEsc(label) + '</p><p class="small text-muted mb-0">' +
+		(type === 'album' ? _t('The cover shown here, the lyrics found online and the stored metadata are written to the files. What has no new value stays in the file.')
+			: _t('The cover shown here and the stored metadata are written to the files. What has no new value stays in the file.')) + '</p>';
+	confirmAction(_t('Retag'), msg, function () {
+		var form = new URLSearchParams({ type: type, part: part, id: id, csrf_token: libCsrf });
+		fetch('/library/retag', { method: 'POST', credentials: 'same-origin', body: form, headers: { 'X-CSRF-Token': libCsrf } })
+			.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
+			.then(function () { libNotify('success', _t('Retagging started; it runs as a job (Queue).')); })
+			.catch(function (e) { libNotify('error', e.message); });
+	}, { confirmLabel: _t('Retag'), danger: false });
 }
 
 function libDelete(type, id, withFiles, exclude) {

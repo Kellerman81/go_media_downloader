@@ -76,7 +76,9 @@ func absProgressOf(user *string, id string, parts []jfRow) (absProgress, bool) {
 
 	for rowIndex := range rows {
 		row := rows[rowIndex]
+
 		history[row.FileID] = row
+
 		if startedAt := absTimestamp(
 			row.StartedAt,
 		); startedAt > 0 &&
@@ -148,7 +150,7 @@ func absSetFinished(user *string, row jfRow, finished bool) error {
 		new("audiobook"),
 		"audiobook_files",
 		"audiobook_id",
-		&row.ID,
+		new(row.ID),
 		finished,
 	)
 }
@@ -299,7 +301,7 @@ func absReportPlay(
 		state = "stop"
 	}
 
-	sum := sha1.Sum([]byte(session)) //nolint:gosec // only an ID
+	sum := sha1.Sum([]byte(session)) // only an ID
 	client := c.ClientIP()
 
 	if ua := c.GetHeader("User-Agent"); ua != "" {
@@ -309,7 +311,7 @@ func absReportPlay(
 	_, err := recordPlayProgress(user, playReport{
 		SID:      logger.JoinStrings("abs", hex.EncodeToString(sum[:])[:24]),
 		Kind:     "audiobook",
-		FileID:   uint64(part.ID),
+		FileID:   part.ID,
 		State:    state,
 		Pos:      pos,
 		Dur:      part.Runtime,
@@ -363,6 +365,7 @@ func absInProgress(c *gin.Context, g libGroup) []gin.H {
 	for rowIndex := range rows {
 		row := rows[rowIndex]
 		p, ok := absProgressOf(&user, absBookID(row.ID), absParts(g, row.ID))
+
 		if !ok || p.IsFinished || p.CurrentTime <= 0 {
 			continue
 		}
@@ -383,8 +386,10 @@ func absInProgress(c *gin.Context, g libGroup) []gin.H {
 func absItemsInProgress(c *gin.Context) {
 	items := make([]gin.H, 0)
 	values := absGroups(c)
+
 	for valueIndex := range values {
 		g := values[valueIndex]
+
 		items = append(items, absInProgress(c, g)...)
 	}
 
@@ -558,8 +563,10 @@ func absSyncLocalAll(c *gin.Context) {
 
 	results := make([]gin.H, 0, len(body.Sessions))
 	sessions := body.Sessions
+
 	for sessionIndex := range sessions {
 		session := sessions[sessionIndex]
+
 		results = append(results, absSyncSession(c, session))
 	}
 

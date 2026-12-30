@@ -204,7 +204,12 @@ func mediaServerIndex(ctx context.Context, server, kind string) (*msIndex, error
 		}
 
 		for itemIndex := range items {
-			add(fromPlex(&items[itemIndex]), items[itemIndex].IMDbID(), items[itemIndex].TMDbID(), items[itemIndex].TVDbID())
+			add(
+				fromPlex(&items[itemIndex]),
+				items[itemIndex].IMDbID(),
+				items[itemIndex].TMDbID(),
+				items[itemIndex].TVDbID(),
+			)
 		}
 
 	case sourceJellyfin:
@@ -220,7 +225,12 @@ func mediaServerIndex(ctx context.Context, server, kind string) (*msIndex, error
 		}
 
 		for itemIndex2 := range items {
-			add(fromJellyfin(&items[itemIndex2]), items[itemIndex2].IMDbID(), items[itemIndex2].TMDbID(), items[itemIndex2].TVDbID())
+			add(
+				fromJellyfin(&items[itemIndex2]),
+				items[itemIndex2].IMDbID(),
+				items[itemIndex2].TMDbID(),
+				items[itemIndex2].TVDbID(),
+			)
 		}
 	}
 
@@ -267,8 +277,12 @@ func mediaServerLookup(server, kind, imdb string, tmdb, tvdb int) (*msItem, erro
 // movieGetMediaServerMetadata fills a movie from Plex or Jellyfin.
 func movieGetMediaServerMetadata(movie *database.Dbmovie, server string, overwrite bool) error {
 	it, err := mediaServerLookup(server, msMovie, movie.ImdbID, movie.MoviedbID, 0)
-	if err != nil || it == nil {
+	if err != nil {
 		return err
+	}
+
+	if it == nil {
+		return logger.ErrNotFound
 	}
 
 	UpdateString(&movie.Overview, it.Overview, overwrite, nil)
@@ -293,8 +307,12 @@ func movieGetMediaServerMetadata(movie *database.Dbmovie, server string, overwri
 // serieGetMediaServerMetadata fills a series from Plex or Jellyfin.
 func serieGetMediaServerMetadata(serie *database.Dbserie, server string, overwrite bool) error {
 	it, err := mediaServerLookup(server, msShow, serie.ImdbID, 0, serie.ThetvdbID)
-	if err != nil || it == nil {
+	if err != nil {
 		return err
+	}
+
+	if it == nil {
+		return logger.ErrNotFound
 	}
 
 	UpdateString(&serie.Overview, it.Overview, overwrite, nil)
@@ -304,8 +322,8 @@ func serieGetMediaServerMetadata(serie *database.Dbserie, server string, overwri
 		UpdateString(&serie.Firstaired, it.Released.Format("2006-01-02"), overwrite, nil)
 	}
 
-	if it.Runtime > 0 {
-		UpdateString(&serie.Runtime, strconv.Itoa(it.Runtime), overwrite, nil)
+	if shouldUpdateSerieRuntime(serie.Runtime, it.Runtime, overwrite) {
+		serie.Runtime = strconv.Itoa(it.Runtime)
 	}
 
 	return nil
@@ -490,6 +508,7 @@ func MediaServerLinks(kind, imdb string, tmdb, tvdb int) []MediaServerLink {
 	for serverIndex := range servers {
 		server := servers[serverIndex]
 		it, err := mediaServerLookup(server, kind, imdb, tmdb, tvdb)
+
 		if err != nil || it == nil {
 			continue
 		}
@@ -504,7 +523,13 @@ func MediaServerLinks(kind, imdb string, tmdb, tvdb int) []MediaServerLink {
 				links,
 				MediaServerLink{
 					"Plex",
-					logger.JoinStrings(strings.TrimSuffix(g.PlexServerURL, "/"), "/web/index.html#!/server/", id, "/details?key=", url.QueryEscape(logger.JoinStrings("/library/metadata/", it.Key))),
+					logger.JoinStrings(
+						strings.TrimSuffix(g.PlexServerURL, "/"),
+						"/web/index.html#!/server/",
+						id,
+						"/details?key=",
+						url.QueryEscape(logger.JoinStrings("/library/metadata/", it.Key)),
+					),
 				},
 			)
 		} else {
@@ -512,7 +537,13 @@ func MediaServerLinks(kind, imdb string, tmdb, tvdb int) []MediaServerLink {
 				links,
 				MediaServerLink{
 					"Jellyfin",
-					logger.JoinStrings(strings.TrimSuffix(g.JellyfinServerURL, "/"), "/web/index.html#/details?id=", url.QueryEscape(it.Key), "&serverId=", url.QueryEscape(id)),
+					logger.JoinStrings(
+						strings.TrimSuffix(g.JellyfinServerURL, "/"),
+						"/web/index.html#/details?id=",
+						url.QueryEscape(it.Key),
+						"&serverId=",
+						url.QueryEscape(id),
+					),
 				},
 			)
 		}

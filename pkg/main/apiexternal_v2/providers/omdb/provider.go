@@ -3,6 +3,7 @@ package omdb
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
@@ -26,7 +27,7 @@ type Provider struct {
 func NewProviderWithConfig(config base.ClientConfig) *Provider {
 	config.Name = "omdb"
 	if config.BaseURL == "" {
-		config.BaseURL = "http://www.omdbapi.com"
+		config.BaseURL = "https://www.omdbapi.com"
 	}
 
 	return &Provider{
@@ -66,7 +67,7 @@ func (p *Provider) SearchMovies(
 	}
 
 	if response.Response == "False" {
-		return make([]apiexternal_v2.MovieSearchResult, 0), nil
+		return make([]apiexternal_v2.MovieSearchResult, 0), omdbError(response.Error)
 	}
 
 	return convertSearchResults(response.Search, "omdb"), nil
@@ -93,6 +94,10 @@ func (p *Provider) FindMovieByIMDbID(
 	}
 
 	if response.Response == "False" {
+		if err := omdbError(response.Error); err != nil {
+			return nil, err
+		}
+
 		return &apiexternal_v2.FindByIMDbResult{}, nil
 	}
 
@@ -133,7 +138,7 @@ func (p *Provider) SearchSeries(
 	}
 
 	if response.Response == "False" {
-		return make([]apiexternal_v2.SeriesSearchResult, 0), nil
+		return make([]apiexternal_v2.SeriesSearchResult, 0), omdbError(response.Error)
 	}
 
 	return convertSearchToSeriesResults(response.Search, "omdb"), nil
@@ -173,7 +178,11 @@ func (p *Provider) GetDetailsByIMDb(
 	}
 
 	if response.Response == "False" {
-		return nil, errors.New(logger.JoinStrings("not found: ", response.Error))
+		if err := omdbError(response.Error); err != nil {
+			return nil, err
+		}
+
+		return nil, fmt.Errorf("%w: %s", logger.ErrNotFound, response.Error)
 	}
 
 	return convertDetailsToMovieDetails(&response), nil
@@ -205,10 +214,24 @@ func (p *Provider) SearchByTitle(
 	}
 
 	if response.Response == "False" {
-		return make([]OmdbSearchResult, 0), nil
+		return make([]OmdbSearchResult, 0), omdbError(response.Error)
 	}
 
 	return response.Search, nil
+}
+
+// omdbError is the error of an OMDb answer with Response "False": nil when
+// it only found nothing ("Movie not found!", "Series not found!", "Incorrect
+// IMDb ID.", "Too many results."), else the message, so an invalid key or a
+// used-up limit isn't taken for "no match".
+func omdbError(msg string) error {
+	low := strings.ToLower(msg)
+	if msg == "" || strings.Contains(low, "not found") || strings.Contains(low, "too many results") ||
+		strings.Contains(low, "incorrect imdb id") {
+		return nil
+	}
+
+	return errors.New(logger.JoinStrings("omdb: ", msg))
 }
 
 // Helper function to parse year from string.

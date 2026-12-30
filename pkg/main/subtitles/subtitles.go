@@ -141,6 +141,7 @@ func Fetch(
 	for missingIndex := range missing {
 		l := missing[missingIndex]
 		best := pick(subs, l)
+
 		if best == nil {
 			continue
 		}
@@ -178,7 +179,8 @@ func pick(subs []opensubtitles.Subtitle, lang string) *opensubtitles.Subtitle {
 	}
 
 	for subIndex := range subs {
-		if subs[subIndex].Language != lang && !strings.HasPrefix(subs[subIndex].Language, logger.JoinStrings(lang, "-")) {
+		if subs[subIndex].Language != lang &&
+			!strings.HasPrefix(subs[subIndex].Language, logger.JoinStrings(lang, "-")) {
 			continue
 		}
 
@@ -234,7 +236,7 @@ func Hash(path string) (string, error) {
 		return "", fmt.Errorf("%s is too small to hash", path)
 	}
 
-	h := uint64(st.Size()) //nolint:gosec // a file size
+	h := uint64(st.Size()) // a file size
 
 	buf := make([]byte, chunk)
 

@@ -84,7 +84,11 @@ func (cv *ConfigValidator[T]) ValidateAll(configs []T) error {
 		}
 
 		// Combine multiple errors into a single comprehensive error message
-		sb := stringBuilderPool.Get().(*strings.Builder)
+		sb, ok := stringBuilderPool.Get().(*strings.Builder)
+		if !ok {
+			sb = &strings.Builder{}
+		}
+
 		defer stringBuilderPool.Put(sb)
 
 		sb.Reset()
@@ -392,6 +396,7 @@ func validatePlayerConfig(g *config.GeneralConfig) error {
 		return errors.New(
 			"storage_critical_space_percent must not be above storage_low_space_percent",
 		)
+
 	case g.PhotoDiaryGapDays < 0:
 		return errors.New("photo_diary_gap_days must not be negative")
 	case g.PhotoPlaceLookup != "" && !slices.Contains(photoPlaceLookups, g.PhotoPlaceLookup):

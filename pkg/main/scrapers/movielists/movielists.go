@@ -45,6 +45,7 @@ var (
 		`(?s)<a class="meta-title"[^>]*>(.*?)</a>\s*<span class="meta-year">\s*\((\d{4})\)`)
 	// Letterboxd posters: data-item-name="Black Bag (2025)".
 	reLBItem = regexp.MustCompile(`data-item-name="([^"]+)"`)
+	reLBSlug = regexp.MustCompile(`data-item-slug="([^"]+)"`)
 )
 
 // Client fetches list pages.
@@ -143,6 +144,7 @@ func ldItems(raw json.RawMessage, out *[]ldMovie) {
 	its := items
 	for itIndex := range its {
 		it := its[itIndex]
+
 		var m ldMovie
 
 		if json.Unmarshal(it, &m) == nil && m.Type == "Movie" && m.Name != "" {
@@ -194,6 +196,7 @@ func ParseRottenTomatoes(page string) []Movie {
 		for itIndex := range its {
 			it := its[itIndex]
 			mv := Movie{Title: cleanTitle(it.Name), Year: year(it.DateCreated)}
+
 			if same, ok := it.SameAs.(string); ok {
 				if id := reImdbLink.FindStringSubmatch(same); id != nil {
 					mv.ImdbID = id[1]
@@ -226,9 +229,9 @@ func (c *Client) Letterboxd(ctx context.Context, listURL string, maxPages int) (
 		maxPages = 50
 	}
 
-	base := logger.JoinStrings(strings.TrimRight(strings.SplitN(listURL, "?", 2)[0], "/"), "/")
+	baseURL := logger.JoinStrings(strings.TrimRight(strings.SplitN(listURL, "?", 2)[0], "/"), "/")
 
-	base = regexp.MustCompile(`page/\d+/$`).ReplaceAllString(base, "")
+	baseURL = regexp.MustCompile(`page/\d+/$`).ReplaceAllString(baseURL, "")
 
 	var (
 		out  []Movie
@@ -236,7 +239,7 @@ func (c *Client) Letterboxd(ctx context.Context, listURL string, maxPages int) (
 	)
 
 	for p := 1; p <= maxPages; p++ {
-		pageURL := base
+		pageURL := baseURL
 		if p > 1 {
 			pageURL = logger.JoinStrings(pageURL, "page/", strconv.Itoa(p), "/")
 		}
@@ -250,13 +253,20 @@ func (c *Client) Letterboxd(ctx context.Context, listURL string, maxPages int) (
 			return out, err
 		}
 
-		movies := ParseLetterboxd(page)
+		movies, slugs := parseLetterboxd(page)
 
 		added := 0
 
 		for movyIndex := range movies {
 			m := movies[movyIndex]
-			key := logger.JoinStrings(m.Title, "|", strconv.Itoa(m.Year))
+
+			// The film's slug tells two films of one title and year apart
+			// ("heat-1995", "heat-1995-1"); title and year only without it.
+			key := slugs[movyIndex]
+			if key == "" {
+				key = logger.JoinStrings(m.Title, "|", strconv.Itoa(m.Year))
+			}
+
 			if seen[key] {
 				continue
 			}
@@ -283,7 +293,18 @@ func (c *Client) Letterboxd(ctx context.Context, listURL string, maxPages int) (
 // link inside a film's own list item is used as its ID; Letterboxd list
 // pages normally have none, so title and year are what the caller matches.
 func ParseLetterboxd(page string) []Movie {
-	var out []Movie
+	out, _ := parseLetterboxd(page)
+
+	return out
+}
+
+// parseLetterboxd is ParseLetterboxd with each film's Letterboxd slug (""
+// where the item has none).
+func parseLetterboxd(page string) ([]Movie, []string) {
+	var (
+		out   []Movie
+		slugs []string
+	)
 
 	items := strings.Split(page, "<li class=\"griditem")
 	if len(items) == 1 {
@@ -294,6 +315,7 @@ func ParseLetterboxd(page string) []Movie {
 	for valueIndex := range values {
 		item := values[valueIndex]
 		mList := reLBItem.FindAllStringSubmatch(item, -1)
+
 		for mIndex := range mList {
 			name := cleanTitle(mList[mIndex][1])
 
@@ -307,9 +329,17 @@ func ParseLetterboxd(page string) []Movie {
 				mv.ImdbID = id[1]
 			}
 
+			slug := ""
+			if len(mList) == 1 {
+				if m := reLBSlug.FindStringSubmatch(item); m != nil {
+					slug = m[1]
+				}
+			}
+
 			out = append(out, mv)
+			slugs = append(slugs, slug)
 		}
 	}
 
-	return out
+	return out, slugs
 }

@@ -66,17 +66,6 @@ func DeleteAccountShare(username *string, id *uint) {
 	ExecN("delete from account_shares where id = ? and username = ?", id, username)
 }
 
-// DeleteAccountShares removes all shares of an account (it was deleted or
-// renamed).
-func DeleteAccountShares(username *string) {
-	ExecN("delete from account_shares where username = ?", username)
-}
-
-// RenameAccountShares moves the shares of a renamed account.
-func RenameAccountShares(from, to *string) {
-	ExecN("update account_shares set username = ? where username = ?", to, from)
-}
-
 // PictureFolders are the folders with pictures of a group (absolute, with
 // their parent folders up to the group's roots), for choosing a share.
 func PictureFolders(group *string) []string {

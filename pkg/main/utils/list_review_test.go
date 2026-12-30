@@ -110,7 +110,8 @@ func TestListReview(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if len(items) != 2 || items[0].Title != "One" || items[0].Year != 2001 || items[0].Have != 1 || items[0].DbID != 1 ||
+	if len(items) != 2 || items[0].Title != "One" || items[0].Year != 2001 || items[0].Have != 1 ||
+		items[0].DbID != 1 ||
 		items[1].Title != "Two" ||
 		items[1].Have != 0 ||
 		items[1].Kind != "movie" {

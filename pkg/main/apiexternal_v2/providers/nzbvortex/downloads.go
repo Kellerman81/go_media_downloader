@@ -91,7 +91,7 @@ func (p *Provider) DownloadStates(
 
 	out := make(map[string]apiexternal_v2.DownloadState, len(items))
 	for itemIndex := range items {
-		out[apiexternal_v2.NormalizeDownloadID(items[itemIndex].AddUUID)] = items[itemIndex].state()
+		apiexternal_v2.PutState(out, items[itemIndex].AddUUID, items[itemIndex].state())
 	}
 
 	return out, nil
@@ -129,7 +129,13 @@ func (p *Provider) RemoveDownload(ctx context.Context, id string, deleteData boo
 		return p.MakeRequest(
 			ctx,
 			http.MethodGet,
-			logger.JoinStrings("/nzb/", strconv.Itoa(it.ID), action, "?sessionid=", url.QueryEscape(sid)),
+			logger.JoinStrings(
+				"/nzb/",
+				strconv.Itoa(it.ID),
+				action,
+				"?sessionid=",
+				url.QueryEscape(sid),
+			),
 			nil,
 			nil,
 			nil,

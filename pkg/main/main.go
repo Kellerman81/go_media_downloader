@@ -24,6 +24,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/parser"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/scanner"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/scheduler"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/searcher"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/syncops"
@@ -108,6 +109,10 @@ var (
 	buildstamp string
 	githash    string
 )
+
+// fileMoveShutdownWait caps how long shutdown waits for running imports'
+// file moves. Docker's stop timeout usually ends it sooner.
+const fileMoveShutdownWait = 30 * time.Minute
 
 func initproviders() {
 	clientManager := apiexternal_v2.NewClientManager()
@@ -384,12 +389,16 @@ func main() {
 		}
 
 		if id == 0 || database.DeleteUserTwoFactor(&id) != nil {
-			logger.Logtype("error", 0).Str("user", name).Msg("reset of the two-factor login failed: no such account")
+			logger.Logtype("error", 0).
+				Str("user", name).
+				Msg("reset of the two-factor login failed: no such account")
 			database.DBClose()
 			os.Exit(1)
 		}
 
-		logger.Logtype("info", 0).Str("user", name).Msg("two-factor login removed: the account signs in with the password alone")
+		logger.Logtype("info", 0).
+			Str("user", name).
+			Msg("two-factor login removed: the account signs in with the password alone")
 		database.DBClose()
 		os.Exit(0)
 	}
@@ -558,11 +567,15 @@ func main() {
 			link,
 		)
 	} else if database.HasAdminAccount() {
-		fmt.Printf("Web UI: http://localhost:%s/admin (your admin account; forgotten password: /login/admin-reset with the webapikey)\n", general.WebPort)
+		fmt.Printf(
+			"Web UI: http://localhost:%s/admin (your admin account; forgotten password: /login/admin-reset with the webapikey)\n",
+			general.WebPort,
+		)
 	} else {
 		fmt.Printf(
 			"Web UI: http://localhost:%s/admin (user '%s', password: webapikey in config.toml, until you create an admin account)\n",
-			general.WebPort, api.DefaultUsername,
+			general.WebPort,
+			api.DefaultUsername,
 		)
 	}
 
@@ -575,6 +588,10 @@ func main() {
 	}
 
 	logger.Logtype("info", 0).Msg("Server shutting down")
+
+	// No new import starts its file moves from here on; running ones are
+	// waited for below.
+	scanner.StopFileOperations()
 
 	// Stop accepting requests first so no handler touches the workers or the
 	// DB while they are being torn down.
@@ -590,6 +607,23 @@ func main() {
 	worker.StopCronWorker()
 	worker.CloseWorkerPools()
 	utils.StopAllIRCSessions()
+
+	// An import cut off mid-copy leaves a split audiobook and files without
+	// database rows, so its moves finish before syncops and the database
+	// close. A second stop signal skips the wait.
+	movesDone := make(chan struct{})
+
+	go func() {
+		defer close(movesDone)
+
+		scanner.WaitFileOperations(fileMoveShutdownWait)
+	}()
+
+	select {
+	case <-movesDone:
+	case <-quit:
+		logger.Logtype("warn", 0).Msg("Second stop signal: exiting without waiting for file moves")
+	}
 	syncops.Shutdown()
 
 	logger.Logtype("info", 0).Msg("Queues stopped")

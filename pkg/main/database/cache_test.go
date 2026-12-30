@@ -1,11 +1,13 @@
 package database
 
 import (
+	"slices"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/mediatype/mtstrings"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/syncops"
 )
 
@@ -202,7 +204,7 @@ func TestClearCacheTypeOnlyClearsTargetKey(t *testing.T) {
 		false,
 		0,
 	)
-	cache.itemsstring.Add(logger.CacheFilesMovie, []string{"/a"}, 0, false, 0)
+	cache.itemsstring.Add(logger.CacheFilesMovie, []uint64{hashExact("/a")}, 0, false, 0)
 
 	t.Cleanup(func() {
 		cache.itemstwoint.Delete(logger.CacheMovie)
@@ -225,7 +227,7 @@ func TestDropOrphanedIndexes(t *testing.T) {
 
 	const live, gone = "zzLiveKey", "zzGoneKey"
 
-	cache.itemsstring.Add(live, []string{"a"}, 0, false, 0)
+	cache.itemsstring.Add(live, []uint64{hashKey("a")}, 0, false, 0)
 	cache.indexStringSet.Add(live, map[uint64]struct{}{hashKey("a"): {}}, 0, false, 0)
 	cache.indexStringSet.Add(gone, map[uint64]struct{}{hashKey("b"): {}}, 0, false, 0)
 
@@ -243,5 +245,104 @@ func TestDropOrphanedIndexes(t *testing.T) {
 
 	if cache.indexStringSet.Check(gone) {
 		t.Error("index without cache entry survived")
+	}
+}
+
+// TestStringCacheHashes checks that the string caches answer by hash: paths
+// compare exactly, history titles ignore case, and appends and deletes keep
+// the lookups right.
+func TestStringCacheHashes(t *testing.T) {
+	NewCache(time.Hour, time.Hour)
+
+	files, titles := logger.CacheFilesMovie, logger.CacheHistoryTitleMovie
+
+	cache.itemsstring.Add(files, []uint64{cacheHash(files, "/m/Heat (1995).mkv")}, 0, false, 0)
+	cache.itemsstring.Add(titles, []uint64{cacheHash(titles, "Heat.1995.1080p")}, 0, false, 0)
+
+	t.Cleanup(func() {
+		cache.itemsstring.Delete(files)
+		cache.itemsstring.Delete(titles)
+	})
+
+	if !cachedSetContains(files, "/m/Heat (1995).mkv") {
+		t.Error("cached path not found")
+	}
+
+	if cachedSetContains(files, "/m/heat (1995).mkv") {
+		t.Error("path differing in case counted as cached")
+	}
+
+	if !cachedSetContains(titles, "heat.1995.1080P") {
+		t.Error("history title lookup is no longer case-insensitive")
+	}
+
+	AppendCache(files, "/m/Ronin (1998).mkv")
+
+	if !cachedSetContains(files, "/m/Ronin (1998).mkv") {
+		t.Error("appended path not found")
+	}
+
+	SlicesCacheContainsDelete(files, "/m/Heat (1995).mkv")
+
+	if cachedSetContains(files, "/m/Heat (1995).mkv") {
+		t.Error("deleted path still found")
+	}
+
+	if n := len(GetCachedHashArr(files, false, false)); n != 1 {
+		t.Errorf("cache holds %d hashes, want 1", n)
+	}
+}
+
+// TestUnmatchedRetry: unmatched files are tried again after the cache
+// duration; files refused for good (wrong runtime, other files in the
+// folder) only every 3 days from their second day on.
+func TestUnmatchedRetry(t *testing.T) {
+	restore, err := UseMigratedTestDB("../schema/db")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer restore()
+
+	rows := []struct {
+		file, data        string
+		created, checked  string // hours ago
+		waits, staysInTab bool
+	}{
+		{"new", "Error: no dbid found", "-2 hours", "-2 hours", true, true},
+		{"due", "Error: no dbid found", "-90 hours", "-12 hours", false, true},
+		{"old", "Error: no dbid found", "-90 hours", "-30 hours", false, false},
+		{"runtime day 1", " Error: wrong runtime", "-20 hours", "-12 hours", false, true},
+		{"runtime later", " Error: wrong runtime", "-90 hours", "-50 hours", true, true},
+		{"subfiles later", " Error: check sub files", "-90 hours", "-50 hours", true, true},
+		{"runtime due", " Error: wrong runtime", "-200 hours", "-80 hours", false, true},
+		{"runtime gone", " Error: wrong runtime", "-300 hours", "-120 hours", false, false},
+	}
+	for i := range rows {
+		if err := ExecNErr(
+			"insert into movie_file_unmatcheds (filepath, parsed_data, created_at, last_checked) values (?, ?, datetime('now','"+
+				rows[i].created+"'), datetime('now','"+rows[i].checked+"'))",
+			&rows[i].file, &rows[i].data,
+		); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	waiting := GetrowsN[string](
+		false, 20, "select filepath from movie_file_unmatcheds "+mtstrings.UnmatchedFresh, new(8),
+	)
+
+	ExecN("delete from movie_file_unmatcheds "+mtstrings.UnmatchedOld, new(16))
+
+	left := GetrowsN[string](false, 20, "select filepath from movie_file_unmatcheds")
+
+	for i := range rows {
+		if got := slices.Contains(waiting, rows[i].file); got != rows[i].waits {
+			t.Errorf("%s: waits = %v, want %v", rows[i].file, got, rows[i].waits)
+		}
+
+		if got := slices.Contains(left, rows[i].file); got != rows[i].staysInTab {
+			t.Errorf("%s: kept = %v, want %v", rows[i].file, got, rows[i].staysInTab)
+		}
 	}
 }

@@ -53,6 +53,7 @@ var mediaFxKinds = map[string]bool{"movie": true, "episode": true, "picture": tr
 // and drops the defaults: "" when nothing is left.
 func cleanMediaFx(raw string) (string, bool) {
 	var in map[string]float64
+
 	if raw == "" {
 		return "", true
 	}
@@ -95,7 +96,9 @@ func mediaFxOf(c *gin.Context, kind string, id uint) string {
 		return ""
 	}
 
-	return database.GetMediaFilter(&user, &kind, &id)
+	mediaKind, entryID := kind, id
+
+	return database.GetMediaFilter(&user, &mediaKind, &entryID)
 }
 
 // saveMediaFx stores the request's settings for an item of the account.
@@ -109,7 +112,8 @@ func saveMediaFx(c *gin.Context, kind string, id uint) {
 		return
 	}
 
-	if err := database.SetMediaFilter(&user, &kind, &id, &settings); err != nil {
+	mediaKind, entryID := kind, id
+	if err := database.SetMediaFilter(&user, &mediaKind, &entryID, &settings); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 
 		return
@@ -126,7 +130,8 @@ func HandlePlayerFx(c *gin.Context) {
 	fileID := uint(id)
 
 	k := libKindByType(playLibKinds[kind])
-	if err != nil || k == nil || kind == "picture" || !mediaFxKinds[kind] || !accessOf(c).allowsFile(k, &fileID) {
+	if err != nil || k == nil || kind == "picture" || !mediaFxKinds[kind] ||
+		!accessOf(c).allowsFile(k, &fileID) {
 		c.JSON(http.StatusNotFound, gin.H{"error": t("file not found")})
 
 		return
@@ -162,9 +167,10 @@ const maxFxPicture = 200 << 20
 
 // HandlePhotoFxSave stores the picture the browser drew with the filters
 // as a new JPEG next to the original, "<name> (edited).jpg", with the
-// original's date, place and camera (/photos/fx/:id/save: file). Admins.
+// original's date, place and camera (/photos/fx/:id/save: file), for
+// accounts that may edit pictures.
 func HandlePhotoFxSave(c *gin.Context) {
-	p := photoOf(c)
+	p := editPhotoOf(c)
 	if p == nil {
 		return
 	}
@@ -177,6 +183,7 @@ func HandlePhotoFxSave(c *gin.Context) {
 
 		return
 	}
+
 	defer f.Close()
 
 	data, err := io.ReadAll(io.LimitReader(f, maxFxPicture+1))
@@ -201,6 +208,12 @@ func HandlePhotoFxSave(c *gin.Context) {
 		_ = os.Chtimes(path, time.Now(), fi.ModTime())
 	}
 
+	addPictureCopy(c, g, p, path, "picture saved with filters")
+}
+
+// addPictureCopy adds the new file path made from picture p to the group,
+// with p's details, and answers with its id and name.
+func addPictureCopy(c *gin.Context, g *config.MediaTypeConfig, p *database.Picture, path, what string) {
 	id, err := photos.AddFile(g, path)
 	if err != nil {
 		_ = os.Remove(path)
@@ -231,10 +244,16 @@ func HandlePhotoFxSave(c *gin.Context) {
 	}
 
 	if err != nil {
-		logger.Logtype("warn", 0).Err(err).Str("file", path).Msg("edited picture: details not copied")
+		logger.Logtype("warn", 0).
+			Err(err).
+			Str("file", path).
+			Msg("new picture: details not copied")
 	}
 
-	logger.Logtype("info", 0).Str("file", path).Str("by", accessOf(c).Name).Msg("picture saved with filters")
+	logger.Logtype("info", 0).
+		Str("file", path).
+		Str("by", accessOf(c).Name).
+		Msg(what)
 	c.JSON(http.StatusOK, gin.H{"ok": true, "id": id, "name": filepath.Base(path)})
 }
 

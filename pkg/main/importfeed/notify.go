@@ -139,7 +139,10 @@ func excludedFromImport(kind *string, cfgp *config.MediaTypeConfig, dbid *uint) 
 		return false
 	}
 
-	logger.Logtype("debug", 1).Str("type", *kind).Str("config", cfgp.NamePrefix).Uint("dbid", *dbid).
+	logger.Logtype("debug", 1).
+		Str("type", *kind).
+		Str("config", cfgp.NamePrefix).
+		Uint("dbid", *dbid).
 		Msg("Not added: excluded from list imports")
 
 	return true

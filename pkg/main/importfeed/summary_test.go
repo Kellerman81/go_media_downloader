@@ -230,7 +230,16 @@ func TestKeinKeksDistanceMatch(t *testing.T) {
 		for dbTrackIndex2 := range dbTracks {
 			hits = append(
 				hits,
-				hit{dbTrackIndex2 + 1, trackDistance(&localTracks[localTrackIndex2], &dbTracks[dbTrackIndex2], false, true, nil)},
+				hit{
+					dbTrackIndex2 + 1,
+					trackDistance(
+						&localTracks[localTrackIndex2],
+						&dbTracks[dbTrackIndex2],
+						false,
+						true,
+						nil,
+					),
+				},
 			)
 		}
 		sort.Slice(hits, func(a, b int) bool { return hits[a].dist < hits[b].dist })
@@ -243,7 +252,11 @@ func TestKeinKeksDistanceMatch(t *testing.T) {
 			h := top[topIndex]
 			parts = append(parts, fmt.Sprintf("ch%02d=%.3f", h.ch, h.dist))
 		}
-		t.Logf("  %-40s  %s", filepath.Base(localTracks[localTrackIndex2].Filepath), logger.JoinStringsSep(parts, "  "))
+		t.Logf(
+			"  %-40s  %s",
+			filepath.Base(localTracks[localTrackIndex2].Filepath),
+			logger.JoinStringsSep(parts, "  "),
+		)
 	}
 
 	// === Step 3b: Component breakdown for the ambiguous pair (chapters 13 & 14) ===
@@ -257,8 +270,14 @@ func TestKeinKeksDistanceMatch(t *testing.T) {
 			local := &localTracks[localTrackIndex3]
 			dist := trackDistance(local, ch, false, true, nil)
 			if dist < 0.9 {
-				t.Logf("    local[%2d] %-38s  total=%.3f  (runtime=%dms track#=%d)",
-					localTrackIndex3, filepath.Base(local.Filepath), dist, local.RuntimeMS, local.TrackNumber)
+				t.Logf(
+					"    local[%2d] %-38s  total=%.3f  (runtime=%dms track#=%d)",
+					localTrackIndex3,
+					filepath.Base(local.Filepath),
+					dist,
+					local.RuntimeMS,
+					local.TrackNumber,
+				)
 			}
 		}
 	}
@@ -276,7 +295,10 @@ func TestKeinKeksDistanceMatch(t *testing.T) {
 		status := "OK"
 		if !matched[resultIndex] {
 			status = "UNMATCHED"
-			errors = append(errors, fmt.Sprintf("chapter %d (%s) has no match", resultIndex+1, chTitle))
+			errors = append(
+				errors,
+				fmt.Sprintf("chapter %d (%s) has no match", resultIndex+1, chTitle),
+			)
 		}
 		t.Logf("  Chapter %2d (%s) <- %-40s [%s]", resultIndex+1, chTitle, basename, status)
 
@@ -372,7 +394,10 @@ func TestKeinKeksDistanceMatch(t *testing.T) {
 		}
 	}
 	if len(fullDistErrors) > 0 {
-		t.Errorf("audiobookDistanceWithTracks FAILED:\n  %s", logger.JoinStringsSep(fullDistErrors, "\n  "))
+		t.Errorf(
+			"audiobookDistanceWithTracks FAILED:\n  %s",
+			logger.JoinStringsSep(fullDistErrors, "\n  "),
+		)
 	}
 
 	// === Step 6: recommendation ===
@@ -597,7 +622,12 @@ func TestBoyzoneADifferentBeatBonusTrack(t *testing.T) {
 		} else {
 			unmatchedDB++
 		}
-		t.Logf("  DB[%2d] %-35s → local: %s", matchedIndex+1, dbTracksWithBonus[matchedIndex].Title, localTitle)
+		t.Logf(
+			"  DB[%2d] %-35s → local: %s",
+			matchedIndex+1,
+			dbTracksWithBonus[matchedIndex].Title,
+			localTitle,
+		)
 	}
 	for usedIndex := range used {
 		if !used[usedIndex] {
@@ -683,7 +713,12 @@ func TestBoyzoneADifferentBeatBonusTrack(t *testing.T) {
 		} else {
 			unmatchedDB2++
 		}
-		t.Logf("  DB[%2d] %-35s → local: %s", matchedIndex2+1, dbTracksWithoutBonus[matchedIndex2].Title, localTitle)
+		t.Logf(
+			"  DB[%2d] %-35s → local: %s",
+			matchedIndex2+1,
+			dbTracksWithoutBonus[matchedIndex2].Title,
+			localTitle,
+		)
 	}
 	for usedIndex2 := range used2 {
 		if !used2[usedIndex2] {
@@ -1115,7 +1150,12 @@ func TestIronMaidenWrongEditionMatching(t *testing.T) {
 		} else {
 			unmatchedDB++
 		}
-		t.Logf("  DB[%d] %-25s → local: %s", matchedIndex+1, dbTracksWrongEdition[matchedIndex].Title, localTitle)
+		t.Logf(
+			"  DB[%d] %-25s → local: %s",
+			matchedIndex+1,
+			dbTracksWrongEdition[matchedIndex].Title,
+			localTitle,
+		)
 	}
 	for usedIndex := range used {
 		if !used[usedIndex] {

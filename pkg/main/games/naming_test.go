@@ -28,6 +28,14 @@ func TestGameFileName(t *testing.T) {
 		t.Errorf("template: %q", got)
 	}
 
+	// A slash of the title becomes a dash instead of cutting the title.
+	if got := gameFileName(
+		&config.MediaTypeConfig{},
+		&database.GameWanted{Title: "Fate/Grand Order"},
+	); got != "Fate-Grand Order" {
+		t.Errorf("slash: %q", got)
+	}
+
 	if out, err := TestNaming(
 		"{{.Game.Title}} ({{.Game.SystemTitle}}, {{.Game.Region}})",
 	); err != nil ||

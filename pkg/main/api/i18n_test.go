@@ -351,7 +351,8 @@ func TestTranslateMarks(test *testing.T) {
 		test.Errorf("80,000 marks took %v", d)
 	}
 
-	if strings.Count(string(out), "Hallo") != 40000 || !strings.Contains(string(out), "39999 von 9") {
+	if strings.Count(string(out), "Hallo") != 40000 ||
+		!strings.Contains(string(out), "39999 von 9") {
 		test.Error("large page not translated")
 	}
 }
@@ -366,8 +367,14 @@ func TestI18nMiddlewareGzip(test *testing.T) {
 
 	r := gin.New()
 	r.Use(i18nMiddleware)
-	r.GET("/big", func(c *gin.Context) { c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(big)) })
-	r.GET("/small", func(c *gin.Context) { c.Data(http.StatusOK, "text/html", []byte("<p>hi</p>")) })
+	r.GET(
+		"/big",
+		func(c *gin.Context) { c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(big)) },
+	)
+	r.GET(
+		"/small",
+		func(c *gin.Context) { c.Data(http.StatusOK, "text/html", []byte("<p>hi</p>")) },
+	)
 
 	get := func(path, enc string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()

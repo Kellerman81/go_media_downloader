@@ -150,6 +150,17 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.GET("/gallery/:token/info/:id", HandleGalleryInfo)
 	routerapi.POST("/gallery/:token/vote/:id", HandleGalleryVote)
 	routerapi.POST("/gallery/:token/comment/:id", HandleGalleryComment)
+	// The guests' page of a running party: public, the token and the guest's
+	// cookie are the access (party_guest.go).
+	routerapi.GET("/party/screen", HandlePartyTV) // the party screen on a TV (player_partytv.go)
+	routerapi.GET("/party/:token", HandlePartyPage)
+	routerapi.POST("/party/:token/join", HandlePartyJoin)
+	routerapi.GET("/party/:token/state", HandlePartyState)
+	routerapi.GET("/party/:token/search", HandlePartySearch)
+	routerapi.POST("/party/:token/request", HandlePartyRequest)
+	routerapi.POST("/party/:token/vote", HandlePartyVote)
+	routerapi.POST("/party/:token/answer", HandlePartyAnswer)
+	routerapi.GET("/party/:token/cover/:id", HandlePartyCover)
 	// Public photo albums (photo_public; photos_public.go).
 	routerapi.GET("/public/photos", HandlePublicPhotos)
 	routerapi.GET("/public/photos/album/:id", HandlePublicAlbum)
@@ -175,6 +186,7 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.GET("/admin", apiAdminInterface)
 	routerapi.POST("/admin/paths/check", HandlePathCheck)
 	routerapi.GET("/admin/paths/browse", HandlePathBrowse)
+	routerapi.GET("/admin/paths/files", HandleFileBrowse)
 	routerapi.POST("/admin/proxy", HandleAdminAPIProxy)
 	routerapi.POST("/admin/generate-apikey", HandleGenerateAPIKey)
 	routerapi.POST("/admin/findtool", HandleFindTool)
@@ -215,6 +227,7 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.POST("/admin/moviemetadata", HandleMovieMetadata)
 	routerapi.GET("/admin/traktauth", adminPageTraktAuth)
 	routerapi.POST("/admin/traktauth", HandleTraktAuth)
+	routerapi.GET(traktCallbackPath, HandleTraktAuthCallback)
 	routerapi.GET("/admin/tmdbauth", adminPageTMDBAuth)
 	routerapi.POST("/admin/tmdbauth", HandleTMDBAuth)
 	routerapi.GET("/admin/tmdbauth/callback", HandleTMDBAuthCallback)
@@ -222,6 +235,7 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.POST("/admin/namingtest", HandleNamingTest)
 	routerapi.GET("/admin/jobmanagement", adminPageJobManagement)
 	routerapi.POST("/admin/jobmanagement", HandleJobManagement)
+	routerapi.GET(musicAnalysisURL, HandleMusicAnalysis)
 	routerapi.GET("/admin/crongen", adminPageCronGenerator)
 	routerapi.GET(tmdbDiscoverURL, adminPageTmdbDiscover)
 	routerapi.GET(tmdbDiscoverURL+"/lookup", HandleTmdbDiscoverLookup)
@@ -288,6 +302,13 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.POST("/admin/account-requests/decline", HandleAccountRequestDecline)
 	routerapi.GET("/admin/failed-downloads", adminPageFailedDownloads)
 	routerapi.GET("/admin/failed-downloads/list", HandleFailedDownloadsList)
+	routerapi.GET("/admin/refused-files", adminPageRefusedFiles)
+	routerapi.POST("/admin/refused-files/retry", HandleRefusedFilesRetry)
+	routerapi.POST("/admin/refused-files/import", HandleRefusedFilesImport)
+	routerapi.GET("/admin/refused-files/delete", HandleRefusedFilesDeleteForm)
+	routerapi.POST("/admin/refused-files/delete", HandleRefusedFilesDelete)
+	routerapi.GET("/admin/refused-files/imports", HandleRefusedFilesImports)
+	routerapi.GET("/admin/refused-files/titles", HandleRefusedFilesTitles)
 	routerapi.POST("/account/media-error", HandleMediaErrorReport)
 	routerapi.GET("/admin/exports", adminPageExports)
 	routerapi.GET("/admin/backups", adminPageBackups)
@@ -425,6 +446,9 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.GET("/photos/view/:id", HandlePhotoView)
 	routerapi.GET("/photos/cast/:id", HandlePhotoCast)
 	routerapi.GET("/photos/live/:id", HandlePhotoLive)
+	routerapi.GET("/photos/live/:id/frames", HandlePhotoLiveFrames)
+	routerapi.POST("/photos/live/:id/frame", HandlePhotoLiveFrame)
+	routerapi.GET("/photos/party", HandlePhotoParty)
 	routerapi.GET("/photos/places", HandlePhotoPlaces)
 	routerapi.GET("/photos/map", HandlePhotoMap)
 	routerapi.GET("/photos/tile/:z/:x/:y", HandlePhotoTile)
@@ -441,6 +465,7 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.POST("/photos/gallery/:id/:action", HandlePhotoGalleryAction)
 	routerapi.POST("/photos/position", HandlePhotoPosition)
 	routerapi.GET("/photos/original/:id", HandlePhotoOriginal)
+	routerapi.POST("/photos/zip", HandlePhotoZip)
 	routerapi.GET("/photos/info/:id", HandlePhotoInfo)
 	routerapi.GET("/photos/scan", HandlePhotoScan)
 	routerapi.POST("/photos/scan", HandlePhotoScan)
@@ -518,6 +543,12 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.POST("/account/push-test", HandleAccountPushTest)
 	routerapi.POST("/library/play/progress", HandlePlayerProgress)
 	routerapi.POST("/library/play/fx", HandlePlayerFx)
+	routerapi.GET("/library/party", HandlePartyInfo)
+	routerapi.POST("/library/party/start", HandlePartyStart)
+	routerapi.POST("/library/party/poll", HandlePartyPoll)
+	routerapi.POST("/library/party/act", HandlePartyAct)
+	routerapi.POST("/library/party/quiz", HandlePartyQuiz)
+	routerapi.POST("/library/party/end", HandlePartyEnd)
 	routerapi.POST("/admin/requests/approve", HandleRequestApprove)
 	routerapi.POST("/admin/requests/reject", HandleRequestReject)
 	routerapi.POST("/admin/users/save", HandleUserSave)
@@ -549,6 +580,9 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.GET("/library/playlists", HandlePlaylists)
 	routerapi.GET("/library/playlists/view", HandlePlaylistView)
 	routerapi.GET("/library/playlists/play", HandlePlaylistPlay)
+	routerapi.GET("/library/dj/info", HandleDJInfo)
+	routerapi.POST("/library/dj/mix", HandleDJMix)
+	routerapi.GET("/library/dj/similar", HandleDJSimilar)
 	routerapi.POST("/library/playlists/save", HandlePlaylistSave)
 	routerapi.POST("/library/playlists/delete", HandlePlaylistDelete)
 	routerapi.POST("/library/playlists/add", HandlePlaylistAdd)
@@ -569,9 +603,11 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.POST("/library/delete", HandleLibraryDelete)
 	routerapi.POST("/library/delete-part", HandleLibraryDeletePart)
 	routerapi.POST("/library/convert", HandleLibraryConvert)
+	routerapi.POST("/library/retag", HandleLibraryRetag)
 	routerapi.GET("/library/play/speedtest", HandlePlayerSpeedTest)
 	routerapi.GET("/library/play/intro/:group", HandlePlayerIntro)
 	routerapi.GET("/library/play/book", HandlePlayerBook)
+	routerapi.GET("/library/play/names", HandlePlayerNames)
 	routerapi.GET("/library/play/:kind/:id/info", HandlePlayerInfo)
 	routerapi.GET("/library/play/:kind/:id/stream", HandlePlayerStream)
 	routerapi.GET("/library/play/:kind/:id/hls", HandlePlayerHLSStart)
@@ -580,6 +616,7 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	routerapi.GET("/library/play/hls/:sid/:file", HandlePlayerHLSFile)
 	routerapi.GET("/library/play/:kind/:id/cast", HandlePlayerCast)
 	routerapi.GET("/library/play/:kind/:id/karaoke", HandlePlayerKaraoke)
+	routerapi.GET("/library/play/:kind/:id/gain", HandlePlayerGain)
 	routerapi.GET("/calendar/content", CalendarContentHandler)
 	routerapi.GET("/calendar/events", CalendarEventsHandler)
 	routerapi.GET("/calendar/day-events", CalendarDayEventsHandler)
@@ -637,7 +674,11 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 	// posts the current rows; the new row gets max existing index + 1 so it
 	// never collides with a posted row (also after rows were removed).
 	routerapi.Any("/admin/manage/media/form/:typev", func(ctx *gin.Context) {
-		idx, ok := nextRowIndexFromForm(ctx, logger.JoinStrings("media_main_", ctx.Param("typev"), "_"), "_Name")
+		idx, ok := nextRowIndexFromForm(
+			ctx,
+			logger.JoinStrings("media_main_", ctx.Param("typev"), "_"),
+			"_Name",
+		)
 		if !ok {
 			return
 		}
@@ -670,7 +711,9 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 		renderAddedRow(ctx, renderListsForm(
 			idx,
 			&config.ListsConfig{
-				ListBaseSettings: config.ListBaseSettings{Name: logger.JoinStrings("new", strconv.Itoa(idx))},
+				ListBaseSettings: config.ListBaseSettings{
+					Name: logger.JoinStrings("new", strconv.Itoa(idx)),
+				},
 			},
 			getCSRFToken(ctx),
 		))
@@ -728,7 +771,10 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 
 		renderAddedRow(
 			ctx,
-			renderBackupForm(idx, &config.BackupTargetConfig{Name: logger.JoinStrings("new", strconv.Itoa(idx))}),
+			renderBackupForm(
+				idx,
+				&config.BackupTargetConfig{Name: logger.JoinStrings("new", strconv.Itoa(idx))},
+			),
 		)
 	})
 	routerapi.Any("/admin/manage/export/form", func(ctx *gin.Context) {
@@ -754,7 +800,12 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 		}
 
 		renderAddedRow(ctx, renderSiteForm(idx, &config.SiteConfig{
-			Name: logger.JoinStrings("new", strconv.Itoa(idx)), SearchURL: "ytsearch20:{query}", MediaType: "movie",
+			Name: logger.JoinStrings(
+				"new",
+				strconv.Itoa(idx),
+			),
+			SearchURL: "ytsearch20:{query}",
+			MediaType: "movie",
 		}))
 	})
 	routerapi.Any("/admin/manage/regex/form", func(ctx *gin.Context) {
@@ -765,7 +816,10 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 
 		renderAddedRow(
 			ctx,
-			renderRegexForm(idx, &config.RegexConfig{Name: logger.JoinStrings("new", strconv.Itoa(idx))}),
+			renderRegexForm(
+				idx,
+				&config.RegexConfig{Name: logger.JoinStrings("new", strconv.Itoa(idx))},
+			),
 		)
 	})
 	routerapi.Any("/admin/manage/quality/form", func(ctx *gin.Context) {
@@ -781,7 +835,11 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 		))
 	})
 	routerapi.Any("/admin/manage/qualityreorder/form/:typev", func(ctx *gin.Context) {
-		idx, ok := nextRowIndexFromForm(ctx, logger.JoinStrings("quality_", ctx.Param("typev"), "_reorder_"), "_Name")
+		idx, ok := nextRowIndexFromForm(
+			ctx,
+			logger.JoinStrings("quality_", ctx.Param("typev"), "_reorder_"),
+			"_Name",
+		)
 		if !ok {
 			return
 		}
@@ -814,11 +872,20 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 
 		renderAddedRow(
 			ctx,
-			renderSchedulerForm(idx, &config.SchedulerConfig{Name: logger.JoinStrings("new", strconv.Itoa(idx))}),
+			renderSchedulerForm(
+				idx,
+				&config.SchedulerConfig{Name: logger.JoinStrings("new", strconv.Itoa(idx))},
+			),
 		)
 	})
 	routerapi.Any("/admin/manage/mediadata/form/:prefix/:configv", func(ctx *gin.Context) {
-		prefix := logger.JoinStrings("media_", ctx.Param("prefix"), "_", ctx.Param("configv"), "_data")
+		prefix := logger.JoinStrings(
+			"media_",
+			ctx.Param("prefix"),
+			"_",
+			ctx.Param("configv"),
+			"_data",
+		)
 
 		idx, ok := nextRowIndexFromForm(ctx, logger.JoinStrings(prefix, "_"), "_TemplatePath")
 		if !ok {
@@ -828,7 +895,13 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 		renderAddedRow(ctx, renderMediaDataForm(prefix, idx, &config.MediaDataConfig{}))
 	})
 	routerapi.Any("/admin/manage/mediaimport/form/:prefix/:configv", func(ctx *gin.Context) {
-		prefix := logger.JoinStrings("media_", ctx.Param("prefix"), "_", ctx.Param("configv"), "_dataimport")
+		prefix := logger.JoinStrings(
+			"media_",
+			ctx.Param("prefix"),
+			"_",
+			ctx.Param("configv"),
+			"_dataimport",
+		)
 
 		idx, ok := nextRowIndexFromForm(ctx, logger.JoinStrings(prefix, "_"), "_TemplatePath")
 		if !ok {
@@ -841,7 +914,13 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 		)
 	})
 	routerapi.Any("/admin/manage/medianotification/form/:prefix/:configv", func(ctx *gin.Context) {
-		prefix := logger.JoinStrings("media_", ctx.Param("prefix"), "_", ctx.Param("configv"), "_notification")
+		prefix := logger.JoinStrings(
+			"media_",
+			ctx.Param("prefix"),
+			"_",
+			ctx.Param("configv"),
+			"_notification",
+		)
 
 		idx, ok := nextRowIndexFromForm(ctx, logger.JoinStrings(prefix, "_"), "_MapNotification")
 		if !ok {
@@ -854,7 +933,13 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 		)
 	})
 	routerapi.Any("/admin/manage/medialists/form/:prefix/:configv", func(ctx *gin.Context) {
-		prefix := logger.JoinStrings("media_", ctx.Param("prefix"), "_", ctx.Param("configv"), "_lists")
+		prefix := logger.JoinStrings(
+			"media_",
+			ctx.Param("prefix"),
+			"_",
+			ctx.Param("configv"),
+			"_lists",
+		)
 
 		idx, ok := nextRowIndexFromForm(ctx, logger.JoinStrings(prefix, "_"), "_Name")
 		if !ok {
@@ -964,7 +1049,13 @@ func AddWebRoutes(routerapi *gin.RouterGroup) {
 		if form == nil {
 			ctx.String(
 				http.StatusOK,
-				logger.JoinStrings("<div class='alert alert-warning'>Configuration not found: ", configType, "/", configName, "</div>"),
+				logger.JoinStrings(
+					"<div class='alert alert-warning'>Configuration not found: ",
+					configType,
+					"/",
+					configName,
+					"</div>",
+				),
 			)
 
 			return
@@ -1264,6 +1355,7 @@ func AddClientRoutes(router *gin.Engine) {
 		http.MethodGet, http.MethodHead, http.MethodPut, http.MethodPost, http.MethodDelete,
 		"PROPFIND", "PROPPATCH", "MKCOL", "COPY", "MOVE", "LOCK", "UNLOCK",
 	}
+
 	for entryIndex := range entries {
 		m := entries[entryIndex]
 		dav.Handle(m, "", HandleWebDAV)

@@ -27,6 +27,7 @@ func renderAPIEndpointsSection(id, title string, endpoints []apiEndpointDoc) gom
 	items := make([]gomponents.Node, 0, len(endpoints))
 	for endpointIndex := range endpoints {
 		e := endpoints[endpointIndex]
+
 		items = append(
 			items,
 			html.Li(gomponents.Text(logger.JoinStrings(e.Method, " ", e.Path, " - ", e.Desc))),

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/downloader"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/scanner"
 )
 
 // Wanted games: searched on the group's indexers (by title, in its search
@@ -78,6 +80,7 @@ var platformWords = map[string][]string{
 	"3do":    {"3do"},
 	"arcade": {"mame", "arcade", "fbneo"},
 	"pce":    {"pce", "pc engine", "turbografx", "tg16"},
+	"pcfx":   {"pcfx", "pc fx"},
 	"ngp": {
 		"ngp",
 		"neo geo pocket",
@@ -89,10 +92,13 @@ var platformWords = map[string][]string{
 		"c64",
 		"commodore 64",
 	},
-	"dos":     {"dos", "msdos"},
-	"windows": {"pc", "windows", "win", "gog", "steam", "repack"},
-	"msx":     {"msx"},
-	"vectrex": {"vectrex"},
+	"dos":      {"dos", "msdos"},
+	"windows":  {"pc", "windows", "win", "gog", "steam", "repack"},
+	"msx":      {"msx"},
+	"vectrex":  {"vectrex"},
+	"odyssey2": {"odyssey2", "odyssey 2", "videopac"},
+	"doom":     {"wad", "wads", "pwad"},
+	"scummvm":  {"scummvm"},
 	// Download-only consoles: the names scene releases use.
 	"dreamcast":  {"dreamcast", "dc"},
 	"gc":         {"ngc", "gamecube", "gc"},
@@ -164,6 +170,37 @@ func titleWords(title string) []string {
 	return out
 }
 
+// sequelNumbers follow a title in the name of a sequel.
+var sequelNumbers = []string{"ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"}
+
+// sequelRelease: the release names the title followed by a sequel number
+// ("Doom 3", "Doom II" for the wanted "Doom"). A year (four digits) is no
+// sequel number.
+func sequelRelease(words, title []string) bool {
+	if len(title) == 0 {
+		return false
+	}
+
+	for start := 0; start+len(title) < len(words); start++ {
+		if !slices.Equal(words[start:start+len(title)], title) {
+			continue
+		}
+
+		next := words[start+len(title)]
+		if slices.Contains(sequelNumbers, next) {
+			return true
+		}
+
+		if len(next) <= 2 && strings.Trim(next, "0123456789") == "" {
+			return true
+		}
+
+		return false
+	}
+
+	return false
+}
+
 // ReleaseScore rates a release for a wanted game: <0 it doesn't fit, else
 // higher is better (the platform named, few extra words).
 func ReleaseScore(w *database.GameWanted, nzb *apiexternal_v2.Nzb) int {
@@ -177,11 +214,20 @@ func ReleaseScore(w *database.GameWanted, nzb *apiexternal_v2.Nzb) int {
 		}
 	}
 
+	if sequelRelease(words, releaseWords(w.Title)) {
+		return -1
+	}
+
 	wanted := logger.JoinStringsSep(titleWords(w.Title), " ")
 	values := rejectWords
+
 	for valueIndex := range values {
 		r := values[valueIndex]
-		if slices.Contains(words, r) && !strings.Contains(logger.JoinStrings(" ", wanted, " "), logger.JoinStrings(" ", r, " ")) {
+		if slices.Contains(words, r) &&
+			!strings.Contains(
+				logger.JoinStrings(" ", wanted, " "),
+				logger.JoinStrings(" ", r, " "),
+			) {
 			return -1
 		}
 	}
@@ -200,7 +246,7 @@ func ReleaseScore(w *database.GameWanted, nzb *apiexternal_v2.Nzb) int {
 	}
 
 	score := 100 - (len(words) - len(titleWords(w.Title)))
-	if w.Year > 0 && slices.Contains(words, fmt.Sprint(w.Year)) {
+	if w.Year > 0 && slices.Contains(words, strconv.Itoa(w.Year)) {
 		score += 5
 	}
 
@@ -214,6 +260,7 @@ func SearchWanted(ctx context.Context, onlyID uint, group string) {
 	items := database.GameWantedByStatus(new(database.GameWantedOpen))
 	for itemIndex := range items {
 		w := items[itemIndex]
+
 		if ctx.Err() != nil {
 			return
 		}
@@ -258,7 +305,19 @@ func searchOne(ctx context.Context, w *database.GameWanted) {
 	}
 
 	if !g.CfgQuality.WantsSystem(w.System) {
-		w.Message = logger.JoinStrings("the system ", w.System, " is not in wanted_system of the quality profile ", g.CfgQuality.Name)
+		w.Message = logger.JoinStrings(
+			"the system ",
+			w.System,
+			" is not in wanted_system of the quality profile ",
+			g.CfgQuality.Name,
+		)
+		database.SetGameWanted(w, true)
+
+		return
+	}
+
+	if have, _ := CollectionKnows(&w.MediaGroup, &w.System)(w.IgdbID, w.Title); have {
+		w.Status, w.Message = database.GameWantedDone, "already in the collection"
 		database.SetGameWanted(w, true)
 
 		return
@@ -326,7 +385,10 @@ func sendRelease(
 	}
 
 	if dl.DlType == "drone" && dronePath == "" {
-		w.Message = logger.JoinStrings("the indexer of the quality profile has no template_path_nzb for ", dl.Name)
+		w.Message = logger.JoinStrings(
+			"the indexer of the quality profile has no template_path_nzb for ",
+			dl.Name,
+		)
 		database.SetGameWanted(w, true)
 
 		return
@@ -347,7 +409,10 @@ func sendRelease(
 		return
 	}
 
-	w.Status, w.ReleaseTitle, w.DownloadID, w.Message = database.GameWantedDownloading, nzb.NZB.Title, id, logger.JoinStrings("sent to ", dl.Name)
+	w.Status, w.ReleaseTitle, w.DownloadID, w.Message = database.GameWantedDownloading, nzb.NZB.Title, id, logger.JoinStrings(
+		"sent to ",
+		dl.Name,
+	)
 	database.SetGameWanted(w, true)
 	logger.Logtype("info", 0).
 		Str("game", w.Title).
@@ -488,6 +553,10 @@ func DownloadGameRelease(
 		return errors.New("the wanted game could not be stored")
 	}
 
+	if stored.Status == database.GameWantedDownloading {
+		return fmt.Errorf("the game is being downloaded already: %s", stored.ReleaseTitle)
+	}
+
 	nzb := &apiexternal_v2.Nzbwithprio{NZB: apiexternal_v2.Nzb{
 		Title:       r.Title,
 		DownloadURL: r.DownloadURL,
@@ -573,6 +642,7 @@ func ImportFinished(ctx context.Context) {
 	items := database.GameWantedByStatus(new(database.GameWantedDownloading))
 	for itemIndex := range items {
 		w := items[itemIndex]
+
 		if ctx.Err() != nil {
 			return
 		}
@@ -593,7 +663,14 @@ func ImportFinished(ctx context.Context) {
 			continue
 		}
 
+		end, ok := scanner.BeginFileOperation()
+		if !ok {
+			return
+		}
+
 		dest, err := importDownload(g, &w, src)
+
+		end()
 		if err != nil {
 			w.Message = logger.JoinStrings("moving the download failed: ", err.Error())
 			database.SetGameWanted(&w, false)
@@ -638,6 +715,7 @@ func findDownload(dir, release string) string {
 	for entryIndex := range entries {
 		e := entries[entryIndex]
 		name := e.Name()
+
 		if !e.IsDir() {
 			name = strings.TrimSuffix(name, filepath.Ext(name))
 		}
@@ -668,7 +746,7 @@ func stable(path string) bool {
 			return fs.SkipAll
 		}
 
-		if info, err := d.Info(); err == nil && time.Since(info.ModTime()) < stableAge {
+		if info, err := d.Info(); err == nil && logger.ModifiedWithin(info.ModTime(), stableAge) {
 			ok = false
 			return fs.SkipAll
 		}
@@ -857,9 +935,24 @@ func importDownload(g *config.MediaTypeConfig, w *database.GameWanted, src strin
 			return "", err
 		}
 
+		targets := make([]string, len(files))
+		for fileIndex := range files {
+			rel, err := filepath.Rel(src, files[fileIndex])
+			if err != nil {
+				return "", err
+			}
+
+			targets[fileIndex] = filepath.Join(dest, rel)
+		}
+
+		if err := noneExists(targets); err != nil {
+			return "", err
+		}
+
 		items := files
 		for itemIndex := range items {
 			f := items[itemIndex]
+
 			rel, err := filepath.Rel(src, f)
 			if err != nil {
 				return "", err
@@ -879,15 +972,25 @@ func importDownload(g *config.MediaTypeConfig, w *database.GameWanted, src strin
 		return dest, nil
 	}
 
-	values := files
-	for valueIndex := range values {
-		f := values[valueIndex]
-		name := filepath.Base(f)
+	targets := make([]string, len(files))
+	for fileIndex := range files {
+		name := filepath.Base(files[fileIndex])
 		if len(files) == 1 {
-			name = named(f)
+			name = named(files[fileIndex])
 		}
 
-		if err := place(f, filepath.Join(dest, name)); err != nil {
+		targets[fileIndex] = filepath.Join(dest, name)
+	}
+
+	// Checked before the first move: a target that exists would otherwise
+	// stop the import halfway, with the files moved so far out of the
+	// download, so the next run can't find the release complete.
+	if err := noneExists(targets); err != nil {
+		return "", err
+	}
+
+	for fileIndex := range files {
+		if err := place(files[fileIndex], targets[fileIndex]); err != nil {
 			return "", err
 		}
 	}
@@ -895,6 +998,26 @@ func importDownload(g *config.MediaTypeConfig, w *database.GameWanted, src strin
 	_ = os.RemoveAll(src)
 
 	return dest, nil
+}
+
+// noneExists fails on the first target that exists already, or on two
+// files of the download that would get the same name.
+func noneExists(targets []string) error {
+	seen := make(map[string]bool, len(targets))
+	for targetIndex := range targets {
+		t := targets[targetIndex]
+		if seen[t] {
+			return fmt.Errorf("two files would be moved to %s", t)
+		}
+
+		seen[t] = true
+
+		if _, err := os.Stat(t); err == nil {
+			return fmt.Errorf("%s exists already", t)
+		}
+	}
+
+	return nil
 }
 
 // releaseJunk are the files of a release that aren't the game.
@@ -995,16 +1118,24 @@ func zipFolder(dir, target string) error {
 // CollectionKnows reports for found games (Add Media's IGDB search) whether
 // a group already has them on a system: a file of the game (by IGDB ID, or
 // by title, as file names give it) or a wanted entry.
-func CollectionKnows(group *string, system *string) func(igdbID uint, name string) (have, wanted bool) {
+func CollectionKnows(
+	group *string,
+	system *string,
+) func(igdbID uint, name string) (have, wanted bool) {
 	type row struct {
 		Title  string `db:"title"`
 		IgdbID uint   `db:"igdb_id"`
 	}
 
-	haveIDs, haveTitles := map[uint]bool{}, map[string]bool{}
+	haveIDs, haveTitles := make(map[uint]bool), make(map[string]bool)
 
-	items := database.StructscanT[row](false, 0,
-		"select distinct title, igdb_id from games where media_group = ? collate nocase and system = ?", group, system)
+	items := database.StructscanT[row](
+		false,
+		0,
+		"select distinct title, igdb_id from games where media_group = ? collate nocase and system = ?",
+		group,
+		system,
+	)
 	for itemIndex := range items {
 		r := items[itemIndex]
 		if r.IgdbID > 0 {
@@ -1014,10 +1145,15 @@ func CollectionKnows(group *string, system *string) func(igdbID uint, name strin
 		haveTitles[matchKey(r.Title)] = true
 	}
 
-	wantedIDs, wantedTitles := map[uint]bool{}, map[string]bool{}
+	wantedIDs, wantedTitles := make(map[uint]bool), make(map[string]bool)
 
-	values := database.StructscanT[row](false, 0,
-		"select title, igdb_id from game_wanted where media_group = ? collate nocase and system = ?", group, system)
+	values := database.StructscanT[row](
+		false,
+		0,
+		"select title, igdb_id from game_wanted where media_group = ? collate nocase and system = ?",
+		group,
+		system,
+	)
 	for valueIndex := range values {
 		r := values[valueIndex]
 		if r.IgdbID > 0 {

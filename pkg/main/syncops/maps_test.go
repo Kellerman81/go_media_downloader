@@ -2,6 +2,7 @@ package syncops
 
 import (
 	"fmt"
+	"hash/fnv"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -55,8 +56,8 @@ func TestModifyInPlaceConcurrentRead(t *testing.T) {
 }
 
 func TestUpdateValMissingKeyIsNoop(t *testing.T) {
-	sm := NewSyncMap[[]string](1)
-	if sm.UpdateVal("gone", []string{"x"}) || sm.Check("gone") {
+	sm := NewSyncMap[[]uint64](1)
+	if sm.UpdateVal("gone", hs("x")) || sm.Check("gone") {
 		t.Fatal("SyncMap.UpdateVal created a missing key")
 	}
 
@@ -78,8 +79,8 @@ func TestUpdateValMissingKeyIsNoop(t *testing.T) {
 }
 
 func TestUpdateExpireOnKeyWithoutExpiry(t *testing.T) {
-	sm := NewSyncMap[[]string](1)
-	AtomicAppendToStringSlice(sm, "k", "v") // created with expires == 0
+	sm := NewSyncMap[[]uint64](1)
+	AtomicAppendToHashSlice(sm, "k", h("v")) // created with expires == 0
 
 	past := time.Now().Add(-time.Minute).UnixNano()
 	sm.UpdateExpire("k", past)
@@ -90,28 +91,28 @@ func TestUpdateExpireOnKeyWithoutExpiry(t *testing.T) {
 }
 
 func TestCheckExpiresResult(t *testing.T) {
-	sm := NewSyncMap[[]string](2)
+	sm := NewSyncMap[[]uint64](2)
 	if !sm.CheckExpires("missing", false, 0) {
 		t.Fatal("CheckExpires should report a missing key as expired")
 	}
 
-	sm.Add("old", []string{"a"}, time.Now().Add(-time.Minute).UnixNano(), false, 0)
-	sm.Add("new", []string{"b"}, time.Now().Add(time.Hour).UnixNano(), false, 0)
+	sm.Add("old", hs("a"), time.Now().Add(-time.Minute).UnixNano(), false, 0)
+	sm.Add("new", hs("b"), time.Now().Add(time.Hour).UnixNano(), false, 0)
 
 	freshManager(t)
-	RegisterSyncMap(MapTypeString, sm)
+	RegisterSyncMap(MapTypeHash, sm)
 
-	if !QueueSyncMapCheckExpires(MapTypeString, "old", false, 1) {
+	if !QueueSyncMapCheckExpires(MapTypeHash, "old", false, 1) {
 		t.Fatal("QueueSyncMapCheckExpires did not report the expired key")
 	}
 
-	if QueueSyncMapCheckExpires(MapTypeString, "new", false, 1) {
+	if QueueSyncMapCheckExpires(MapTypeHash, "new", false, 1) {
 		t.Fatal("QueueSyncMapCheckExpires reported a live key as expired")
 	}
 
 	// extend=true: reported expired once, then extended.
-	if !QueueSyncMapCheckExpires(MapTypeString, "old", true, 1) ||
-		QueueSyncMapCheckExpires(MapTypeString, "old", true, 1) {
+	if !QueueSyncMapCheckExpires(MapTypeHash, "old", true, 1) ||
+		QueueSyncMapCheckExpires(MapTypeHash, "old", true, 1) {
 		t.Fatal("QueueSyncMapCheckExpires extend did not extend the expiry")
 	}
 }
@@ -132,17 +133,17 @@ func TestDeleteIfMatch(t *testing.T) {
 func TestQueueDeleteFuncs(t *testing.T) {
 	freshManager(t)
 
-	sm := NewSyncMap[[]string](4)
-	RegisterSyncMap(MapTypeString, sm)
+	sm := NewSyncMap[[]uint64](4)
+	RegisterSyncMap(MapTypeHash, sm)
 
 	past := time.Now().Add(-time.Hour).UnixNano()
 	future := time.Now().Add(time.Hour).UnixNano()
 
 	sm.Add("empty", nil, future, false, 0)
-	sm.Add("full", []string{"x"}, past, false, 0)
-	sm.Add("keep", []string{"y"}, future, false, 0)
+	sm.Add("full", hs("x"), past, false, 0)
+	sm.Add("keep", hs("y"), future, false, 0)
 
-	if !QueueSyncMapDeleteFunc(MapTypeString, func(v []string) bool { return len(v) == 0 }) {
+	if !QueueSyncMapDeleteFunc(MapTypeHash, func(v []uint64) bool { return len(v) == 0 }) {
 		t.Fatal("DeleteFunc reported failure")
 	}
 
@@ -151,7 +152,7 @@ func TestQueueDeleteFuncs(t *testing.T) {
 	}
 
 	now := time.Now().UnixNano()
-	if !QueueSyncMapDeleteFuncExpires(MapTypeString, func(exp int64) bool { return exp < now }) {
+	if !QueueSyncMapDeleteFuncExpires(MapTypeHash, func(exp int64) bool { return exp < now }) {
 		t.Fatal("DeleteFuncExpires reported failure")
 	}
 
@@ -160,8 +161,8 @@ func TestQueueDeleteFuncs(t *testing.T) {
 	}
 
 	// A filter of the wrong type is rejected instead of panicking.
-	if QueueSyncMapDeleteFunc(MapTypeString, func(string) bool { return true }) ||
-		QueueSyncMapDeleteFuncExpires(MapTypeString, func(int) bool { return true }) {
+	if QueueSyncMapDeleteFunc(MapTypeHash, func(string) bool { return true }) ||
+		QueueSyncMapDeleteFuncExpires(MapTypeHash, func(int) bool { return true }) {
 		t.Error("wrongly typed filter reported success")
 	}
 
@@ -238,15 +239,15 @@ func TestSyncMapOperations(t *testing.T) {
 	defer Shutdown()
 
 	// Create test SyncMaps
-	stringMap := NewSyncMap[[]string](10)
+	stringMap := NewSyncMap[[]uint64](10)
 
 	// Register the maps
-	RegisterSyncMap(MapTypeString, stringMap)
+	RegisterSyncMap(MapTypeHash, stringMap)
 
 	// Test SyncMap Add operation
-	testStrings := []string{"test1", "test2", "test3"}
+	testStrings := hs("test1", "test2", "test3")
 	QueueSyncMapAdd(
-		MapTypeString,
+		MapTypeHash,
 		"testkey",
 		testStrings,
 		time.Now().Unix()+3600,
@@ -255,19 +256,19 @@ func TestSyncMapOperations(t *testing.T) {
 	)
 
 	// Test UpdateVal operation
-	newStrings := []string{"updated1", "updated2"}
-	QueueSyncMapUpdateVal(MapTypeString, "testkey", newStrings)
+	newStrings := hs("updated1", "updated2")
+	QueueSyncMapUpdateVal(MapTypeHash, "testkey", newStrings)
 
 	// Test UpdateExpire operation
 	newExpire := time.Now().Unix() + 7200
-	QueueSyncMapUpdateExpire(MapTypeString, "testkey", newExpire)
+	QueueSyncMapUpdateExpire(MapTypeHash, "testkey", newExpire)
 
 	// Test UpdateLastscan operation
 	newLastscan := time.Now().Unix()
-	QueueSyncMapUpdateLastscan(MapTypeString, "testkey", newLastscan)
+	QueueSyncMapUpdateLastscan(MapTypeHash, "testkey", newLastscan)
 
 	// Test Delete operation
-	QueueSyncMapDelete(MapTypeString, "testkey")
+	QueueSyncMapDelete(MapTypeHash, "testkey")
 }
 
 // TestAddIfAbsent verifies the atomic check-then-add semantics importfeed relies on.
@@ -300,10 +301,10 @@ func TestSyncOpsDebug(t *testing.T) {
 
 	// Test 1: Test SyncMap directly
 	t.Run("DirectSyncMapTest", func(t *testing.T) {
-		stringMap := NewSyncMap[[]string](10)
+		stringMap := NewSyncMap[[]uint64](10)
 
 		// Test direct Add (bypassing queue system)
-		testData := []string{"direct1", "direct2"}
+		testData := hs("direct1", "direct2")
 		stringMap.Add("direct_key", testData, time.Now().Unix()+3600, false, time.Now().Unix())
 
 		// Verify it exists
@@ -313,7 +314,7 @@ func TestSyncOpsDebug(t *testing.T) {
 
 		// Verify content
 		retrieved := stringMap.GetVal("direct_key")
-		if len(retrieved) != 2 || retrieved[0] != "direct1" || retrieved[1] != "direct2" {
+		if len(retrieved) != 2 || retrieved[0] != h("direct1") || retrieved[1] != h("direct2") {
 			t.Errorf("Direct Add content mismatch: expected [direct1, direct2], got %v", retrieved)
 		}
 
@@ -359,14 +360,14 @@ func TestSyncOpsDebug(t *testing.T) {
 
 	// Test 3: Test queued operations with registration
 	t.Run("QueuedOperationsTest", func(t *testing.T) {
-		stringMap := NewSyncMap[[]string](10)
-		RegisterSyncMap(MapTypeString, stringMap)
+		stringMap := NewSyncMap[[]uint64](10)
+		RegisterSyncMap(MapTypeHash, stringMap)
 
-		testData := []string{"queued1", "queued2"}
+		testData := hs("queued1", "queued2")
 
 		// Queue Add operation
 		QueueSyncMapAdd(
-			MapTypeString,
+			MapTypeHash,
 			"queued_key",
 			testData,
 			time.Now().Unix()+3600,
@@ -381,12 +382,12 @@ func TestSyncOpsDebug(t *testing.T) {
 
 		// Verify content
 		retrieved := stringMap.GetVal("queued_key")
-		if len(retrieved) != 2 || retrieved[0] != "queued1" || retrieved[1] != "queued2" {
+		if len(retrieved) != 2 || retrieved[0] != h("queued1") || retrieved[1] != h("queued2") {
 			t.Errorf("Queued Add content mismatch: expected [queued1, queued2], got %v", retrieved)
 		}
 
 		// Queue Delete operation
-		QueueSyncMapDelete(MapTypeString, "queued_key")
+		QueueSyncMapDelete(MapTypeHash, "queued_key")
 
 		// Verify it's deleted
 		if stringMap.Check("queued_key") {
@@ -547,7 +548,14 @@ func TestSyncMapUintRaceConditions(t *testing.T) {
 
 		// Pre-populate
 		for iteration8 := range uint32(100) {
-			sm.Add(iteration8, TestData{ID: iteration8, Name: fmt.Sprintf("item_%d", iteration8), Value: int64(iteration8)})
+			sm.Add(
+				iteration8,
+				TestData{
+					ID:    iteration8,
+					Name:  fmt.Sprintf("item_%d", iteration8),
+					Value: int64(iteration8),
+				},
+			)
 		}
 
 		var wg sync.WaitGroup
@@ -591,7 +599,14 @@ func TestSyncMapUintAdvancedOperations(t *testing.T) {
 
 		// Pre-populate
 		for iteration := range uint32(50) {
-			sm.Add(iteration, TestData{ID: iteration, Name: fmt.Sprintf("item_%d", iteration), Value: int64(iteration)})
+			sm.Add(
+				iteration,
+				TestData{
+					ID:    iteration,
+					Name:  fmt.Sprintf("item_%d", iteration),
+					Value: int64(iteration),
+				},
+			)
 		}
 
 		var wg sync.WaitGroup
@@ -630,7 +645,14 @@ func TestSyncMapUintAdvancedOperations(t *testing.T) {
 
 		// Pre-populate
 		for iteration4 := range uint32(100) {
-			sm.Add(iteration4, TestData{ID: iteration4, Name: fmt.Sprintf("item_%d", iteration4), Value: int64(iteration4 % 10)})
+			sm.Add(
+				iteration4,
+				TestData{
+					ID:    iteration4,
+					Name:  fmt.Sprintf("item_%d", iteration4),
+					Value: int64(iteration4 % 10),
+				},
+			)
 		}
 
 		var wg sync.WaitGroup
@@ -670,7 +692,14 @@ func TestSyncMapUintAdvancedOperations(t *testing.T) {
 
 		// Pre-populate
 		for iteration7 := range uint32(100) {
-			sm.Add(iteration7, TestData{ID: iteration7, Name: fmt.Sprintf("item_%d", iteration7), Value: int64(iteration7 % 20)})
+			sm.Add(
+				iteration7,
+				TestData{
+					ID:    iteration7,
+					Name:  fmt.Sprintf("item_%d", iteration7),
+					Value: int64(iteration7 % 20),
+				},
+			)
 		}
 
 		var wg sync.WaitGroup
@@ -714,7 +743,14 @@ func TestSyncMapUintAdvancedOperations(t *testing.T) {
 
 		// Pre-populate
 		for iteration12 := range uint32(50) {
-			sm.Add(iteration12, TestData{ID: iteration12, Name: fmt.Sprintf("special_%d", iteration12%5), Value: int64(iteration12)})
+			sm.Add(
+				iteration12,
+				TestData{
+					ID:    iteration12,
+					Name:  fmt.Sprintf("special_%d", iteration12%5),
+					Value: int64(iteration12),
+				},
+			)
 		}
 
 		var wg sync.WaitGroup
@@ -834,7 +870,14 @@ func BenchmarkSyncMapUintConcurrency(b *testing.B) {
 
 	// Pre-populate
 	for iteration := range uint32(1000) {
-		sm.Add(iteration, TestData{ID: iteration, Name: fmt.Sprintf("bench_%d", iteration), Value: int64(iteration)})
+		sm.Add(
+			iteration,
+			TestData{
+				ID:    iteration,
+				Name:  fmt.Sprintf("bench_%d", iteration),
+				Value: int64(iteration),
+			},
+		)
 	}
 
 	b.RunParallel(func(pb *testing.PB) {
@@ -859,4 +902,22 @@ func BenchmarkSyncMapUintConcurrency(b *testing.B) {
 			i++
 		}
 	})
+}
+
+// h stands in for the database cache's string hash.
+func h(s string) uint64 {
+	f := fnv.New64a()
+	f.Write([]byte(s))
+
+	return f.Sum64()
+}
+
+// hs hashes each string.
+func hs(v ...string) []uint64 {
+	out := make([]uint64, len(v))
+	for i := range v {
+		out[i] = h(v[i])
+	}
+
+	return out
 }

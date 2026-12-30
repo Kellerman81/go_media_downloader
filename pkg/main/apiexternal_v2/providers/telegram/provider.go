@@ -7,6 +7,7 @@ import (
 	"errors"
 	"html"
 	"net/http"
+	"unicode/utf8"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/base"
@@ -25,7 +26,10 @@ type Provider struct {
 func NewProvider(botToken, chatID string) *Provider {
 	return &Provider{
 		BaseClient: base.NewBaseClient(
-			base.ServiceConfig("telegram", logger.JoinStrings("https://api.telegram.org/bot", botToken)),
+			base.ServiceConfig(
+				"telegram",
+				logger.JoinStrings("https://api.telegram.org/bot", botToken),
+			),
 		),
 		chatID: chatID,
 	}
@@ -50,11 +54,18 @@ func (r *apiResponse) err() error {
 	return errors.New(logger.JoinStrings("telegram: ", r.Description))
 }
 
-// messageText is the HTML text of a notification.
+// maxText is Telegram's limit for a message's text (after its HTML tags are
+// read); a longer one is refused with "message is too long".
+const maxText = 4096
+
+// messageText is the HTML text of a notification, cut to maxText.
 func messageText(title, message string) string {
 	if title == "" {
-		return html.EscapeString(message)
+		return html.EscapeString(apiexternal_v2.TruncateRunes(message, maxText))
 	}
+
+	title = apiexternal_v2.TruncateRunes(title, 256)
+	message = apiexternal_v2.TruncateRunes(message, maxText-utf8.RuneCountInString(title)-1)
 
 	return logger.JoinStrings("<b>", html.EscapeString(title), "</b>\n", html.EscapeString(message))
 }

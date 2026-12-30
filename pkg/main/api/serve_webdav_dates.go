@@ -78,7 +78,10 @@ func davRequestMtime(c *gin.Context) time.Time {
 	}
 
 	c.Header("X-OC-MTime", "accepted")
-	c.Set(logger.RequestNoteKey, logger.JoinStrings("file date ", t.UTC().Format(time.RFC3339), " (X-OC-Mtime)"))
+	c.Set(
+		logger.RequestNoteKey,
+		logger.JoinStrings("file date ", t.UTC().Format(time.RFC3339), " (X-OC-Mtime)"),
+	)
 
 	return t
 }
@@ -115,7 +118,7 @@ func davDateDuplicate(target, dup string, t time.Time) {
 	davRememberSaved(target, davSaved{file: dup, earlierOnly: true})
 
 	if davSetEarlierMtime(dup, t) {
-		davDateChanged(&dup)
+		davDateChanged(new(dup))
 	}
 }
 
@@ -153,6 +156,7 @@ func davRememberSavedAs(target, file string) {
 
 func davRememberSaved(target string, saved davSaved) {
 	now := time.Now()
+
 	saved.at = now
 
 	davSavedAs.Lock()
@@ -208,15 +212,21 @@ func (u *davPropertyUpdate) davProps() ([]xml.Name, time.Time) {
 	collect := func(props []davPatchProp, set bool) {
 		for propIndex := range props {
 			p := &props[propIndex]
-			if p.XMLName.Local == "prop" && p.XMLName.Space == "DAV:" {
-				for innerIndex := range p.Inner {
-					in := &p.Inner[innerIndex]
-					names = append(names, in.XMLName)
+			if p.XMLName.Local != "prop" || p.XMLName.Space != "DAV:" {
+				continue
+			}
 
-					if t, ok := davParseDate(in.Value); set && ok && davDateProps[in.XMLName.Local] &&
-						(date.IsZero() || t.Before(date)) {
-						date = t
-					}
+			for innerIndex := range p.Inner {
+				in := &p.Inner[innerIndex]
+
+				names = append(names, in.XMLName)
+
+				if t, ok := davParseDate(
+					in.Value,
+				); set && ok &&
+					davDateProps[in.XMLName.Local] &&
+					(date.IsZero() || t.Before(date)) {
+					date = t
 				}
 			}
 		}
@@ -250,6 +260,7 @@ func davProppatchDate(c *gin.Context, fsys *davFS, name string) bool {
 	}
 
 	var u davPropertyUpdate
+
 	if xml.Unmarshal(body, &u) != nil {
 		c.Request.Body = io.NopCloser(strings.NewReader(string(body)))
 
@@ -258,7 +269,10 @@ func davProppatchDate(c *gin.Context, fsys *davFS, name string) bool {
 
 	names, date := u.davProps()
 	if date.IsZero() {
-		c.Set(logger.RequestNoteKey, logger.JoinStrings("PROPPATCH without a file date: ", u.davPropValues()))
+		c.Set(
+			logger.RequestNoteKey,
+			logger.JoinStrings("PROPPATCH without a file date: ", u.davPropValues()),
+		)
 
 		// An upload skipped as a copy (its date, if any, came with the PUT)
 		// has no file of its own for the WebDAV handler: acknowledged here.
@@ -280,13 +294,17 @@ func davProppatchDate(c *gin.Context, fsys *davFS, name string) bool {
 		return true
 	}
 
-	c.Set(logger.RequestNoteKey, logger.JoinStrings("file date ", date.UTC().Format(time.RFC3339), " (PROPPATCH)"))
+	c.Set(
+		logger.RequestNoteKey,
+		logger.JoinStrings("file date ", date.UTC().Format(time.RFC3339), " (PROPPATCH)"),
+	)
 
 	switch {
 	case saved.earlierOnly:
 		if davSetEarlierMtime(saved.file, date) {
 			davDateChanged(&saved.file)
 		}
+
 	default:
 		davSetMtime(saved.file, date)
 		davDateChanged(&saved.file)
@@ -299,10 +317,12 @@ func davProppatchDate(c *gin.Context, fsys *davFS, name string) bool {
 
 // davProppatchOK acknowledges the properties of a PROPPATCH.
 func davProppatchOK(c *gin.Context, names []xml.Name) {
-
 	var b strings.Builder
 
-	b.WriteString(`<?xml version="1.0" encoding="utf-8"?><D:multistatus xmlns:D="DAV:"><D:response><D:href>`)
+	b.WriteString(
+		`<?xml version="1.0" encoding="utf-8"?><D:multistatus xmlns:D="DAV:"><D:response><D:href>`,
+	)
+
 	_ = xml.EscapeText(&b, []byte((&url.URL{Path: c.Request.URL.Path}).EscapedPath()))
 	b.WriteString(`</D:href><D:propstat><D:prop>`)
 
@@ -310,6 +330,7 @@ func davProppatchOK(c *gin.Context, names []xml.Name) {
 		n := &names[nameIndex]
 		if n.Space == "" {
 			b.WriteString(`<`)
+
 			_ = xml.EscapeText(&b, []byte(n.Local))
 			b.WriteString(`/>`)
 
@@ -317,13 +338,17 @@ func davProppatchOK(c *gin.Context, names []xml.Name) {
 		}
 
 		b.WriteString(`<x:`)
+
 		_ = xml.EscapeText(&b, []byte(n.Local))
 		b.WriteString(` xmlns:x="`)
+
 		_ = xml.EscapeText(&b, []byte(n.Space))
 		b.WriteString(`"/>`)
 	}
 
-	b.WriteString(`</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`)
+	b.WriteString(
+		`</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`,
+	)
 
 	c.Data(http.StatusMultiStatus, "application/xml; charset=utf-8", []byte(b.String()))
 }
@@ -348,7 +373,16 @@ func (u *davPropertyUpdate) davPropValues() string {
 					value = value[:64]
 				}
 
-				parts = append(parts, logger.JoinStrings(in.XMLName.Space, " ", in.XMLName.Local, "=", strconv.Quote(value)))
+				parts = append(
+					parts,
+					logger.JoinStrings(
+						in.XMLName.Space,
+						" ",
+						in.XMLName.Local,
+						"=",
+						strconv.Quote(value),
+					),
+				)
 			}
 		}
 	}

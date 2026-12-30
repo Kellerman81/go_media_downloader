@@ -75,9 +75,9 @@ func (p *Provider) DownloadStates(
 			state, progress = apiexternal_v2.DownloadCompleted, 100
 		}
 
-		out[apiexternal_v2.NormalizeDownloadID(f[0].str())] = apiexternal_v2.DownloadState{
+		apiexternal_v2.PutState(out, f[0].str(), apiexternal_v2.DownloadState{
 			Name: f[1].str(), State: state, Progress: progress, Message: f[5].str(),
-		}
+		})
 	}
 
 	return out, nil

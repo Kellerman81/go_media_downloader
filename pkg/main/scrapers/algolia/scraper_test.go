@@ -326,7 +326,12 @@ func TestAlgoliaIntegration(t *testing.T) {
 			_, err := time.Parse("2006-01-02", hit.ReleaseDate)
 			if err != nil {
 				invalidDates++
-				t.Logf("Hit %d (%s) has invalid date format: %s", hitIndex2, hit.Title, hit.ReleaseDate)
+				t.Logf(
+					"Hit %d (%s) has invalid date format: %s",
+					hitIndex2,
+					hit.Title,
+					hit.ReleaseDate,
+				)
 				continue
 			}
 
@@ -334,7 +339,12 @@ func TestAlgoliaIntegration(t *testing.T) {
 			identifier := hit.ReleaseDate[2:]
 
 			if len(identifier) < 8 {
-				t.Errorf("Hit %d (%s) generates invalid identifier: %s", hitIndex2, hit.Title, identifier)
+				t.Errorf(
+					"Hit %d (%s) generates invalid identifier: %s",
+					hitIndex2,
+					hit.Title,
+					identifier,
+				)
 				continue
 			}
 

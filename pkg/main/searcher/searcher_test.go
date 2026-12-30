@@ -205,7 +205,12 @@ func TestSortAcceptedByPriority(t *testing.T) {
 	want := []string{"high-a", "high-b", "mid", "low"}
 	for wantIndex := range want {
 		if accepted[wantIndex].NZB.Title != want[wantIndex] {
-			t.Fatalf("index %d: got %q, want %q", wantIndex, accepted[wantIndex].NZB.Title, want[wantIndex])
+			t.Fatalf(
+				"index %d: got %q, want %q",
+				wantIndex,
+				accepted[wantIndex].NZB.Title,
+				want[wantIndex],
+			)
 		}
 	}
 
@@ -223,7 +228,12 @@ func TestSortAcceptedByPriority(t *testing.T) {
 	wList := []string{"s2026e39-high", "s2026e39-low", "by-title"}
 	for elementIndex := range wList {
 		if accepted[elementIndex].NZB.Title != wList[elementIndex] {
-			t.Fatalf("title matched, index %d: got %q, want %q", elementIndex, accepted[elementIndex].NZB.Title, wList[elementIndex])
+			t.Fatalf(
+				"title matched, index %d: got %q, want %q",
+				elementIndex,
+				accepted[elementIndex].NZB.Title,
+				wList[elementIndex],
+			)
 		}
 	}
 }
@@ -476,8 +486,16 @@ func TestPreferProtocol(t *testing.T) {
 
 	wantList := []bool{false, true, true, false}
 	for elementIndex := range wantList {
-		if _, wait := s.waitForProtocol(&s.Accepted[elementIndex], q); wait != wantList[elementIndex] {
-			t.Errorf("%s: wait %t, want %t", s.Accepted[elementIndex].NZB.Title, wait, wantList[elementIndex])
+		if _, wait := s.waitForProtocol(
+			&s.Accepted[elementIndex],
+			q,
+		); wait != wantList[elementIndex] {
+			t.Errorf(
+				"%s: wait %t, want %t",
+				s.Accepted[elementIndex].NZB.Title,
+				wait,
+				wantList[elementIndex],
+			)
 		}
 	}
 
@@ -672,10 +690,36 @@ func TestIDSearchFallback(t *testing.T) {
 		title, alt bool
 	}{
 		{config.QualityConfig{SearchForTitleIfEmpty: true}, 0, true, false},
-		{config.QualityConfig{SearchForTitleIfEmpty: true, SearchForAlternateTitleIfEmpty: true, BackupSearchForAlternateTitle: true}, 0, true, false},
-		{config.QualityConfig{SearchForAlternateTitleIfEmpty: true, BackupSearchForAlternateTitle: true}, 0, false, true},
+		{
+			config.QualityConfig{
+				SearchForTitleIfEmpty:          true,
+				SearchForAlternateTitleIfEmpty: true,
+				BackupSearchForAlternateTitle:  true,
+			},
+			0,
+			true,
+			false,
+		},
+		{
+			config.QualityConfig{
+				SearchForAlternateTitleIfEmpty: true,
+				BackupSearchForAlternateTitle:  true,
+			},
+			0,
+			false,
+			true,
+		},
 		{config.QualityConfig{SearchForAlternateTitleIfEmpty: true}, 0, false, false},
-		{config.QualityConfig{SearchForTitleIfEmpty: true, SearchForAlternateTitleIfEmpty: true, BackupSearchForAlternateTitle: true}, 3, false, false},
+		{
+			config.QualityConfig{
+				SearchForTitleIfEmpty:          true,
+				SearchForAlternateTitleIfEmpty: true,
+				BackupSearchForAlternateTitle:  true,
+			},
+			3,
+			false,
+			false,
+		},
 		{config.QualityConfig{}, 0, false, false},
 	}
 	for itemIndex := range items {
@@ -708,12 +752,19 @@ func TestIDSearchPossible(t *testing.T) {
 		return &config.IndexersConfig{Name: name, URL: srv.URL, Enabled: true}
 	}
 
-	jackett := newIndexer("idcaps-jackett", `<caps><searching><search available="yes" supportedParams="q"/>
-<tv-search available="yes" supportedParams="q,season,ep"/><movie-search available="yes" supportedParams="q"/></searching></caps>`)
-	full := newIndexer("idcaps-full", `<caps><searching><tv-search available="yes" supportedParams="q,tvdbid,season,ep"/>
-<movie-search available="yes" supportedParams="q,imdbid"/></searching></caps>`)
+	jackett := newIndexer(
+		"idcaps-jackett",
+		`<caps><searching><search available="yes" supportedParams="q"/>
+<tv-search available="yes" supportedParams="q,season,ep"/><movie-search available="yes" supportedParams="q"/></searching></caps>`,
+	)
+	full := newIndexer(
+		"idcaps-full",
+		`<caps><searching><tv-search available="yes" supportedParams="q,tvdbid,season,ep"/>
+<movie-search available="yes" supportedParams="q,imdbid"/></searching></caps>`,
+	)
 
-	if idSearchPossible(jackett, config.MediaTypeMovie, "", "") || idSearchPossible(jackett, config.MediaTypeSeries, "", "") {
+	if idSearchPossible(jackett, config.MediaTypeMovie, "", "") ||
+		idSearchPossible(jackett, config.MediaTypeSeries, "", "") {
 		t.Error("jackett: ID search allowed")
 	}
 
@@ -721,23 +772,33 @@ func TestIDSearchPossible(t *testing.T) {
 		t.Error("jackett: music refused")
 	}
 
-	if !idSearchPossible(full, config.MediaTypeMovie, "", "") || !idSearchPossible(full, config.MediaTypeSeries, "1", "2") {
+	if !idSearchPossible(full, config.MediaTypeMovie, "", "") ||
+		!idSearchPossible(full, config.MediaTypeSeries, "1", "2") {
 		t.Error("full: ID search refused")
 	}
 
 	// tvdbid without season/ep: a whole-series search works, an episode or
 	// season search would come back unfiltered.
-	noEp := newIndexer("idcaps-noep", `<caps><searching><tv-search available="yes" supportedParams="q,tvdbid"/></searching></caps>`)
+	noEp := newIndexer(
+		"idcaps-noep",
+		`<caps><searching><tv-search available="yes" supportedParams="q,tvdbid"/></searching></caps>`,
+	)
 
 	if !idSearchPossible(noEp, config.MediaTypeSeries, "", "") ||
-		idSearchPossible(noEp, config.MediaTypeSeries, "1", "2") || tvSearchPossible(noEp, "1", "") {
+		idSearchPossible(
+			noEp,
+			config.MediaTypeSeries,
+			"1",
+			"2",
+		) || tvSearchPossible(noEp, "1", "") {
 		t.Error("noEp: season/ep filter not checked")
 	}
 
 	setNoIDSearch(full, config.MediaTypeMovie)
 	t.Cleanup(func() { noIDSearchSeen.Delete(noIDSearchKey(full, config.MediaTypeMovie)) })
 
-	if idSearchPossible(full, config.MediaTypeMovie, "", "") || !idSearchPossible(full, config.MediaTypeSeries, "", "") {
+	if idSearchPossible(full, config.MediaTypeMovie, "", "") ||
+		!idSearchPossible(full, config.MediaTypeSeries, "", "") {
 		t.Error("full after a not-supported answer")
 	}
 }
@@ -773,7 +834,13 @@ func TestSearchnameidModes(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	indcfg := &config.IndexersConfig{Name: "modes-idx", URL: srv.URL, Enabled: true, Limitercalls: 100, Limiterseconds: 1}
+	indcfg := &config.IndexersConfig{
+		Name:           "modes-idx",
+		URL:            srv.URL,
+		Enabled:        true,
+		Limitercalls:   100,
+		Limiterseconds: 1,
+	}
 	quality := &config.QualityConfig{
 		Name:    "modes",
 		Indexer: []config.QualityIndexerConfig{{TemplateIndexer: "modes-idx"}},
@@ -781,7 +848,10 @@ func TestSearchnameidModes(t *testing.T) {
 
 	run := func(titlesearch bool, chosen ...string) []string {
 		queries = nil
-		s := &ConfigSearcher{Cfgp: &config.MediaTypeConfig{IsType: config.MediaTypeMovie}, Quality: quality}
+		s := &ConfigSearcher{
+			Cfgp:    &config.MediaTypeConfig{IsType: config.MediaTypeMovie},
+			Quality: quality,
+		}
 		s.SetSearchTitles(chosen)
 
 		p := &searchParams{titlesearch: titlesearch || len(chosen) > 0}
@@ -825,5 +895,24 @@ func TestAllSearchTitles(t *testing.T) {
 	got := allSearchTitles("Heat", alts)
 	if want := []string{"Heat", "Hitze", "Fuoco Ghiaccio"}; !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// TestCalculateAudioFilePriorityPreferLossless: an existing lossless file
+// gets the prefer_lossless bonus a lossless release gets.
+func TestCalculateAudioFilePriorityPreferLossless(t *testing.T) {
+	file := database.AudioFilePrio{Format: "flac"}
+
+	off := calculateAudioFilePriority(&file, &config.QualityConfig{}, false)
+	on := calculateAudioFilePriority(&file, &config.QualityConfig{PreferLossless: true}, false)
+
+	if on-off != parser.LosslessPriorityBonus {
+		t.Errorf("lossless bonus on file = %d, want %d", on-off, parser.LosslessPriorityBonus)
+	}
+
+	mp3 := database.AudioFilePrio{Format: "mp3"}
+	if calculateAudioFilePriority(&mp3, &config.QualityConfig{PreferLossless: true}, false) !=
+		calculateAudioFilePriority(&mp3, &config.QualityConfig{}, false) {
+		t.Error("lossy file got the lossless bonus")
 	}
 }

@@ -2,6 +2,8 @@ package aria2
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strconv"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
@@ -86,6 +88,7 @@ func (p *Provider) DownloadStates(
 	}
 	for callIndex := range calls {
 		call := calls[callIndex]
+
 		var list []status
 
 		if err := p.call(ctx, call.method, &list, call.params...); err != nil {
@@ -118,16 +121,19 @@ func (p *Provider) DownloadStates(
 			}
 		}
 
-		out[apiexternal_v2.NormalizeDownloadID(s.GID)] = st
+		// Every key of this download names it by its gid, which is what
+		// RemoveDownload needs.
+		st.ID = s.GID
+		apiexternal_v2.PutState(out, s.GID, st)
 
 		if s.InfoHash != "" {
-			out[apiexternal_v2.NormalizeDownloadID(s.InfoHash)] = st
+			apiexternal_v2.PutState(out, s.InfoHash, st)
 		}
 
 		// aria2 may already have dropped the fetch result of the torrent
 		// URL whose gid was stored; its torrent still names it.
 		if s.Following != "" {
-			out[apiexternal_v2.NormalizeDownloadID(s.Following)] = st
+			apiexternal_v2.PutState(out, s.Following, st)
 		}
 	}
 
@@ -143,13 +149,20 @@ func (p *Provider) RemoveDownload(ctx context.Context, id string, _ bool) error 
 		return err
 	}
 
+	var errs []error
+
 	gids := append([]string{id}, s.FollowedBy...)
 	for gidIndex := range gids {
 		gid := gids[gidIndex]
-		// Active downloads need forceRemove; finished ones only lose their result.
-		_ = p.call(ctx, "aria2.forceRemove", nil, gid)
-		_ = p.call(ctx, "aria2.removeDownloadResult", nil, gid)
+		// Active downloads need forceRemove; finished ones only lose their
+		// result, so one of the two failing is expected, both is an error.
+		errRemove := p.call(ctx, "aria2.forceRemove", nil, gid)
+		errResult := p.call(ctx, "aria2.removeDownloadResult", nil, gid)
+
+		if errRemove != nil && errResult != nil {
+			errs = append(errs, fmt.Errorf("aria2: removing %s: %w", gid, errResult))
+		}
 	}
 
-	return nil
+	return errors.Join(errs...)
 }

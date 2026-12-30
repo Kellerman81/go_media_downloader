@@ -598,6 +598,20 @@ definitions:
       Year:
         type: boolean
     type: object
+  api.cacheCleanupResult:
+    properties:
+      aged:
+        description: files past their folder's cache_keep_days
+        type: integer
+      bytes:
+        type: integer
+      covers:
+        type: integer
+      subtitles:
+        type: integer
+      temp:
+        type: integer
+    type: object
   apiexternal_v2.Nzb:
     properties:
       category:
@@ -1116,6 +1130,14 @@ definitions:
         items:
           type: string
         type: array
+      MusicAnalysis:
+        description: 'MusicAnalysis has the job Analyze Music listen to the songs
+          - default: false'
+        type: boolean
+      MusicAnalysisWorkers:
+        description: 'MusicAnalysisWorkers is how many songs are analysed at once
+          - default: 2'
+        type: integer
       MusicBrainzLimiterCalls:
         description: 'MusicBrainzLimiterCalls defines calls limit for MusicBrainz
           API in defined seconds - default: 1'
@@ -1126,7 +1148,6 @@ definitions:
         type: integer
       MusicMetaSourcePenalties:
         additionalProperties:
-          format: float64
           type: number
         description: |-
           MusicMetaSourcePenalties adds a fixed distance penalty for candidates from specific
@@ -3382,6 +3403,9 @@ definitions:
         description: CronMovieCollections is the cron schedule for the monitored collections
           check
         type: string
+      CronMusicAnalysis:
+        description: CronMusicAnalysis is the cron schedule of the Analyze Music job
+        type: string
       CronPhotoScan:
         description: CronPhotoScan is the cron schedule of the Scan Photos job
         type: string
@@ -3552,6 +3576,9 @@ definitions:
         description: IntervalMovieCollections is the interval for adding new movies
           of monitored collections
         type: string
+      IntervalMusicAnalysis:
+        description: IntervalMusicAnalysis is the interval of the Analyze Music job
+        type: string
       IntervalPhotoScan:
         description: IntervalPhotoScan is the interval of the Scan Photos job
         type: string
@@ -3661,6 +3688,35 @@ definitions:
       CreatedAt:
         type: string
       DbbookID:
+        type: integer
+      DontSearch:
+        type: boolean
+      DontUpgrade:
+        type: boolean
+      ID:
+        type: integer
+      Lastscan:
+        type: string
+      Listname:
+        type: string
+      Missing:
+        type: boolean
+      QualityProfile:
+        type: string
+      QualityReached:
+        type: boolean
+      Rootpath:
+        type: string
+      UpdatedAt:
+        type: string
+    type: object
+  database.Comic:
+    properties:
+      Blacklisted:
+        type: boolean
+      CreatedAt:
+        type: string
+      DbcomicID:
         type: integer
       DontSearch:
         type: boolean
@@ -3857,6 +3913,55 @@ definitions:
       Slug:
         type: string
       Title:
+        type: string
+      UpdatedAt:
+        type: string
+      Year:
+        type: integer
+      publish_date:
+        type: string
+    type: object
+  database.Dbcomic:
+    properties:
+      AgeMin:
+        type: integer
+      AnilistID:
+        type: string
+      AverageRating:
+        type: number
+      ComicvineID:
+        type: string
+      ComicvineVolumeID:
+        type: string
+      CoverURL:
+        type: string
+      CreatedAt:
+        type: string
+      Description:
+        type: string
+      Genres:
+        type: string
+      ID:
+        type: integer
+      Kind:
+        type: string
+      Language:
+        type: string
+      Number:
+        type: string
+      OriginalTitle:
+        type: string
+      PageCount:
+        type: integer
+      Publisher:
+        type: string
+      SeriesName:
+        type: string
+      Slug:
+        type: string
+      Title:
+        type: string
+      Unit:
         type: string
       UpdatedAt:
         type: string
@@ -4679,14 +4784,12 @@ definitions:
       Added:
         type: string
       ID:
-        format: int32
         type: integer
       Name:
         type: string
       Queue:
         type: string
       SchedulerID:
-        format: int32
         type: integer
       Started:
         type: string
@@ -4700,7 +4803,6 @@ definitions:
       CronSchedule:
         type: string
       ID:
-        format: int32
         type: integer
       Interval:
         type: string
@@ -4710,7 +4812,6 @@ definitions:
         description: job function name, looked up per Cfgpstr
         type: string
       JobID:
-        format: int32
         type: integer
       JobName:
         type: string
@@ -6614,9 +6715,15 @@ paths:
         type: string
       responses:
         "200":
-          description: 'Removed files: covers, subtitles, temp and bytes'
+          description: 'Removed files per kind (aged: past their folder''s cache_keep_days)
+            and the bytes freed'
           schema:
-            type: object
+            allOf:
+            - $ref: '#/definitions/api.Jsondata'
+            - properties:
+                data:
+                  $ref: '#/definitions/api.cacheCleanupResult'
+              type: object
         "401":
           description: Missing or wrong apikey
           schema:
@@ -6738,17 +6845,19 @@ paths:
       - cache
   /api/comics:
     get:
-      description: The comics of the database (dbcomics), paged.
+      description: Returns the comics of the dbcomics table (metadata independent
+        of lists), paginated, with the total count.
       parameters:
-      - description: Rows per page
+      - description: Rows per page (default 100, max 1000)
         in: query
         name: limit
         type: integer
-      - description: Page
+      - description: Page number, starting at 1; only used together with limit
         in: query
         name: page
         type: integer
-      - description: Order by
+      - description: 'Sort order: column names with optional asc/desc, e.g. ''id desc''
+          or ''year desc, title'''
         in: query
         name: order
         type: string
@@ -6759,9 +6868,16 @@ paths:
         type: string
       responses:
         "200":
-          description: OK
+          description: One page of rows and the total row count
           schema:
-            type: object
+            allOf:
+            - $ref: '#/definitions/api.Jsondatarows'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/database.Dbcomic'
+                  type: array
+              type: object
         "401":
           description: Missing or wrong apikey
           schema:
@@ -6771,10 +6887,10 @@ paths:
       - comics · data
   /api/comics/{id}:
     delete:
-      description: Removes a list entry (comic) and its file rows; the files stay
-        on disk.
+      description: Deletes one comic list entry and its file rows. Files on disk are
+        not touched.
       parameters:
-      - description: Comic entry id
+      - description: comics (list entry) ID
         in: path
         name: id
         required: true
@@ -6786,20 +6902,30 @@ paths:
         type: string
       responses:
         "200":
-          description: OK
+          description: Deleted
           schema:
-            type: object
+            $ref: '#/definitions/api.Jsonsuccess'
         "401":
           description: Missing or wrong apikey
           schema:
             $ref: '#/definitions/api.Jsonunauthorized'
-      summary: Delete a comic entry
+        "500":
+          description: Deleting the files or the row failed
+          schema:
+            $ref: '#/definitions/api.Jsonerror'
+      summary: Remove a comic from a list
       tags:
       - comics · data
   /api/comics/job/{job}:
     get:
+      description: Queues the given job for every comic media group (list jobs like
+        feeds once per enabled list) and returns how many were started. Returns immediately;
+        the work runs in the job queue.
       parameters:
-      - description: Job
+      - description: 'Job to start, one of: rss, data, datafull, checkmissing, checkmissingflag,
+          checkreachedflag, structure, searchmissingfull, searchmissinginc, searchupgradefull,
+          searchupgradeinc, searchmissingfulltitle, searchmissinginctitle, searchupgradefulltitle,
+          searchupgradeinctitle, clearhistory, feeds, refresh, refreshinc'
         in: path
         name: job
         required: true
@@ -6811,25 +6937,46 @@ paths:
         type: string
       responses:
         "200":
-          description: OK
+          description: '''Job <job> started'', or ''Nothing Done'''
           schema:
-            type: object
+            $ref: '#/definitions/api.Jsonjobstarted'
+        "400":
+          description: Job is not allowed for this media type
+          schema:
+            $ref: '#/definitions/api.Jsonbadrequest'
         "401":
           description: Missing or wrong apikey
           schema:
             $ref: '#/definitions/api.Jsonunauthorized'
-      summary: Run a job for all comic groups
+        "404":
+          description: No configuration of this media type
+          schema:
+            $ref: '#/definitions/api.Jsonnotfound'
+        "409":
+          description: The job is already queued
+          schema:
+            $ref: '#/definitions/api.Jsonconflict'
+        "500":
+          description: The job could not be queued
+          schema:
+            $ref: '#/definitions/api.Jsonservererror'
+      summary: Start a job for all comic groups
       tags:
       - comics · jobs
   /api/comics/job/{job}/{name}:
     get:
+      description: Queues the given job for one comic media group and returns how
+        many were started. Returns immediately; the work runs in the job queue.
       parameters:
-      - description: Job
+      - description: 'Job to start, one of: rss, data, datafull, checkmissing, checkmissingflag,
+          checkreachedflag, structure, searchmissingfull, searchmissinginc, searchupgradefull,
+          searchupgradeinc, searchmissingfulltitle, searchmissinginctitle, searchupgradefulltitle,
+          searchupgradeinctitle, clearhistory, feeds, refresh, refreshinc'
         in: path
         name: job
         required: true
         type: string
-      - description: Media group name
+      - description: Media group name without type prefix, e.g. EN
         in: path
         name: name
         required: true
@@ -6841,24 +6988,55 @@ paths:
         type: string
       responses:
         "200":
-          description: OK
+          description: '''Job <job> started'', or ''Nothing Done'''
           schema:
-            type: object
+            $ref: '#/definitions/api.Jsonjobstarted'
+        "400":
+          description: Job is not allowed for this media type
+          schema:
+            $ref: '#/definitions/api.Jsonbadrequest'
         "401":
           description: Missing or wrong apikey
           schema:
             $ref: '#/definitions/api.Jsonunauthorized'
-      summary: Run a job for a comic group
+        "404":
+          description: Media group not found
+          schema:
+            $ref: '#/definitions/api.Jsonnotfound'
+        "409":
+          description: The job is already queued
+          schema:
+            $ref: '#/definitions/api.Jsonconflict'
+        "500":
+          description: The job could not be queued
+          schema:
+            $ref: '#/definitions/api.Jsonservererror'
+      summary: Start a job for one comic group
       tags:
       - comics · jobs
   /api/comics/list/{name}:
     get:
-      description: The list entries (comics) of a list, paged.
+      description: Returns the comic entries of one list, paginated, with the total
+        count.
       parameters:
-      - description: List name
+      - description: Name of the list (case-insensitive), as configured in the media
+          group
         in: path
         name: name
         required: true
+        type: string
+      - description: Rows per page; without it all rows are returned
+        in: query
+        name: limit
+        type: integer
+      - description: Page number, starting at 1; only used together with limit
+        in: query
+        name: page
+        type: integer
+      - description: 'Sort order: column names with optional asc/desc, e.g. ''id desc''
+          or ''year desc, title'''
+        in: query
+        name: order
         type: string
       - description: 'API key: the webapikey setting from [general] in config.toml'
         in: query
@@ -6867,9 +7045,16 @@ paths:
         type: string
       responses:
         "200":
-          description: OK
+          description: One page of rows and the total row count
           schema:
-            type: object
+            allOf:
+            - $ref: '#/definitions/api.Jsondatarows'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/database.Comic'
+                  type: array
+              type: object
         "401":
           description: Missing or wrong apikey
           schema:
@@ -6879,10 +7064,10 @@ paths:
       - comics · data
   /api/comics/refresh/{id}:
     get:
-      description: Looks the series of a comic (dbcomic id) up again on Comic Vine
-        and AniList.
+      description: Queues a metadata refresh of one comic series (Comic Vine, AniList).
+        Returns immediately; the work runs in the job queue.
       parameters:
-      - description: dbcomic id
+      - description: ID of the comic in the dbcomics table
         in: path
         name: id
         required: true
@@ -6894,20 +7079,38 @@ paths:
         type: string
       responses:
         "200":
-          description: OK
+          description: Queued as a background job
           schema:
-            type: object
+            $ref: '#/definitions/api.Jsonstarted'
+        "400":
+          description: Invalid id
+          schema:
+            $ref: '#/definitions/api.Jsonbadrequest'
         "401":
           description: Missing or wrong apikey
           schema:
             $ref: '#/definitions/api.Jsonunauthorized'
-      summary: Refresh a comic
+        "404":
+          description: No media group has this entry
+          schema:
+            $ref: '#/definitions/api.Jsonnotfound'
+        "409":
+          description: The job is already queued
+          schema:
+            $ref: '#/definitions/api.Jsonconflict'
+        "500":
+          description: The job could not be queued
+          schema:
+            $ref: '#/definitions/api.Jsonservererror'
+      summary: Refresh the metadata of one comic
       tags:
       - comics · jobs
   /api/comics/rss/search/list/{group}:
     get:
+      description: Reads the indexers' RSS feeds for one comic group and returns the
+        accepted and denied releases. Nothing is downloaded.
       parameters:
-      - description: Media group name
+      - description: Media group name without type prefix, e.g. EN
         in: path
         name: group
         required: true
@@ -6919,20 +7122,30 @@ paths:
         type: string
       responses:
         "200":
-          description: OK
+          description: Releases the indexers returned, split into accepted and denied
+            with the reason
           schema:
-            type: object
+            $ref: '#/definitions/api.Jsonresults'
+        "204":
+          description: Nothing Done - no media group or nothing to search (no body)
         "401":
           description: Missing or wrong apikey
           schema:
             $ref: '#/definitions/api.Jsonunauthorized'
+        "404":
+          description: failed with <search error> (plain JSON string)
+          schema:
+            type: string
       summary: Preview the RSS releases of a comic group
       tags:
       - comics · search
   /api/comics/search/history/clear/{name}:
     get:
+      description: Queues deleting the comic download history of a comic media group
+        (or of one of its lists). Returns immediately; the work runs in the job queue.
       parameters:
-      - description: Media group or list name
+      - description: Media group name, or the name of one of its lists (the whole
+          group is processed)
         in: path
         name: name
         required: true
@@ -6944,20 +7157,34 @@ paths:
         type: string
       responses:
         "200":
-          description: OK
+          description: Queued as a background job
           schema:
-            type: object
+            $ref: '#/definitions/api.Jsonstarted'
         "401":
           description: Missing or wrong apikey
           schema:
             $ref: '#/definitions/api.Jsonunauthorized'
-      summary: Clear the download history of a comic group
+        "404":
+          description: Media group or list not found
+          schema:
+            $ref: '#/definitions/api.Jsonnotfound'
+        "409":
+          description: The job is already queued
+          schema:
+            $ref: '#/definitions/api.Jsonconflict'
+        "500":
+          description: The job could not be queued
+          schema:
+            $ref: '#/definitions/api.Jsonservererror'
+      summary: Clear the download history of a group or list
       tags:
       - comics · search
   /api/comics/search/history/clearid/{id}:
     get:
+      description: Deletes all download history rows of one comic list entry, so its
+        releases can be downloaded again. Returns the number of deleted rows.
       parameters:
-      - description: Comic entry id
+      - description: comics (list entry) ID
         in: path
         name: id
         required: true
@@ -6969,24 +7196,39 @@ paths:
         type: string
       responses:
         "200":
-          description: OK
+          description: Number of deleted history rows
           schema:
-            type: object
+            $ref: '#/definitions/api.Jsoncount'
         "401":
           description: Missing or wrong apikey
           schema:
             $ref: '#/definitions/api.Jsonunauthorized'
-      summary: Clear the download history of a comic entry
+        "403":
+          description: Database error
+          schema:
+            $ref: '#/definitions/api.Jsonforbidden'
+      summary: Clear the download history of a comic
       tags:
       - comics · search
   /api/comics/search/list/{id}:
     get:
+      description: 'Searches the indexers for one comic list entry and waits for the
+        result: returns the accepted and denied releases with the reasons. download=true
+        also downloads the best accepted release.'
       parameters:
-      - description: Comic entry id
+      - description: comics (list entry) ID
         in: path
         name: id
         required: true
         type: integer
+      - description: 'true: also search by title'
+        in: query
+        name: searchByTitle
+        type: string
+      - description: 'true: download the best accepted release'
+        in: query
+        name: download
+        type: boolean
       - description: 'API key: the webapikey setting from [general] in config.toml'
         in: query
         name: apikey
@@ -6994,20 +7236,35 @@ paths:
         type: string
       responses:
         "200":
-          description: OK
+          description: Releases the indexers returned, split into accepted and denied
+            with the reason
           schema:
-            type: object
+            $ref: '#/definitions/api.Jsonresults'
+        "204":
+          description: Nothing Done - no media group or nothing to search (no body)
+        "400":
+          description: Invalid id
+          schema:
+            $ref: '#/definitions/api.Jsonbadrequest'
         "401":
           description: Missing or wrong apikey
           schema:
             $ref: '#/definitions/api.Jsonunauthorized'
+        "404":
+          description: failed with <search error> (plain JSON string)
+          schema:
+            type: string
       summary: Search the releases of a comic entry
       tags:
       - comics · search
   /api/comics/search/missing/{name}:
     get:
+      description: Queues an incremental search for the missing comics of a comic
+        group; accepted releases are downloaded. Returns immediately; the work runs
+        in the job queue.
       parameters:
-      - description: Media group or list name
+      - description: Media group name, or the name of one of its lists (the whole
+          group is processed)
         in: path
         name: name
         required: true
@@ -7019,14 +7276,26 @@ paths:
         type: string
       responses:
         "200":
-          description: OK
+          description: Search queued; the text names the list
           schema:
-            type: object
+            $ref: '#/definitions/api.Jsonsearchstarted'
         "401":
           description: Missing or wrong apikey
           schema:
             $ref: '#/definitions/api.Jsonunauthorized'
-      summary: Search the missing comics of a group
+        "404":
+          description: Media group or list not found
+          schema:
+            $ref: '#/definitions/api.Jsonnotfound'
+        "409":
+          description: The job is already queued
+          schema:
+            $ref: '#/definitions/api.Jsonconflict'
+        "500":
+          description: The job could not be queued
+          schema:
+            $ref: '#/definitions/api.Jsonservererror'
+      summary: Search missing comics of a group
       tags:
       - comics · search
   /api/config/all:
@@ -7296,7 +7565,6 @@ paths:
             - properties:
                 data:
                   additionalProperties:
-                    format: int64
                     type: integer
                   type: object
               type: object
@@ -7953,10 +8221,18 @@ paths:
                 data:
                   $ref: '#/definitions/database.Dbmovie'
               type: object
+        "400":
+          description: Unknown provider
+          schema:
+            $ref: '#/definitions/api.Jsonbadrequest'
         "401":
           description: Missing or wrong apikey
           schema:
             $ref: '#/definitions/api.Jsonunauthorized'
+        "404":
+          description: update=1 and no metadata found
+          schema:
+            $ref: '#/definitions/api.Jsonnotfound'
       summary: Look up movie metadata
       tags:
       - movies · data
@@ -9296,6 +9572,10 @@ paths:
                 data:
                   $ref: '#/definitions/database.ParseInfo'
               type: object
+        "400":
+          description: Media group not found
+          schema:
+            $ref: '#/definitions/api.Jsonbadrequest'
         "401":
           description: Missing or wrong apikey
           schema:
@@ -9332,6 +9612,10 @@ paths:
                 data:
                   $ref: '#/definitions/database.ParseInfo'
               type: object
+        "400":
+          description: Media group not found
+          schema:
+            $ref: '#/definitions/api.Jsonbadrequest'
         "401":
           description: Missing or wrong apikey
           schema:
@@ -10647,13 +10931,17 @@ paths:
                   $ref: '#/definitions/database.Dbserie'
               type: object
         "400":
-          description: invalid tvdb id
+          description: invalid tvdb id or unknown provider
           schema:
             $ref: '#/definitions/api.Jsonbadrequest'
         "401":
           description: Missing or wrong apikey
           schema:
             $ref: '#/definitions/api.Jsonunauthorized'
+        "404":
+          description: update=1 and no metadata found
+          schema:
+            $ref: '#/definitions/api.Jsonnotfound'
       summary: Look up series metadata
       tags:
       - series · data
@@ -11054,13 +11342,13 @@ paths:
           schema:
             $ref: '#/definitions/api.Jsonresults'
         "204":
-          description: Nothing Done - no media group or nothing to search (no body)
+          description: Nothing Done - no media group or nothing found (no body)
         "401":
           description: Missing or wrong apikey
           schema:
             $ref: '#/definitions/api.Jsonunauthorized'
         "404":
-          description: Series not found
+          description: Series not found, or the search failed
           schema:
             $ref: '#/definitions/api.Jsonnotfound'
       summary: Search a series with one call and show the results

@@ -303,7 +303,7 @@ type pendingNotice struct {
 
 var (
 	uploadNoticesMu sync.Mutex
-	uploadNotices   = map[string]*pendingNotice{}
+	uploadNotices   = make(map[string]*pendingNotice)
 )
 
 // noteUpload tells the admin about an account's uploads once it paused.
@@ -361,6 +361,7 @@ func renderAccountUpload(acc *userAccess) gomponents.Node {
 
 	for fileIndex := range files {
 		f := files[fileIndex]
+
 		rows = append(rows, html.Tr(
 			html.Td(html.Class("text-break small"), gomponents.Text(f.Rel)),
 			html.Td(html.Class("text-end text-nowrap small"), gomponents.Text(cacheSize(f.Size))),
@@ -487,7 +488,12 @@ func renderUploadsInbox(csrf string) gomponents.Node {
 
 	for fileIndex := range files {
 		f := files[fileIndex]
-		q := logger.JoinStrings("account=", url.QueryEscape(f.Account), "&path=", url.QueryEscape(f.Rel))
+		q := logger.JoinStrings(
+			"account=",
+			url.QueryEscape(f.Account),
+			"&path=",
+			url.QueryEscape(f.Rel),
+		)
 
 		rows = append(rows, html.Tr(
 			html.Td(html.Class("text-nowrap"), gomponents.Text(f.Account)),

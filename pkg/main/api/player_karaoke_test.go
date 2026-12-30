@@ -30,7 +30,8 @@ func TestParseLRC(t *testing.T) {
 	}
 
 	for wantIndex := range want {
-		if got[wantIndex].Text != want[wantIndex].Text || got[wantIndex].Start-want[wantIndex].Start > 1e-9 ||
+		if got[wantIndex].Text != want[wantIndex].Text ||
+			got[wantIndex].Start-want[wantIndex].Start > 1e-9 ||
 			want[wantIndex].Start-got[wantIndex].Start > 1e-9 ||
 			got[wantIndex].End-want[wantIndex].End > 1e-9 ||
 			want[wantIndex].End-got[wantIndex].End > 1e-9 {
@@ -259,6 +260,26 @@ func TestKaraokeVideo(t *testing.T) {
 
 	if st, err := os.Stat(frame); err != nil || st.Size() < 3000 {
 		t.Errorf("the frame has no lyrics: %v %v", st, err)
+	}
+}
+
+// TestLoadLyricsCancelled: what a listener who left early got isn't kept.
+func TestLoadLyricsCancelled(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	loadLyrics(ctx, "gone.mp3", playMeta{}, 10, false)
+
+	if _, ok := karaokeLyricsCache.Load("gone.mp3\x00quick"); ok {
+		t.Error("the lyrics of a cancelled request were cached")
+	}
+
+	fetchLyrics(ctx, "file|gone.mp3", func() string { return "" })
+
+	if _, ok := lyricsCache.Load("file|gone.mp3"); ok {
+		t.Error("the app's lyrics of a cancelled request were cached")
 	}
 }
 

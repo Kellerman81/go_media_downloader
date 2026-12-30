@@ -302,7 +302,11 @@ func testCoverImages(t *testing.T) map[string]image.Image {
 
 	for y := r.Min.Y; y < r.Max.Y; y++ {
 		for x := r.Min.X; x < r.Max.X; x++ {
-			nrgba.SetNRGBA(x, y, color.NRGBA{uint8(x * 7), uint8(y * 3), uint8(x ^ y), uint8(x + y)})
+			nrgba.SetNRGBA(
+				x,
+				y,
+				color.NRGBA{uint8(x * 7), uint8(y * 3), uint8(x ^ y), uint8(x + y)},
+			)
 			gray.SetGray(x, y, color.Gray{uint8(x*y + x)})
 		}
 	}
@@ -353,5 +357,30 @@ func TestShrinkImageAllocs(t *testing.T) {
 
 	if got, full := after.TotalAlloc-before.TotalAlloc, uint64(1003*1501*4); got > full/4 {
 		t.Errorf("allocated %d bytes, a full RGBA copy is %d", got, full)
+	}
+}
+
+// TestSaveCoverPixelLimit checks that a picture above coverMaxPixels is
+// stored as it comes instead of being decoded and shrunk.
+func TestSaveCoverPixelLimit(t *testing.T) {
+	var big, small bytes.Buffer
+	if err := png.Encode(&big, image.NewGray(image.Rect(0, 0, 5000, 4100))); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := png.Encode(&small, image.NewGray(image.Rect(0, 0, 1200, 800))); err != nil {
+		t.Fatal(err)
+	}
+
+	dir := t.TempDir()
+
+	path, err := saveCover(dir, "big", "", big.Bytes(), ".png")
+	if err != nil || filepath.Ext(path) != ".png" {
+		t.Errorf("big picture: path %q, err %v, want it stored as .png", path, err)
+	}
+
+	path, err = saveCover(dir, "small", "", small.Bytes(), ".png")
+	if err != nil || filepath.Ext(path) != ".jpg" {
+		t.Errorf("small picture: path %q, err %v, want it shrunk to .jpg", path, err)
 	}
 }

@@ -27,11 +27,14 @@ import (
 var dbMySQL bool
 
 // errMySQLBackup: VACUUM INTO is SQLite's; a MySQL server is backed up there.
-var errMySQLBackup = errors.New("database backups of MySQL/MariaDB are made on the server (mysqldump, mariadb-backup)")
+var errMySQLBackup = errors.New(
+	"database backups of MySQL/MariaDB are made on the server (mysqldump, mariadb-backup)",
+)
 
 // mysqlSelected reads database_type from the configuration and sets dbMySQL.
 func mysqlSelected() bool {
 	g := config.GetSettingsGeneral()
+
 	dbMySQL = g != nil && g.DatabaseType == "mysql"
 
 	return dbMySQL
@@ -56,7 +59,9 @@ func mysqlConfig(dsn string) (*mysql.Config, error) {
 	}
 
 	if cfg.DBName == "" {
-		return nil, errors.New("mysql dsn: no database name (user:password@tcp(host:3306)/database)")
+		return nil, errors.New(
+			"mysql dsn: no database name (user:password@tcp(host:3306)/database)",
+		)
 	}
 
 	cfg.ParseTime = true
@@ -65,7 +70,7 @@ func mysqlConfig(dsn string) (*mysql.Config, error) {
 	cfg.InterpolateParams = false
 
 	if cfg.Params == nil {
-		cfg.Params = map[string]string{}
+		cfg.Params = make(map[string]string)
 	}
 
 	cfg.Params["sql_mode"] = mysqlSQLMode
@@ -76,6 +81,7 @@ func mysqlConfig(dsn string) (*mysql.Config, error) {
 	if err := cfg.Apply(mysql.BeforeConnect(func(_ context.Context, c *mysql.Config) error {
 		_, off := time.Now().Zone()
 		sign := '+'
+
 		if off < 0 {
 			sign = '-'
 			off = -off
@@ -227,7 +233,11 @@ func (c *rewriteConn) BeginTx(ctx context.Context, opts driver.TxOptions) (drive
 	return nil, driver.ErrSkip
 }
 
-func (c *rewriteConn) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
+func (c *rewriteConn) ExecContext(
+	ctx context.Context,
+	query string,
+	args []driver.NamedValue,
+) (driver.Result, error) {
 	e, ok := c.inner.(driver.ExecerContext)
 	if !ok {
 		return nil, driver.ErrSkip
@@ -245,7 +255,11 @@ func (c *rewriteConn) ExecContext(ctx context.Context, query string, args []driv
 	return res, err
 }
 
-func (c *rewriteConn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
+func (c *rewriteConn) QueryContext(
+	ctx context.Context,
+	query string,
+	args []driver.NamedValue,
+) (driver.Rows, error) {
 	q, ok := c.inner.(driver.QueryerContext)
 	if !ok {
 		return nil, driver.ErrSkip
@@ -267,7 +281,11 @@ func (c *rewriteConn) QueryContext(ctx context.Context, query string, args []dri
 	return rows, err
 }
 
-func (c *rewriteConn) insertID(ctx context.Context, query, q string, args []driver.NamedValue) (driver.Rows, error) {
+func (c *rewriteConn) insertID(
+	ctx context.Context,
+	query, q string,
+	args []driver.NamedValue,
+) (driver.Rows, error) {
 	e, ok := c.inner.(driver.ExecerContext)
 	if !ok {
 		return nil, driver.ErrSkip
@@ -278,7 +296,13 @@ func (c *rewriteConn) insertID(ctx context.Context, query, q string, args []driv
 	return idRowsOf(ctx, c.inner, mysqlRewrite(query).upsert, res, err)
 }
 
-func idRowsOf(ctx context.Context, conn driver.Conn, upsert bool, res driver.Result, err error) (driver.Rows, error) {
+func idRowsOf(
+	ctx context.Context,
+	conn driver.Conn,
+	upsert bool,
+	res driver.Result,
+	err error,
+) (driver.Rows, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -319,7 +343,7 @@ func sessionLastInsertID(ctx context.Context, conn driver.Conn) (int64, error) {
 	case int64:
 		return x, nil
 	case uint64:
-		return int64(x), nil //nolint:gosec // an auto-increment id
+		return int64(x), nil // an auto-increment id
 	case []byte:
 		return strconv.ParseInt(string(x), 10, 64)
 	}
@@ -353,12 +377,17 @@ func (r *mysqlStmt) mapArgs(args []driver.NamedValue) ([]driver.NamedValue, erro
 		return args, nil
 	}
 
-	out := args
+	var out []driver.NamedValue
+
 	if r.args != nil {
 		out = make([]driver.NamedValue, len(r.args))
 		for i, a := range r.args {
 			if a >= len(args) {
-				return nil, fmt.Errorf("sql: placeholder ?%d without an argument (%d given)", a+1, len(args))
+				return nil, fmt.Errorf(
+					"sql: placeholder ?%d without an argument (%d given)",
+					a+1,
+					len(args),
+				)
 			}
 
 			out[i] = args[a]
@@ -369,10 +398,12 @@ func (r *mysqlStmt) mapArgs(args []driver.NamedValue) ([]driver.NamedValue, erro
 	}
 
 	for _, l := range r.limits {
-		if l < len(out) {
-			if v, ok := out[l].Value.(int64); ok && v < 0 {
-				out[l].Value = uint64(math.MaxUint64)
-			}
+		if l >= len(out) {
+			continue
+		}
+
+		if v, ok := out[l].Value.(int64); ok && v < 0 {
+			out[l].Value = uint64(math.MaxUint64)
 		}
 	}
 
@@ -397,7 +428,10 @@ func (s *rewriteStmt) Query(args []driver.Value) (driver.Rows, error) {
 	return s.QueryContext(context.Background(), valuesToNamed(args))
 }
 
-func (s *rewriteStmt) ExecContext(ctx context.Context, args []driver.NamedValue) (driver.Result, error) {
+func (s *rewriteStmt) ExecContext(
+	ctx context.Context,
+	args []driver.NamedValue,
+) (driver.Result, error) {
 	mapped, err := s.r.mapArgs(args)
 	if err != nil {
 		return nil, err
@@ -410,7 +444,10 @@ func (s *rewriteStmt) ExecContext(ctx context.Context, args []driver.NamedValue)
 	return s.inner.Exec(namedToValues(mapped)) //nolint:staticcheck // fallback of the old interface
 }
 
-func (s *rewriteStmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
+func (s *rewriteStmt) QueryContext(
+	ctx context.Context,
+	args []driver.NamedValue,
+) (driver.Rows, error) {
 	mapped, err := s.r.mapArgs(args)
 	if err != nil {
 		return nil, err
@@ -418,10 +455,14 @@ func (s *rewriteStmt) QueryContext(ctx context.Context, args []driver.NamedValue
 
 	if s.r.returningID {
 		var res driver.Result
+
 		if e, ok := s.inner.(driver.StmtExecContext); ok {
 			res, err = e.ExecContext(ctx, mapped)
 		} else {
-			res, err = s.inner.Exec(namedToValues(mapped)) //nolint:staticcheck // fallback of the old interface
+			// Drivers without ExecContext only have the old method.
+			res, err = s.inner.Exec( //nolint:staticcheck // see above
+				namedToValues(mapped),
+			)
 		}
 
 		return idRowsOf(ctx, s.conn, s.r.upsert, res, err)
@@ -431,7 +472,10 @@ func (s *rewriteStmt) QueryContext(ctx context.Context, args []driver.NamedValue
 		return q.QueryContext(ctx, mapped)
 	}
 
-	return s.inner.Query(namedToValues(mapped)) //nolint:staticcheck // fallback of the old interface
+	// Drivers without QueryContext only have the old method.
+	return s.inner.Query( //nolint:staticcheck // see above
+		namedToValues(mapped),
+	)
 }
 
 func valuesToNamed(args []driver.Value) []driver.NamedValue {
@@ -503,8 +547,12 @@ func mysqlCheckTables(quick bool) string {
 	defer readWriteMu.Unlock()
 
 	var tables []string
-	if err := dbData.SelectContext(sqlCTX, &tables,
-		"select table_name from information_schema.tables where table_schema = database() and table_type = 'BASE TABLE'"); err != nil {
+
+	if err := dbData.SelectContext(
+		sqlCTX,
+		&tables,
+		"select table_name from information_schema.tables where table_schema = database() and table_type = 'BASE TABLE'",
+	); err != nil {
 		return err.Error()
 	}
 
@@ -516,7 +564,10 @@ func mysqlCheckTables(quick bool) string {
 	var problems []string
 
 	for i := range tables {
-		rows, err := dbData.QueryxContext(sqlCTX, logger.JoinStrings("CHECK TABLE `", tables[i], "`", mode))
+		rows, err := dbData.QueryxContext(
+			sqlCTX,
+			logger.JoinStrings("CHECK TABLE `", tables[i], "`", mode),
+		)
 		if err != nil {
 			problems = append(problems, logger.JoinStrings(tables[i], ": ", err.Error()))
 			continue
@@ -524,6 +575,7 @@ func mysqlCheckTables(quick bool) string {
 
 		for rows.Next() {
 			var tbl, op, msgType, msg string
+
 			if rows.Scan(&tbl, &op, &msgType, &msg) == nil && !strings.EqualFold(msg, "OK") &&
 				!strings.EqualFold(msgType, "note") && !strings.EqualFold(msgType, "info") {
 				problems = append(problems, logger.JoinStrings(tbl, ": ", msgType, ": ", msg))
@@ -543,12 +595,16 @@ func mysqlCheckTables(quick bool) string {
 // loadMySQLFloatCols adds the database's DOUBLE columns to mysqlFloatCols.
 func loadMySQLFloatCols(ctx context.Context, db *sqlx.DB) error {
 	var names []string
-	if err := db.SelectContext(ctx, &names,
-		"select distinct lower(column_name) from information_schema.columns where table_schema = database() and data_type in ('double', 'float', 'decimal')"); err != nil {
+
+	if err := db.SelectContext(
+		ctx,
+		&names,
+		"select distinct lower(column_name) from information_schema.columns where table_schema = database() and data_type in ('double', 'float', 'decimal')",
+	); err != nil {
 		return err
 	}
 
-	cols := map[string]bool{}
+	cols := make(map[string]bool)
 	if old := mysqlFloatCols.Load(); old != nil {
 		maps.Copy(cols, *old)
 	}

@@ -8,7 +8,6 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"image"
 	_ "image/gif"  // dimensions of GIFs
 	_ "image/jpeg" // dimensions of JPEGs without SOF in the first segments
@@ -20,6 +19,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // Meta is what a picture file says about itself.
@@ -101,7 +102,10 @@ func ReadMeta(path string) (Meta, error) {
 		return m, err
 	}
 
-	sides := []string{logger.JoinStrings(path, ".xmp"), logger.JoinStrings(strings.TrimSuffix(path, filepath.Ext(path)), ".xmp")}
+	sides := []string{
+		logger.JoinStrings(path, ".xmp"),
+		logger.JoinStrings(strings.TrimSuffix(path, filepath.Ext(path)), ".xmp"),
+	}
 	for sideIndex := range sides {
 		side := sides[sideIndex]
 		if b, err := os.ReadFile(side); err == nil {
@@ -377,7 +381,7 @@ func heifExif(f io.ReaderAt, size int64, m *Meta) []byte {
 				return nil
 			}
 
-			n, hl = int64(binary.BigEndian.Uint64(hdr[8:])), 16 //nolint:gosec // box sizes fit
+			n, hl = int64(binary.BigEndian.Uint64(hdr[8:])), 16 // box sizes fit
 		}
 
 		if n == 0 {
@@ -451,7 +455,7 @@ func heifExif(f io.ReaderAt, size int64, m *Meta) []byte {
 	}
 
 	data := make([]byte, loc[1])
-	if _, err := f.ReadAt(data, int64(loc[0])); err != nil { //nolint:gosec // checked offsets
+	if _, err := f.ReadAt(data, int64(loc[0])); err != nil { // checked offsets
 		return nil
 	}
 
@@ -570,14 +574,14 @@ func heifLocations(b []byte, out map[uint32][2]uint64) {
 			return
 		}
 
-		count = int(v) //nolint:gosec // 16 bit
+		count = int(v) // 16 bit
 	} else {
 		v, ok := read(4)
 		if !ok {
 			return
 		}
 
-		count = int(v) //nolint:gosec // 32 bit
+		count = int(v) // 32 bit
 	}
 
 	for range count {
@@ -615,7 +619,7 @@ func heifLocations(b []byte, out map[uint32][2]uint64) {
 			return
 		}
 
-		for e := range int(ext) { //nolint:gosec // 16 bit
+		for e := range int(ext) { // 16 bit
 			if _, ok := read(idxSize); !ok {
 				return
 			}
@@ -628,7 +632,7 @@ func heifLocations(b []byte, out map[uint32][2]uint64) {
 			}
 
 			if e == 0 && method == 0 {
-				out[uint32(id)] = [2]uint64{base + off, n} //nolint:gosec // item IDs fit
+				out[uint32(id)] = [2]uint64{base + off, n} // item IDs fit
 			}
 		}
 	}
@@ -770,6 +774,8 @@ func readTIFF(b []byte, m *Meta) {
 
 	make_, model := "", ""
 
+	var xmpBlock []byte
+
 	items := r.ifd(r.bo.Uint32(b[4:]))
 	for itemIndex := range items {
 		e := items[itemIndex]
@@ -790,7 +796,12 @@ func readTIFF(b []byte, m *Meta) {
 		case tagGPSIFD:
 			gpsOff = r.uint(e)
 		case tagXMP:
-			defer readXMP(e.value, m, "xmp")
+			// Read after the tags, so XMP wins. The first block wins, as
+			// with the deferred calls this replaces.
+			if xmpBlock == nil {
+				xmpBlock = e.value
+			}
+
 		case tagImageWidth:
 			if m.Width == 0 {
 				m.Width = int(r.uint(e))
@@ -873,6 +884,10 @@ func readTIFF(b []byte, m *Meta) {
 			m.Taken, m.TakenSource = t, map[bool]string{true: "exif", false: "exifmod"}[elementIndex < 2]
 			break
 		}
+	}
+
+	if xmpBlock != nil {
+		readXMP(xmpBlock, m, "xmp")
 	}
 }
 
@@ -958,6 +973,81 @@ func DateFromName(name string) (time.Time, bool) {
 	}
 
 	return t, true
+}
+
+// iccHeader starts the APP2 segments of a JPEG that hold its color profile;
+// the number of the part and the count of parts follow.
+const iccHeader = "ICC_PROFILE\x00"
+
+// jpegICC returns the RGB color profile of a JPEG, or nil.
+func jpegICC(path string) []byte {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+
+	b := make([]byte, maxHead)
+
+	n, err := io.ReadFull(f, b)
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return nil
+	}
+
+	b = b[:n]
+
+	var icc []byte
+
+	for i := 2; i+4 <= len(b) && b[i] == 0xFF && b[i+1] != 0xDA; {
+		end := i + 2 + int(binary.BigEndian.Uint16(b[i+2:]))
+		if end < i+4 || end > len(b) {
+			break
+		}
+
+		seg := b[i+4 : end]
+		if b[i+1] == 0xE2 && bytes.HasPrefix(seg, []byte(iccHeader)) && len(seg) > len(iccHeader)+2 {
+			icc = append(icc, seg[len(iccHeader)+2:]...)
+		}
+
+		i = end
+	}
+
+	// Its header: the size first, the color space at 16.
+	if len(icc) < 128 || int(binary.BigEndian.Uint32(icc)) != len(icc) || string(icc[16:20]) != "RGB " {
+		return nil
+	}
+
+	return icc
+}
+
+// webpWithICC adds a color profile to a plain lossy WebP (no extended
+// header yet); nil for another file.
+func webpWithICC(img, icc []byte) []byte {
+	if len(img) < 30 || string(img[:4]) != "RIFF" || string(img[8:16]) != "WEBPVP8 " {
+		return nil
+	}
+
+	width := uint32(binary.LittleEndian.Uint16(img[26:])&0x3FFF) - 1
+	height := uint32(binary.LittleEndian.Uint16(img[28:])&0x3FFF) - 1
+
+	out := make([]byte, 0, len(img)+len(icc)+32)
+	out = append(out, "RIFF\x00\x00\x00\x00WEBPVP8X"...)
+	out = binary.LittleEndian.AppendUint32(out, 10)
+	out = append(out, 0x20, 0, 0, 0, // the flag: has a color profile
+		byte(width), byte(width>>8), byte(width>>16),
+		byte(height), byte(height>>8), byte(height>>16))
+	out = append(out, "ICCP"...)
+	out = binary.LittleEndian.AppendUint32(out, uint32(len(icc)))
+	out = append(out, icc...)
+
+	if len(icc)%2 == 1 {
+		out = append(out, 0)
+	}
+
+	out = append(out, img[12:]...)
+	binary.LittleEndian.PutUint32(out[4:], uint32(len(out)-8))
+
+	return out
 }
 
 // EXIF tags of the embedded preview (IFD1).

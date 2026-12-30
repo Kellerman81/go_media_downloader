@@ -22,7 +22,7 @@ const mediaReportsPerHour = 60
 var mediaReports = struct {
 	sync.Mutex
 	m map[string][]time.Time // account -> report times
-}{m: map[string][]time.Time{}}
+}{m: make(map[string][]time.Time)}
 
 // mediaReportAllowed counts a report of the account; false beyond
 // mediaReportsPerHour in the last hour.
@@ -93,8 +93,10 @@ func HandleMediaErrorReport(c *gin.Context) {
 
 	known := false
 	items := logger.MediaAreas
+
 	for itemIndex := range items {
 		a := items[itemIndex]
+
 		known = known || a == area
 	}
 

@@ -57,6 +57,9 @@ func albumQuery(acc *userAccess, a *database.PictureAlbum, lang string) photoQue
 		v, _ := url.ParseQuery(a.Filter)
 
 		q = photoQueryOf(v)
+		if q.usesInfo() && !acc.CanSeePhotoInfo() {
+			q.ViewAlbum = a.ID
+		}
 	} else {
 		q.AlbumID = a.ID
 	}
@@ -68,11 +71,11 @@ func albumQuery(acc *userAccess, a *database.PictureAlbum, lang string) photoQue
 }
 
 // albumFilter is a filter of the Photos page as an album keeps it.
-func albumFilter(raw string) string {
+func albumFilter(acc *userAccess, raw string) string {
 	v, _ := url.ParseQuery(raw)
-	q := photoQueryOf(v)
+	q := photoQueryFor(acc, v)
 
-	q.AlbumID, q.By = 0, ""
+	q.AlbumID, q.ViewAlbum, q.By = 0, 0, ""
 
 	out := q.values()
 	out.Del("group")
@@ -152,7 +155,7 @@ func HandlePhotoAlbumCreate(c *gin.Context) {
 
 	ids := photoIDs(c)
 	if f := c.PostForm("filter"); f != "" && len(ids) == 0 {
-		a.Filter = albumFilter(f)
+		a.Filter = albumFilter(acc, f)
 	}
 
 	if len(ids) > 0 {
@@ -170,7 +173,11 @@ func HandlePhotoAlbumCreate(c *gin.Context) {
 
 	c.JSON(
 		http.StatusOK,
-		gin.H{"id": id, "name": name, "url": logger.JoinStrings("/photos/album/", strconv.FormatUint(uint64(id), 10))},
+		gin.H{
+			"id":   id,
+			"name": name,
+			"url":  logger.JoinStrings("/photos/album/", strconv.FormatUint(uint64(id), 10)),
+		},
 	)
 }
 
@@ -325,10 +332,16 @@ func PhotoAlbumsPage(c *gin.Context) {
 	))
 }
 
-func renderPhotoAlbums(acc *userAccess, groups []string, group *string, lang string) gomponents.Node {
+func renderPhotoAlbums(
+	acc *userAccess,
+	groups []string,
+	group *string,
+	lang string,
+) gomponents.Node {
 	tabs := make([]pageTab, 0, len(groups))
 	for groupIndex := range groups {
 		g := groups[groupIndex]
+
 		tabs = append(tabs, pageTab{
 			icon:   "fa-layer-group",
 			label:  collectionDisplayName(config.GetSettingsPicture(g), g),
@@ -356,7 +369,9 @@ func renderPhotoAlbums(acc *userAccess, groups []string, group *string, lang str
 			html.Href(logger.JoinStrings("/photos/album/", id)),
 			gomponents.If(cover > 0, html.Img(
 				html.Class("card-img-top"),
-				html.Src(logger.JoinStrings("/photos/thumb/", strconv.FormatUint(uint64(cover), 10))),
+				html.Src(
+					logger.JoinStrings("/photos/thumb/", strconv.FormatUint(uint64(cover), 10)),
+				),
 				html.Alt(""),
 				gomponents.Attr("loading", "lazy"),
 			)),
@@ -372,7 +387,9 @@ func renderPhotoAlbums(acc *userAccess, groups []string, group *string, lang str
 				html.Div(html.Class("fw-semibold text-truncate"), gomponents.Text(a.Name)),
 				html.Div(
 					html.Class("small text-muted"),
-					gomponents.Text(logger.JoinStrings(tf("%d pictures", photoCount(q)), " · ", kind)),
+					gomponents.Text(
+						logger.JoinStrings(tf("%d pictures", photoCount(q)), " · ", kind),
+					),
 				),
 				html.Div(
 					html.Class("small text-muted text-truncate"),
@@ -456,7 +473,11 @@ func PhotoAlbumPage(c *gin.Context) {
 
 		for valueIndex := range vs {
 			v := vs[valueIndex]
-			hidden = append(hidden, html.Input(html.Type("hidden"), html.Name(valueKey), html.Value(v)))
+
+			hidden = append(
+				hidden,
+				html.Input(html.Type("hidden"), html.Name(valueKey), html.Value(v)),
+			)
 		}
 	}
 
@@ -494,13 +515,23 @@ func PhotoAlbumPage(c *gin.Context) {
 				html.Class("card-body d-flex flex-wrap gap-2 align-items-center"),
 				html.A(
 					html.Class("btn btn-sm btn-outline-secondary"),
-					html.Href(logger.JoinStrings("/photos/albums?group=", url.QueryEscape(a.MediaGroup))),
+					html.Href(
+						logger.JoinStrings("/photos/albums?group=", url.QueryEscape(a.MediaGroup)),
+					),
 					html.I(html.Class("fa-solid fa-arrow-left me-1")),
 					gomponents.Text(t("Albums")),
 				),
 				html.Span(
 					html.Class("small text-muted"),
-					gomponents.Text(logger.JoinStrings(a.Username, " · ", albumVisibilityLabel(a.Visibility), " · ", kind)),
+					gomponents.Text(
+						logger.JoinStrings(
+							a.Username,
+							" · ",
+							albumVisibilityLabel(a.Visibility),
+							" · ",
+							kind,
+						),
+					),
 				),
 				html.Span(html.Class("flex-grow-1")),
 				gomponents.If(a.Visibility == database.AlbumPublic && photoPublicOn(), html.A(

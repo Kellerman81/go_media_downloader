@@ -47,7 +47,7 @@ func (p *Provider) FindMovieByIMDbID(
 	imdbID string,
 ) (*apiexternal_v2.FindByIMDbResult, error) {
 	// TVMaze can search by IMDb ID for TV shows
-	endpoint := fmt.Sprintf("/lookup/shows?imdb=%s", url.QueryEscape(imdbID))
+	endpoint := "/lookup/shows?imdb=" + url.QueryEscape(imdbID)
 
 	var response tvmazeShow
 
@@ -83,7 +83,7 @@ func (p *Provider) SearchSeries(
 	query string,
 	_ int,
 ) ([]apiexternal_v2.SeriesSearchResult, error) {
-	endpoint := fmt.Sprintf("/search/shows?q=%s", url.QueryEscape(query))
+	endpoint := "/search/shows?q=" + url.QueryEscape(query)
 
 	var response tvmazeSearchResponse
 

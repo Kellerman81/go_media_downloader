@@ -30,12 +30,20 @@ func TestTmdbDiscoverHandlers(t *testing.T) {
 
 		switch r.URL.Path {
 		case "/3/search/person":
-			_, _ = w.Write([]byte(`{"results":[{"id":31,"name":"Tom Hanks","known_for_department":"Acting"}]}`))
+			_, _ = w.Write(
+				[]byte(
+					`{"results":[{"id":31,"name":"Tom Hanks","known_for_department":"Acting"}]}`,
+				),
+			)
 		case "/3/company/4056":
 			_, _ = w.Write([]byte(`{"name":"Example Pictures"}`))
 		case "/3/discover/movie":
 			discover = r.URL.Query().Get("with_genres") + " " + r.URL.Query().Get("with_companies")
-			_, _ = w.Write([]byte(`{"page":1,"total_pages":1,"total_results":1,"results":[{"id":5,"title":"A Movie","release_date":"2024-05-01"}]}`))
+			_, _ = w.Write(
+				[]byte(
+					`{"page":1,"total_pages":1,"total_results":1,"results":[{"id":5,"title":"A Movie","release_date":"2024-05-01"}]}`,
+				),
+			)
 		default:
 			http.NotFound(w, r)
 		}
@@ -63,21 +71,39 @@ func TestTmdbDiscoverHandlers(t *testing.T) {
 
 	providers.SetTMDB(nil)
 
-	if w := call(HandleTmdbDiscoverLookup, "/?kind=person&q=x", true); w.Code != http.StatusServiceUnavailable {
+	if w := call(
+		HandleTmdbDiscoverLookup,
+		"/?kind=person&q=x",
+		true,
+	); w.Code != http.StatusServiceUnavailable {
 		t.Errorf("without a provider: %d", w.Code)
 	}
 
 	providers.SetTMDB(tmdb.NewProviderWithConfig(
-		base.ClientConfig{BaseURL: srv.URL + "/3", RateLimitCalls: 100, RateLimitSeconds: 1}, "key"))
+		base.ClientConfig{
+			BaseURL:          srv.URL + "/3",
+			RateLimitCalls:   100,
+			RateLimitSeconds: 1,
+		},
+		"key",
+	))
 
-	if w := call(HandleTmdbDiscoverLookup, "/?kind=person&q=tom", false); w.Code != http.StatusForbidden {
+	if w := call(
+		HandleTmdbDiscoverLookup,
+		"/?kind=person&q=tom",
+		false,
+	); w.Code != http.StatusForbidden {
 		t.Errorf("non-admin: %d", w.Code)
 	}
 
 	var people []tmdb.NamedID
 
 	w := call(HandleTmdbDiscoverLookup, "/?kind=person&q=tom", true)
-	if err := json.Unmarshal(w.Body.Bytes(), &people); err != nil || len(people) != 1 || people[0].ID != 31 {
+	if err := json.Unmarshal(
+		w.Body.Bytes(),
+		&people,
+	); err != nil || len(people) != 1 ||
+		people[0].ID != 31 {
 		t.Errorf("lookup = %s", w.Body)
 	}
 
@@ -88,7 +114,8 @@ func TestTmdbDiscoverHandlers(t *testing.T) {
 
 	w = call(HandleTmdbDiscoverPreview, "/?type=movie&params="+
 		"sort_by%3Dprimary_release_date.desc%26with_companies%3D4056%26with_genres%3D10749%7C35", true)
-	if !strings.Contains(w.Body.String(), `"total":1`) || !strings.Contains(w.Body.String(), `"title":"A Movie","year":2024`) {
+	if !strings.Contains(w.Body.String(), `"total":1`) ||
+		!strings.Contains(w.Body.String(), `"title":"A Movie","year":2024`) {
 		t.Errorf("preview = %s", w.Body)
 	}
 

@@ -74,7 +74,10 @@ func libConvertButton(k *libKind, part string, id uint, label string) gomponents
 			jsString(logger.JoinStringsSep(convert.Names(kind), ",")),
 		)),
 		html.I(html.Class("fa-solid fa-right-left")),
-		gomponents.If(part == "entry", html.Span(html.Class("ms-1"), gomponents.Text(t("Convert")))),
+		gomponents.If(
+			part == "entry",
+			html.Span(html.Class("ms-1"), gomponents.Text(t("Convert"))),
+		),
 	)
 }
 
@@ -88,7 +91,8 @@ func HandleLibraryConvert(c *gin.Context) {
 	id, err := strconv.ParseUint(c.PostForm("id"), 10, 64)
 	keep := c.PostForm("keep") == "1"
 
-	if k == nil || libConvertKinds[k.Type] == "" || err != nil || (part != "file" && part != "entry") {
+	if k == nil || libConvertKinds[k.Type] == "" || err != nil ||
+		(part != "file" && part != "entry") {
 		c.JSON(http.StatusNotFound, gin.H{"error": t("unknown entry or file")})
 
 		return
@@ -119,7 +123,12 @@ func HandleLibraryConvert(c *gin.Context) {
 
 	name := logger.JoinStrings(libConvertJobPrefix, filepath.Base(files[0].Location))
 	if len(files) > 1 {
-		name = logger.JoinStrings(libConvertJobPrefix, strconv.Itoa(len(files)), " files of ", filepath.Base(filepath.Dir(files[0].Location)))
+		name = logger.JoinStrings(
+			libConvertJobPrefix,
+			strconv.Itoa(len(files)),
+			" files of ",
+			filepath.Base(filepath.Dir(files[0].Location)),
+		)
 	}
 
 	if err := worker.Dispatch(name, func(_ uint32, ctx context.Context) error {
@@ -136,7 +145,8 @@ func HandleLibraryConvert(c *gin.Context) {
 // libConvertFiles are the file rows of a file row ID or of an entry; a
 // file of several episodes once.
 func libConvertFiles(k *libKind, part string, id *uint64) []libConvertFile {
-	where := " WHERE id = ?"
+	// Grouped too: min(id) of no row would be a row.
+	where := " WHERE id = ? GROUP BY location"
 	if part == "entry" {
 		where = logger.JoinStrings(" WHERE ", k.FilesFK, " = ? GROUP BY location ORDER BY location")
 	}
@@ -144,7 +154,13 @@ func libConvertFiles(k *libKind, part string, id *uint64) []libConvertFile {
 	return database.StructscanT[libConvertFile](
 		false,
 		0,
-		logger.JoinStrings("SELECT min(id) AS id, location, ", k.FilesFK, " AS entry FROM ", k.Files, where),
+		logger.JoinStrings(
+			"SELECT min(id) AS id, location, ",
+			k.FilesFK,
+			" AS entry FROM ",
+			k.Files,
+			where,
+		),
 		id,
 	)
 }
@@ -164,7 +180,9 @@ func libConvertRun(
 
 		err := libConvertOne(ctx, k, f, tpl, keep)
 		if errors.Is(err, convert.ErrCanceled) {
-			logger.Logtype("info", 0).Str(logger.StrFile, f.Location).Msg("Library: conversion cancelled")
+			logger.Logtype("info", 0).
+				Str(logger.StrFile, f.Location).
+				Msg("Library: conversion cancelled")
 
 			continue
 		}
@@ -344,7 +362,10 @@ func libRenameCompanions(old, renamed string) {
 		}
 
 		if err := os.Rename(filepath.Join(dir, e.Name()), target); err != nil {
-			logger.Logtype("warn", 0).Err(err).Str(logger.StrFile, e.Name()).Msg("Library: companion file not renamed")
+			logger.Logtype("warn", 0).
+				Err(err).
+				Str(logger.StrFile, e.Name()).
+				Msg("Library: companion file not renamed")
 		}
 	}
 }

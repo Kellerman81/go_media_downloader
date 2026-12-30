@@ -1,0 +1,775 @@
+version = '2'
+
+[linters]
+default = 'none'
+enable = [
+  'asciicheck',
+  'bodyclose',
+  'copyloopvar',
+  #'cyclop',
+  #'dupl',
+  'dogsled',
+  'durationcheck',
+  'errorlint',
+  'errchkjson',
+  'exhaustive',
+  'exptostd',
+  'forbidigo',
+  #'funlen',
+  'fatcontext',
+  'ginkgolinter',
+  'gocritic',
+  'godoclint',
+  'godot',
+  'godox',
+  'goheader',
+  'gomodguard_v2',
+  'goprintffuncname',
+  'grouper',
+  'gosec',
+  'govet',
+  'iface',
+  'importas',
+  'ineffassign',
+  'intrange',
+  'makezero',
+  'mirror',
+  'misspell',
+  'modernize',
+  'nakedret',
+  'nilerr',
+  'noctx',
+  'nolintlint',
+  'perfsprint',
+  'prealloc',
+  'predeclared',
+  'revive',
+  'rowserrcheck',
+  'sloglint',
+  'staticcheck',
+  'tagalign',
+  'testifylint',
+  'thelper',
+  'tparallel',
+  'unconvert',
+  'unparam',
+  'usestdlibvars',
+  'usetesting',
+  'wastedassign',
+  'whitespace',
+  'wsl_v5'
+]
+
+[linters.exclusions]
+generated = 'lax'
+presets = [
+  'comments',
+  'common-false-positives',
+  'legacy',
+  'std-error-handling'
+]
+paths = [
+  'third_party$',
+  'builtin$',
+  'examples$',
+  '_test.go$',
+  'goadmin',
+  'nzbget',
+  'sabnzbd',
+  'tmpdupanalysis'
+]
+
+[linters.settings.gosec]
+# Checked 2026-12-22, every hit a false positive:
+# G101 names with "token"/"key" (URLs, file names, JS constants),
+# G115 bounded or harmless conversions (years, counts, checked box sizes),
+# G122 walks over the library (no untrusted symlinks),
+# G204 ffmpeg/ffprobe/rclone/yt-dlp without a shell (yt-dlp targets after "--"),
+# G306 covers, media and caches that other programs read (secrets use 0600),
+# G401/G505 sha1 only for cache keys and the Subsonic/Jellyfin protocols,
+# G602 index loops the analyzer can't follow.
+excludes = ['G101', 'G115', 'G122', 'G204', 'G306', 'G401', 'G505', 'G602']
+
+[linters.settings.dupl]
+threshold = 100
+
+[linters.settings.revive]
+max-open-files = 2_048
+severity = "warning"
+enable-all-rules = true
+
+  #[[linters.settings.revive.directives]]
+  #name = "specify-disable-reason"
+  #severity = "error"
+
+  [[linters.settings.revive.rules]]
+  name = "add-constant"
+  severity = "warning"
+  disabled = true
+  exclude = [ "" ]
+
+    [[linters.settings.revive.rules.arguments]]
+    max-lit-count = "3"
+    allow-strs = '""'
+    allow-ints = "0,1,2"
+    allow-floats = "0.0,0.,1.0,1.,2.0,2."
+
+  [[linters.settings.revive.rules]]
+  name = "argument-limit"
+  severity = "warning"
+  disabled = true
+  exclude = [ "" ]
+  arguments = [ 4 ]
+
+  [[linters.settings.revive.rules]]
+  name = "atomic"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "banned-characters"
+  severity = "warning"
+  disabled = true
+  exclude = [ "" ]
+  arguments = [ "Ω", "Σ", "σ", "7" ]
+
+  [[linters.settings.revive.rules]]
+  name = "bare-return"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "blank-imports"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "bool-literal-in-expr"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "call-to-gc"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "cognitive-complexity"
+  severity = "warning"
+  disabled = true
+  exclude = [ "" ]
+  arguments = [ 7 ]
+
+  [[linters.settings.revive.rules]]
+  name = "comment-spacings"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+  arguments = [ "mypragma", "otherpragma" ]
+
+  [[linters.settings.revive.rules]]
+  name = "comments-density"
+  severity = "warning"
+  disabled = true
+  exclude = [ "" ]
+  arguments = [ 15 ]
+
+  [[linters.settings.revive.rules]]
+  name = "confusing-naming"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "confusing-results"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "constant-logical-expr"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "context-as-argument"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+    [[linters.settings.revive.rules.arguments]]
+    allow-types-before = "*testing.T,*github.com/user/repo/testing.Harness"
+
+  [[linters.settings.revive.rules]]
+  name = "context-keys-type"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "cyclomatic"
+  severity = "warning"
+  disabled = true
+  exclude = [ "" ]
+  arguments = [ 3 ]
+
+  [[linters.settings.revive.rules]]
+  name = "datarace"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "deep-exit"
+  severity = "warning"
+  disabled = true
+  exclude = [ "" ]
+
+
+  [[linters.settings.revive.rules]]
+  name = "dot-imports"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+    [[linters.settings.revive.rules.arguments]]
+    allowed-packages = [ "github.com/onsi/ginkgo/v2", "github.com/onsi/gomega" ]
+
+  [[linters.settings.revive.rules]]
+  name = "duplicated-imports"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "early-return"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+  arguments = [ "preserve-scope", "allow-jump" ]
+
+  [[linters.settings.revive.rules]]
+  name = "empty-block"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "empty-lines"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "enforce-map-style"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+  arguments = [ "make" ]
+
+  [[linters.settings.revive.rules]]
+  name = "enforce-repeated-arg-type-style"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+  arguments = [
+    "short",
+    { func-arg-style = "full", func-ret-val-style = "short" }
+  ]
+
+  [[linters.settings.revive.rules]]
+  name = "enforce-slice-style"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+  arguments = [ "make" ]
+
+  [[linters.settings.revive.rules]]
+  name = "enforce-switch-style"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+  arguments = [ "allowNoDefault" ]
+
+  [[linters.settings.revive.rules]]
+  name = "error-naming"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "error-return"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "error-strings"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+  arguments = [ "xerrors.New" ]
+
+  [[linters.settings.revive.rules]]
+  name = "errorf"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "exported"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+  arguments = [
+    "check-private-receivers",
+    "disable-stuttering-check",
+    "say-repetitive-instead-of-stutters",
+    "check-public-interface",
+    "disable-checks-on-constants",
+    "disable-checks-on-functions",
+    "disable-checks-on-methods",
+    "disable-checks-on-types",
+    "disable-checks-on-variables"
+  ]
+
+  [[linters.settings.revive.rules]]
+  name = "file-header"
+  severity = "warning"
+  disabled = true
+  exclude = [ "" ]
+  arguments = [
+    "This is the text that must appear at the top of source files."
+  ]
+
+  [[linters.settings.revive.rules]]
+  name = "file-length-limit"
+  severity = "warning"
+  disabled = true
+  exclude = [ "" ]
+
+    [[linters.settings.revive.rules.arguments]]
+    max = 100
+    skip-comments = true
+    skip-blank-lines = true
+
+  [[linters.settings.revive.rules]]
+  name = "filename-format"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+  arguments = [ "^[_a-z][_a-z0-9]*\\.go$" ]
+
+  [[linters.settings.revive.rules]]
+  name = "flag-parameter"
+  severity = "warning"
+  disabled = true
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "function-length"
+  severity = "warning"
+  disabled = true
+  exclude = [ "" ]
+  arguments = [ 10, 0 ]
+
+  [[linters.settings.revive.rules]]
+  name = "function-result-limit"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+  arguments = [ 3 ]
+
+  [[linters.settings.revive.rules]]
+  name = "get-return"
+  severity = "warning"
+  disabled = true
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "identical-branches"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "if-return"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "import-alias-naming"
+  severity = "warning"
+  disabled = true
+  exclude = [ "" ]
+  arguments = [
+    "^[a-z][a-z0-9]{0,}$",
+     { allow-regex = "^[a-z][a-z0-9]{0,}$", deny-regex = "^v\\d+$" }
+  ]
+
+  [[linters.settings.revive.rules]]
+  name = "import-shadowing"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "imports-blocklist"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+  arguments = [ "crypto/md5", "crypto/sha1" ]
+
+  [[linters.settings.revive.rules]]
+  name = "increment-decrement"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "indent-error-flow"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+  arguments = [ "preserve-scope" ]
+
+  [[linters.settings.revive.rules]]
+  name = "line-length-limit"
+  severity = "warning"
+  disabled = true
+  exclude = [ "" ]
+  arguments = [ 80 ]
+
+  [[linters.settings.revive.rules]]
+  name = "max-control-nesting"
+  severity = "warning"
+  disabled = true
+  exclude = [ "" ]
+  arguments = [ 3 ]
+
+  [[linters.settings.revive.rules]]
+  name = "max-public-structs"
+  severity = "warning"
+  disabled = true
+  exclude = [ "" ]
+  arguments = [ 3 ]
+
+  [[linters.settings.revive.rules]]
+  name = "modifies-parameter"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "modifies-value-receiver"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "nested-structs"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "optimize-operands-order"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "package-comments"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "range"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "range-val-address"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "range-val-in-closure"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+
+  [[linters.settings.revive.rules]]
+  name = "multiline-if-init"
+  severity = "warning"
+  disabled = true
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "receiver-naming"
+  severity = "warning"
+  disabled = true
+  exclude = [ "" ]
+
+    [[linters.settings.revive.rules.arguments]]
+    max-length = 2
+
+  [[linters.settings.revive.rules]]
+  name = "redefines-builtin-id"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "redundant-build-tag"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "redundant-import-alias"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "redundant-test-main-exit"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "string-format"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+  arguments = [
+    [
+      "core.WriteError[1].Message",
+      "/^([^A-Z]|$)/",
+      "must not start with a capital letter"
+    ],
+    [
+      "fmt.Errorf[0]",
+      "/(^|[^\\.!?])$/",
+      "must not end in punctuation"
+    ],
+    [ "panic", "/^[^\\n]*$/", "must not contain line breaks" ]
+  ]
+
+  [[linters.settings.revive.rules]]
+  name = "string-of-int"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "struct-tag"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+  arguments = [ "json,inline", "bson,outline,gnu", "toml,comment,longcomment" ]
+
+  [[linters.settings.revive.rules]]
+  name = "superfluous-else"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+  arguments = [ "preserve-scope" ]
+
+  [[linters.settings.revive.rules]]
+  name = "time-date"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "time-equal"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "time-naming"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "unchecked-type-assertion"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+    [[linters.settings.revive.rules.arguments]]
+    accept-ignored-assertion-result = true
+
+  [[linters.settings.revive.rules]]
+  name = "unconditional-recursion"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "unexported-naming"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "unexported-return"
+  severity = "warning"
+  disabled = true
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "unhandled-error"
+  severity = "warning"
+  disabled = true
+  exclude = [ "" ]
+  arguments = [ "^fmt.Printf", "myFunction" ]
+
+  [[linters.settings.revive.rules]]
+  name = "unnecessary-format"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "unnecessary-stmt"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "unreachable-code"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "unused-parameter"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+    [[linters.settings.revive.rules.arguments]]
+    allow-regex = "^_"
+
+  [[linters.settings.revive.rules]]
+  name = "unused-receiver"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+    [[linters.settings.revive.rules.arguments]]
+    allow-regex = "^_"
+
+  [[linters.settings.revive.rules]]
+  name = "use-any"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "use-errors-new"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "use-fmt-print"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "useless-break"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "var-declaration"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+  [[linters.settings.revive.rules]]
+  name = "var-naming"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+  arguments = [
+    [ "ID" ],
+    [ "VM" ],
+    [
+      { skip-initialism-name-checks = true, upper-case-const = true, skip-package-name-checks = true, extra-bad-package-names = [ "helpers", "models" ] }
+    ]
+  ]
+
+  [[linters.settings.revive.rules]]
+  name = "waitgroup-by-value"
+  severity = "warning"
+  disabled = false
+  exclude = [ "" ]
+
+[linters.settings.wsl_v5]
+allow-first-in-block = false
+allow-whole-block = true
+branch-max-lines = 4
+case-max-lines = 2
+default = "all"
+enable = [
+  "assign",
+  "branch",
+  "decl",
+  "defer",
+  "expr",
+  "for",
+  "go",
+  "if",
+  "inc-dec",
+  "label",
+  "range",
+  "return",
+  "select",
+  "send",
+  "switch",
+  "type-switch",
+  "append",
+  "assign-exclusive",
+  "assign-expr",
+  "err",
+  "leading-whitespace",
+  "trailing-whitespace"
+]
+
+[formatters]
+enable = [
+  'gci',
+  'gofmt',
+  'gofumpt',
+  'goimports',
+  'golines'
+]
+
+[formatters.exclusions]
+paths = [
+  'third_party$',
+  'builtin$',
+  'examples$',
+  'config.go$',
+  'types.go$'
+]

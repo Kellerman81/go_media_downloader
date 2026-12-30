@@ -59,7 +59,7 @@ const (
 	reAudioSeries    = `(?i)(?:\(|\[)?\s*([^()\[\]]+?)(?:(?:\s*,\s*|\s+)(?:book|no\.?|vol\.?|volume)|\s*,?\s*#)\s*(\d+(?:\.\d+)?)\s*(?:\)|\])?`
 	reAudioSeriesNum = `(?i)(?:(?:^|[^a-z0-9])(?:book|no\.?|vol\.?|volume)|#)\s*(\d+(?:\.\d+)?)`
 	reAudioNarrator  = `(?i)(?:read\s+by|narrated\s+by|narrator[:\s]+)[\s,:]*([^,\[\]\(\)]+)`
-	reAudioAuthor    = `(?i)(?:by|author[:\s]+)[\s,:]*([^,\[\]\(\)-]+)`
+	reAudioAuthor    = `(?i)(?:\bby\b|\bauthor[:\s]+)[\s,:]*([^,\[\]\(\)-]+)`
 	reAudioAbridged  = `(?i)[\[\(\s]abr(?:idged)?[\]\)\s]`
 	// "un" is mandatory here (was `(?:un)?abr...`, an optional prefix that
 	// made this pattern also match plain "abridged" - since this check runs
@@ -183,8 +183,17 @@ func (ap *AudiobookParser) Parse(filename string) *AudiobookParseResult {
 
 	// Extract narrator
 	if loc := ap.patterns.narrator.FindStringSubmatchIndex(cleanedName); len(loc) > 2 {
-		result.Narrator = strings.TrimSpace(cleanedName[loc[2]:loc[3]])
-		cleanedName = ap.patterns.narrator.ReplaceAllLiteralString(cleanedName, " ")
+		// The name ends at the next " - " ("read by John Smith - Part 1");
+		// what follows stays in the name.
+		end := loc[3]
+		if idx := strings.Index(cleanedName[loc[2]:loc[3]], " - "); idx != -1 {
+			end = loc[2] + idx
+		}
+
+		result.Narrator = strings.TrimSpace(cleanedName[loc[2]:end])
+		cleanedName = logger.JoinStrings(cleanedName[:loc[0]], " ", cleanedName[end:])
+		// "(narrated by Jane Doe)" leaves its brackets behind.
+		cleanedName = database.GetCachedRegexp(`[\(\[]\s*[\)\]]`).ReplaceAllLiteralString(cleanedName, " ")
 	}
 
 	// Extract series information
@@ -268,7 +277,7 @@ func (ap *AudiobookParser) extractAuthorTitle(name string, result *AudiobookPars
 		}
 
 		// Clean scene tags from title (DE, AUDIOBOOK, FLAC, year, release group, etc.)
-		potentialTitle = cleanAudiobookSceneTags(potentialTitle)
+		potentialTitle = cleanAudiobookSceneTags(potentialTitle, isSceneFormat)
 
 		// Validate it looks like an author name
 		if looksLikePersonName(potentialAuthor) {
@@ -302,7 +311,7 @@ func (ap *AudiobookParser) extractAuthorTitle(name string, result *AudiobookPars
 		) // Clean up extra spaces
 
 		// Clean scene tags first (before replacing dots/dashes, to preserve structure)
-		potentialTitle = cleanAudiobookSceneTags(potentialTitle)
+		potentialTitle = cleanAudiobookSceneTags(potentialTitle, true)
 		potentialTitle = strings.ReplaceAll(potentialTitle, ".", " ")
 		potentialTitle = strings.ReplaceAll(potentialTitle, "-", " ")
 		potentialTitle = logger.JoinStringsSepSkipEmpty(
@@ -495,8 +504,11 @@ var audiobookSceneTags = []string{
 }
 
 // cleanAudiobookSceneTags removes common scene tags from audiobook titles.
-// It handles formats like "Title-DE-AUDIOBOOK-CD-FLAC-2001-oNePiEcE".
-func cleanAudiobookSceneTags(title string) string {
+// It handles formats like "Title-DE-AUDIOBOOK-CD-FLAC-2001-oNePiEcE". Only a
+// scene name (scene) has a release group at the end: in "Dune - Messiah" or
+// "Catch-22" the last word is part of the title. A title without tags is
+// returned as it is.
+func cleanAudiobookSceneTags(title string, scene bool) string {
 	// Split by common separators
 	parts := strings.FieldsFunc(title, func(r rune) bool {
 		return r == '-' || r == '_'
@@ -528,7 +540,7 @@ func cleanAudiobookSceneTags(title string) string {
 		}
 
 		// Check if it looks like a release group (all caps/mixed, short, at the end)
-		if partIndex == len(parts)-1 && len(part) <= 12 && isAlphanumeric(part) {
+		if scene && partIndex == len(parts)-1 && len(part) <= 12 && isAlphanumeric(part) {
 			// Likely a release group - skip it
 			lastValidIdx = partIndex - 1
 			continue
@@ -536,6 +548,10 @@ func cleanAudiobookSceneTags(title string) string {
 
 		// This part looks like actual title content, stop here
 		break
+	}
+
+	if lastValidIdx == len(parts)-1 {
+		return title
 	}
 
 	if lastValidIdx < 0 {

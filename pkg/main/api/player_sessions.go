@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
@@ -206,7 +207,7 @@ func stopStreams(user, kind, id string) {
 	blockedStreams.Store(streamKey(user, kind, id), time.Now().Add(streamBlockTime))
 
 	activeStreams.Range(func(k, _ any) bool {
-		if st := k.(*activeStream); strings.EqualFold(st.user, user) && st.kind == kind &&
+		if st, ok := k.(*activeStream); ok && strings.EqualFold(st.user, user) && st.kind == kind &&
 			st.id == id {
 			st.cancel()
 		}
@@ -215,8 +216,11 @@ func stopStreams(user, kind, id string) {
 	})
 
 	hlsSessions.Range(func(k, v any) bool {
-		if s := v.(*hlsSession); strings.EqualFold(s.owner, user) && s.kind == kind && s.id == id {
-			hlsStop(k.(string))
+		s, ok := v.(*hlsSession)
+		if ok && strings.EqualFold(s.owner, user) && s.kind == kind && s.id == id {
+			if sid, ok := k.(string); ok {
+				hlsStop(sid)
+			}
 		}
 
 		return true
@@ -450,7 +454,7 @@ var errForeignSID = errors.New("player session of another account")
 // the history and the statistics. It returns the message of an admin who
 // stopped the player ("" to go on).
 func recordPlayProgress(user *string, r playReport) (string, error) {
-	title := r.Title[:min(len(r.Title), 200)]
+	title := apiexternal_v2.TruncateRunes(r.Title, 200)
 	id := strconv.FormatUint(r.FileID, 10)
 	pos, dur, state := r.Pos, r.Dur, r.State
 
@@ -499,17 +503,19 @@ func recordPlayProgress(user *string, r playReport) (string, error) {
 	record := (p.counted || newPlay) && !r.Passive
 
 	// Playing on in an unfinished file continues that play: no new one.
+	// Copies: &r.Kind would move the whole report to the heap.
 	fid := uint(r.FileID)
-	resumed := newPlay && !r.Shared && database.ContinuesPlay(user, &r.Kind, &fid)
+	kind, mode, quality := r.Kind, r.Mode, r.Quality
+	resumed := newPlay && !r.Shared && database.ContinuesPlay(user, &kind, &fid)
 
 	switch {
 	case newPlay:
 		p.counted = true
-		p.session = database.StartPlaySession(user, &r.Kind, &fid, &title, &r.Mode, &r.Quality, &resumed)
-		database.AddPlaySeconds(&p.session, &p.played, &r.Mode)
+		p.session = database.StartPlaySession(user, &kind, &fid, &title, &mode, &quality, &resumed)
+		database.AddPlaySeconds(&p.session, &p.played, &mode)
 
 	case record && delta > 0:
-		database.AddPlaySeconds(&p.session, &delta, &r.Mode)
+		database.AddPlaySeconds(&p.session, &delta, &mode)
 	}
 
 	p.lastState, p.lastAt = state, now
@@ -605,7 +611,7 @@ func HandleNowPlayingStop(c *gin.Context) {
 	var stopped nowPlaying
 
 	if p != nil {
-		p.stopMsg = msg[:min(len(msg), 300)]
+		p.stopMsg = apiexternal_v2.TruncateRunes(msg, 300)
 		stopped = *p
 	}
 
@@ -648,7 +654,9 @@ func renderNowPlaying(csrf, alert string) gomponents.Node {
 				playTitleLink(p.Kind, nowPlayingFileID(p.ID), p.Title),
 				html.Div(
 					html.Class("small text-muted"),
-					gomponents.Text(logger.JoinStrings(p.Kind, " · ", orDash(p.Quality), " · ", orDash(p.Mode))),
+					gomponents.Text(
+						logger.JoinStrings(p.Kind, " · ", orDash(p.Quality), " · ", orDash(p.Mode)),
+					),
 				),
 			),
 			html.Td(
@@ -663,7 +671,15 @@ func renderNowPlaying(csrf, alert string) gomponents.Node {
 				),
 				html.Div(
 					html.Class("small text-muted"),
-					gomponents.Text(logger.JoinStrings(fmtClock(p.Position), " / ", fmtClock(p.Duration), " · ", state)),
+					gomponents.Text(
+						logger.JoinStrings(
+							fmtClock(p.Position),
+							" / ",
+							fmtClock(p.Duration),
+							" · ",
+							state,
+						),
+					),
 				),
 			),
 			html.Td(
@@ -728,7 +744,14 @@ func renderNowPlaying(csrf, alert string) gomponents.Node {
 		html.Div(html.Class("card mb-3"), html.Div(html.Class("card-body"), current)),
 		html.P(
 			html.Class("small text-muted"),
-			gomponents.Text(logger.JoinStrings(strconv.Itoa(streamCount()), " streams sending · total bandwidth ", limit, " (player_max_bandwidth).")),
+			gomponents.Text(
+				logger.JoinStrings(
+					strconv.Itoa(streamCount()),
+					" streams sending · total bandwidth ",
+					limit,
+					" (player_max_bandwidth).",
+				),
+			),
 		),
 	)
 }
@@ -737,7 +760,13 @@ func renderNowPlaying(csrf, alert string) gomponents.Node {
 func fmtClock(s float64) string {
 	t := int(max(s, 0))
 	if t >= 3600 {
-		return logger.JoinStrings(strconv.Itoa(t/3600), ":", twoDigits(t/60%60), ":", twoDigits(t%60))
+		return logger.JoinStrings(
+			strconv.Itoa(t/3600),
+			":",
+			twoDigits(t/60%60),
+			":",
+			twoDigits(t%60),
+		)
 	}
 
 	return logger.JoinStrings(strconv.Itoa(t/60), ":", twoDigits(t%60))

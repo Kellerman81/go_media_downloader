@@ -50,7 +50,10 @@ func listReviewLists() []listReviewOption {
 
 			out = append(
 				out,
-				listReviewOption{Value: logger.JoinStrings(cfgp.NamePrefix, "|", strconv.Itoa(listIndex)), Label: label},
+				listReviewOption{
+					Value: logger.JoinStrings(cfgp.NamePrefix, "|", strconv.Itoa(listIndex)),
+					Label: label,
+				},
 			)
 		}
 
@@ -85,6 +88,7 @@ func adminPageListReview(c *gin.Context) {
 	opts := make([]gomponents.Node, 0, len(lists))
 	for listIndex := range lists {
 		l := lists[listIndex]
+
 		opts = append(
 			opts,
 			html.Option(
@@ -155,7 +159,10 @@ func HandleListReviewItems(c *gin.Context) {
 
 	items, err := utils.ListReview(ctx, cfgp, listid)
 	if err != nil {
-		c.String(http.StatusOK, renderAlert(logger.JoinStrings("The list couldn't be loaded: ", err.Error()), "danger"))
+		c.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("The list couldn't be loaded: ", err.Error()), "danger"),
+		)
 
 		return
 	}
@@ -220,19 +227,38 @@ func renderListReviewCard(it *utils.ListReviewItem, list, csrf string) gomponent
 	}
 
 	if it.ImdbID != "" {
-		link(logger.JoinStrings("https://www.imdb.com/title/", url.PathEscape(it.ImdbID), "/"), "IMDb")
 		link(
-			logger.JoinStrings("https://www.themoviedb.org/redirect?external_source=imdb_id&external_id=", url.QueryEscape(
-				it.ImdbID,
-			)),
+			logger.JoinStrings("https://www.imdb.com/title/", url.PathEscape(it.ImdbID), "/"),
+			"IMDb",
+		)
+		link(
+			logger.JoinStrings(
+				"https://www.themoviedb.org/redirect?external_source=imdb_id&external_id=",
+				url.QueryEscape(
+					it.ImdbID,
+				),
+			),
 			"TMDB",
 		)
-		link(logger.JoinStrings("https://trakt.tv/search/imdb/", url.PathEscape(it.ImdbID)), "Trakt")
+		link(
+			logger.JoinStrings("https://trakt.tv/search/imdb/", url.PathEscape(it.ImdbID)),
+			"Trakt",
+		)
 	}
 
 	if it.TvdbID != 0 {
-		link(logger.JoinStrings("https://thetvdb.com/dereferrer/series/", strconv.Itoa(it.TvdbID)), "TheTVDB")
-		link(logger.JoinStrings("https://trakt.tv/search/tvdb/", strconv.Itoa(it.TvdbID), "?id_type=show"), "Trakt")
+		link(
+			logger.JoinStrings("https://thetvdb.com/dereferrer/series/", strconv.Itoa(it.TvdbID)),
+			"TheTVDB",
+		)
+		link(
+			logger.JoinStrings(
+				"https://trakt.tv/search/tvdb/",
+				strconv.Itoa(it.TvdbID),
+				"?id_type=show",
+			),
+			"Trakt",
+		)
 	}
 
 	title := it.Title

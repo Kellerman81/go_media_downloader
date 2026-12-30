@@ -8,10 +8,11 @@ import (
 )
 
 // renderTraktAuthPage renders a page for Trakt authentication.
-func renderTraktAuthPage(csrfToken string) gomponents.Node {
-	// Check current token status
+func renderTraktAuthPage(setup *keySetup, notice authNotice, status authStatus) gomponents.Node {
+	csrfToken := setup.csrf
+
 	token := traktToken()
-	hasValidToken := token != nil && token.AccessToken != ""
+	hasToken := token != nil && token.AccessToken != ""
 
 	return html.Div(
 		html.Class("config-section-enhanced"),
@@ -23,10 +24,13 @@ func renderTraktAuthPage(csrfToken string) gomponents.Node {
 			"Authenticate with Trakt.tv to enable synchronized watchlists, ratings, and recommendations. This uses OAuth2 for secure authentication.",
 		),
 
+		notice.node(),
+		setup.node(),
+
 		// Current status display
 		html.Div(
 			func() gomponents.Node {
-				if hasValidToken {
+				if status.ok {
 					return html.Class("card border-0 shadow-sm")
 				}
 
@@ -38,35 +42,9 @@ func renderTraktAuthPage(csrfToken string) gomponents.Node {
 					html.Class("card-title fw-bold mb-3"),
 					gomponents.Text("Current Authentication Status"),
 				),
-				html.Div(html.Class("d-flex align-items-center mb-3"), func() gomponents.Node {
-					if hasValidToken {
-						return html.Div(
-							html.Span(
-								html.Class("badge bg-success me-2"),
-								html.I(html.Class("fas fa-check me-1")),
-								gomponents.Text("Authenticated"),
-							),
-							html.Span(
-								html.Class("text-success"),
-								gomponents.Text("Trakt API access is enabled"),
-							),
-						)
-					}
-
-					return html.Div(
-						html.Span(
-							html.Class("badge bg-danger me-2"),
-							html.I(html.Class("fas fa-times me-1")),
-							gomponents.Text("Not Authenticated"),
-						),
-						html.Span(
-							html.Class("text-danger"),
-							gomponents.Text("Trakt API access is disabled"),
-						),
-					)
-				}()),
+				status.node(),
 				func() gomponents.Node {
-					if hasValidToken {
+					if hasToken {
 						return html.Div(
 							html.Class("mt-3"),
 							html.H6(html.Class("fw-bold mb-2"), gomponents.Text("Token Details")),
@@ -80,7 +58,9 @@ func renderTraktAuthPage(csrfToken string) gomponents.Node {
 									),
 									html.Code(
 										html.Class("text-muted"),
-										gomponents.Text(logger.JoinStrings(token.AccessToken[:20], "...")),
+										gomponents.Text(
+											logger.JoinStrings(token.AccessToken[:min(len(token.AccessToken), 20)], "..."),
+										),
 									),
 								),
 								html.Li(
@@ -104,7 +84,12 @@ func renderTraktAuthPage(csrfToken string) gomponents.Node {
 											return "Never expires"
 										}
 
-										return token.Expiry.Format("2006-01-02 15:04:05")
+										expiry := token.Expiry.Format("2006-01-02 15:04:05")
+										if !token.IsValid() {
+											return logger.JoinStrings(expiry, " (expired)")
+										}
+
+										return expiry
 									}()),
 								),
 							),
@@ -127,7 +112,7 @@ func renderTraktAuthPage(csrfToken string) gomponents.Node {
 					html.Class("col-md-6"),
 					html.H5(
 						html.Class("form-section-title"),
-						gomponents.Text("Step 1: Get Authorization URL"),
+						gomponents.Text("Step 2: Get Authorization URL"),
 					),
 					html.P(
 						gomponents.Text(
@@ -139,6 +124,7 @@ func renderTraktAuthPage(csrfToken string) gomponents.Node {
 						html.Class("btn btn-info"),
 						gomponents.Text("Get Trakt Authorization URL"),
 						html.Type("button"),
+						gomponents.If(!traktReady(), html.Disabled()),
 						hx.Target("#authUrlResult"),
 						hx.Swap("innerHTML"),
 						hx.Post("/admin/traktauth"),
@@ -156,16 +142,16 @@ func renderTraktAuthPage(csrfToken string) gomponents.Node {
 					html.Class("col-md-6"),
 					html.H5(
 						html.Class("form-section-title"),
-						gomponents.Text("Step 2: Enter Authorization Code"),
+						gomponents.Text("Step 3: Enter Authorization Code"),
 					),
 					html.P(
 						gomponents.Text(
-							"After authorizing on Trakt.tv, you'll receive a code. Enter it below to complete the authentication process.",
+							"Only when Trakt did not send you back to this page: paste the address your browser ended on, or just the code in it.",
 						),
 					),
 
 					renderFormGroup("trakt", map[string]string{
-						"AuthCode": "Enter the authorization code from Trakt.tv",
+						"AuthCode": "The code, or the whole address with code=... in it",
 					}, map[string]string{
 						"AuthCode": "Authorization Code",
 					}, "AuthCode", "text", "", nil),
@@ -192,7 +178,7 @@ func renderTraktAuthPage(csrfToken string) gomponents.Node {
 
 		// Token management section
 		func() gomponents.Node {
-			if hasValidToken {
+			if hasToken {
 				return html.Div(
 					html.Class("mt-4"),
 					html.H5(html.Class("form-section-title"), gomponents.Text("Token Management")),
@@ -238,7 +224,7 @@ func renderTraktAuthPage(csrfToken string) gomponents.Node {
 
 		// API Test section
 		func() gomponents.Node {
-			if hasValidToken {
+			if status.ok {
 				return html.Div(
 					html.Class("mt-4"),
 					html.H5(html.Class("form-section-title"), gomponents.Text("API Test")),
@@ -267,69 +253,5 @@ func renderTraktAuthPage(csrfToken string) gomponents.Node {
 
 			return gomponents.Text("")
 		}(),
-
-		// Instructions
-		html.Div(
-			html.Class("mt-4 card border-0 shadow-sm border-primary mb-4"),
-			html.Div(
-				html.Class("card-header border-0 bg-primary-subtle"),
-				html.Div(
-					html.Class("d-flex align-items-center"),
-					html.Span(
-						html.Class("badge bg-primary me-3"),
-						html.I(html.Class("fas fa-cog me-1")),
-						gomponents.Text("Setup"),
-					),
-					html.H5(
-						html.Class("card-title mb-0 text-primary fw-bold"),
-						gomponents.Text("Setup Instructions"),
-					),
-				),
-			),
-			html.Div(
-				html.Class("card-body"),
-				html.P(
-					html.Class("card-text text-muted mb-3"),
-					gomponents.Text("Follow these steps to set up Trakt authentication"),
-				),
-				html.Ol(
-					html.Class("mb-0 list-unstyled"),
-					html.Li(
-						html.Class("mb-2"),
-						gomponents.Text(
-							"1. Make sure your Trakt Client ID and Client Secret are configured in the General settings",
-						),
-					),
-					html.Li(
-						html.Class("mb-2"),
-						gomponents.Text(
-							"2. Click 'Get Trakt Authorization URL' to generate the authorization link",
-						),
-					),
-					html.Li(
-						html.Class("mb-2"),
-						gomponents.Text(
-							"3. Visit the generated URL and authorize this application on Trakt.tv",
-						),
-					),
-					html.Li(
-						html.Class("mb-2"),
-						gomponents.Text("4. Copy the authorization code from the redirect URL"),
-					),
-					html.Li(
-						html.Class("mb-2"),
-						gomponents.Text(
-							"5. Paste the code in the form above and click 'Store Trakt Token'",
-						),
-					),
-					html.Li(
-						html.Class("mb-0"),
-						gomponents.Text(
-							"6. Your Trakt authentication is now complete and will be stored securely",
-						),
-					),
-				),
-			),
-		),
 	)
 }

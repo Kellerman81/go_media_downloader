@@ -145,7 +145,9 @@ func detectHWAccel(ctx context.Context) (string, map[string]error) {
 	hws := hwEncoders
 	for hwIndex := range hws {
 		hw := hws[hwIndex]
+
 		results[hw] = testHWEncoder(ctx, hw)
+
 		if results[hw] == nil && found == "none" {
 			found = hw
 		}

@@ -138,9 +138,13 @@ func buildMessage(
 
 	buf.WriteString(logger.JoinStrings("From: ", from, "\r\n"))
 	buf.WriteString(logger.JoinStrings("To: ", logger.JoinStringsSepSkipEmpty(to, ", "), "\r\n"))
-	buf.WriteString(logger.JoinStrings("Subject: ", mime.QEncoding.Encode("utf-8", subject), "\r\n"))
+	buf.WriteString(
+		logger.JoinStrings("Subject: ", mime.QEncoding.Encode("utf-8", subject), "\r\n"),
+	)
 	buf.WriteString(logger.JoinStrings("Date: ", now.Format(time.RFC1123Z), "\r\n"))
-	buf.WriteString(logger.JoinStrings("Message-ID: <", hex.EncodeToString(rnd[:]), "@", domain, ">\r\n"))
+	buf.WriteString(
+		logger.JoinStrings("Message-ID: <", hex.EncodeToString(rnd[:]), "@", domain, ">\r\n"),
+	)
 	buf.WriteString("MIME-Version: 1.0\r\n")
 
 	if html == "" {
@@ -184,7 +188,11 @@ func buildMessage(
 
 	rel := multipart.NewWriter(&buf)
 	buf.WriteString(
-		logger.JoinStrings("Content-Type: multipart/related; boundary=", rel.Boundary(), `; type="multipart/alternative"`+"\r\n\r\n"),
+		logger.JoinStrings(
+			"Content-Type: multipart/related; boundary=",
+			rel.Boundary(),
+			`; type="multipart/alternative"`+"\r\n\r\n",
+		),
 	)
 
 	altPart, _ := rel.CreatePart(textproto.MIMEHeader{"Content-Type": {altType}})
@@ -208,7 +216,11 @@ func buildMessage(
 			"Content-ID":                {logger.JoinStrings("<", cid, ">")},
 			"X-Attachment-Id":           {cid},
 			"Content-Disposition": {
-				logger.JoinStrings(`inline; filename="`, strings.ReplaceAll(stripCRLF(img.Name), `"`, ""), `"`),
+				logger.JoinStrings(
+					`inline; filename="`,
+					strings.ReplaceAll(stripCRLF(img.Name), `"`, ""),
+					`"`,
+				),
 			},
 		})
 		writeBase64(part, img.Data)

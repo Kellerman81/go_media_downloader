@@ -194,7 +194,11 @@ func writeOPDS(c *gin.Context, f *opdsFeed, kind string) {
 		return
 	}
 
-	c.Data(http.StatusOK, logger.JoinStrings(kind, ";charset=utf-8"), append([]byte(xml.Header), out...))
+	c.Data(
+		http.StatusOK,
+		logger.JoinStrings(kind, ";charset=utf-8"),
+		append([]byte(xml.Header), out...),
+	)
 }
 
 // HandleOPDSRoot is the start feed: the book groups, recently added, the
@@ -256,6 +260,7 @@ func opdsBooks(
 	for partIndex := range parts {
 		p := parts[partIndex]
 		sel := opdsBookSelect
+
 		if p.groups[0].Kind.Type == "comic" {
 			sel = opdsComicSelect
 		}
@@ -274,7 +279,10 @@ func opdsBooks(
 	union := logger.JoinStrings("SELECT * FROM (", logger.JoinStringsSep(sels, " UNION ALL "), ")")
 	page := opdsPage(c)
 
-	total := database.Getdatarow[int](false, logger.JoinStrings("SELECT count() FROM (", union, ")"), all...)
+	total := database.Getdatarow[int](
+		false,
+		logger.JoinStrings("SELECT count() FROM (", union, ")"),
+		all...)
 	books := database.StructscanT[opdsBook](
 		false,
 		opdsPageSize,
@@ -321,7 +329,10 @@ func opdsBooks(
 	for bookIndex := range books {
 		f.Entries = append(
 			f.Entries,
-			opdsBookEntry(&books[bookIndex], files[opdsID(books[bookIndex].Kind, books[bookIndex].ID)]),
+			opdsBookEntry(
+				&books[bookIndex],
+				files[opdsID(books[bookIndex].Kind, books[bookIndex].ID)],
+			),
 		)
 	}
 
@@ -336,6 +347,7 @@ func opdsFilesOf(books []opdsBook) map[string][]opdsFile {
 	kinds := []string{"book", "comic"}
 	for kindIndex := range kinds {
 		kind := kinds[kindIndex]
+
 		var args []any
 
 		for bookIndex := range books {
@@ -381,7 +393,12 @@ func opdsFilesOf(books []opdsBook) map[string][]opdsFile {
 
 func opdsBookEntry(b *opdsBook, files []opdsFile) opdsEntry {
 	e := opdsEntry{
-		ID:        logger.JoinStrings("urn:gmd:", b.Kind, ":", strconv.FormatUint(uint64(b.ID), 10)),
+		ID: logger.JoinStrings(
+			"urn:gmd:",
+			b.Kind,
+			":",
+			strconv.FormatUint(uint64(b.ID), 10),
+		),
 		Title:     b.Title,
 		Updated:   opdsTime(b.Updated),
 		Language:  b.Language,
@@ -406,9 +423,15 @@ func opdsBookEntry(b *opdsBook, files []opdsFile) opdsEntry {
 
 	cover := logger.JoinStrings("/opds/cover/", opdsID(b.Kind, b.DbID))
 
-	e.Links = append(e.Links,
-		opdsLink{Rel: "http://opds-spec.org/image", Href: logger.JoinStrings(cover, "?size=full"), Type: "image/jpeg"},
-		opdsLink{Rel: "http://opds-spec.org/image/thumbnail", Href: cover, Type: "image/jpeg"})
+	e.Links = append(
+		e.Links,
+		opdsLink{
+			Rel:  "http://opds-spec.org/image",
+			Href: logger.JoinStrings(cover, "?size=full"),
+			Type: "image/jpeg",
+		},
+		opdsLink{Rel: "http://opds-spec.org/image/thumbnail", Href: cover, Type: "image/jpeg"},
+	)
 
 	if b.AuthorID > 0 {
 		e.Links = append(e.Links, opdsLink{
@@ -422,6 +445,7 @@ func opdsBookEntry(b *opdsBook, files []opdsFile) opdsEntry {
 	for fileIndex := range files {
 		f := files[fileIndex]
 		ct := mediaContentType(f.Location)
+
 		if ct == "" {
 			ct = "application/octet-stream"
 		}
@@ -429,8 +453,15 @@ func opdsBookEntry(b *opdsBook, files []opdsFile) opdsEntry {
 		name := f.Location[strings.LastIndexAny(f.Location, `/\`)+1:]
 
 		e.Links = append(e.Links, opdsLink{
-			Rel: "http://opds-spec.org/acquisition", Type: ct, Title: name,
-			Href: logger.JoinStrings("/opds/file/", opdsID(b.Kind, f.ID), "/", url.PathEscape(name)),
+			Rel:   "http://opds-spec.org/acquisition",
+			Type:  ct,
+			Title: name,
+			Href: logger.JoinStrings(
+				"/opds/file/",
+				opdsID(b.Kind, f.ID),
+				"/",
+				url.PathEscape(name),
+			),
 		})
 	}
 
@@ -439,7 +470,13 @@ func opdsBookEntry(b *opdsBook, files []opdsFile) opdsEntry {
 
 // opdsTime turns a database time into RFC 3339 (now when unreadable).
 func opdsTime(s string) string {
-	layouts := []string{"2006-01-02 15:04:05.999999999-07:00", "2006-01-02 15:04:05", "2006-01-02 15:04", time.RFC3339Nano, "2006-01-02"}
+	layouts := []string{
+		"2006-01-02 15:04:05.999999999-07:00",
+		"2006-01-02 15:04:05",
+		"2006-01-02 15:04",
+		time.RFC3339Nano,
+		"2006-01-02",
+	}
 	for layoutIndex := range layouts {
 		layout := layouts[layoutIndex]
 		if t, err := time.Parse(layout, s); err == nil {
@@ -545,6 +582,7 @@ func HandleOPDSAuthors(c *gin.Context) {
 
 	for authorIndex := range authors {
 		a := authors[authorIndex]
+
 		f.Entries = append(f.Entries, opdsEntry{
 			ID: logger.JoinStrings("urn:gmd:author:", strconv.FormatUint(
 				uint64(a.ID),
@@ -568,8 +606,12 @@ func HandleOPDSAuthors(c *gin.Context) {
 
 // HandleOPDSSearchDescription is the OpenSearch description of the search.
 func HandleOPDSSearchDescription(c *gin.Context) {
-	c.Data(http.StatusOK, "application/opensearchdescription+xml;charset=utf-8", []byte(logger.JoinStrings(xml.Header+
-		`<OpenSearchDescription xmlns="http://a9.com/-/spec/opensearch/1.1/"><ShortName>`, xmlEscape(serverName()), `</ShortName><Description>Books and comics</Description><InputEncoding>UTF-8</InputEncoding><OutputEncoding>UTF-8</OutputEncoding>`+`<Url type="`+opdsAcq+`" template="/opds/search?q={searchTerms}"/></OpenSearchDescription>`)))
+	c.Data(
+		http.StatusOK,
+		"application/opensearchdescription+xml;charset=utf-8",
+		[]byte(logger.JoinStrings(xml.Header+
+			`<OpenSearchDescription xmlns="http://a9.com/-/spec/opensearch/1.1/"><ShortName>`, xmlEscape(serverName()), `</ShortName><Description>Books and comics</Description><InputEncoding>UTF-8</InputEncoding><OutputEncoding>UTF-8</OutputEncoding>`+`<Url type="`+opdsAcq+`" template="/opds/search?q={searchTerms}"/></OpenSearchDescription>`)),
+	)
 }
 
 // HandleOPDSCover serves a book or comic cover (/opds/cover/:id, an
@@ -607,7 +649,13 @@ func serveCover(c *gin.Context, typ string, id uint64, full bool) {
 // opdsID).
 func HandleOPDSFile(c *gin.Context) {
 	k, id, ok := opdsParseID(c.Param("id"))
-	if !ok || !accessOf(c).allowsFile(k, &id) {
+	acc := accessOf(c)
+
+	// The file goes to the reader app as a download: the account's
+	// download right and the group's disable_download apply, as for the
+	// downloads of the Jellyfin and Subsonic apps.
+	if !ok || !acc.allowsFile(k, &id) || !acc.CanDownload() ||
+		fileEntryDisables(k, &id, groupDownload) {
 		c.AbortWithStatus(http.StatusNotFound)
 
 		return

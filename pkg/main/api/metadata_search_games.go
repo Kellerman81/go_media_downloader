@@ -23,6 +23,7 @@ func gameAddGroups(acc *userAccess) map[string][]map[string]string {
 	for groupIndex := range groups {
 		group := groups[groupIndex]
 		systems := gameWantSystems(group)
+
 		if len(systems) == 0 {
 			continue
 		}
@@ -30,6 +31,7 @@ func gameAddGroups(acc *userAccess) map[string][]map[string]string {
 		opts := make([]map[string]string, 0, len(systems))
 		for systemIndex := range systems {
 			s := systems[systemIndex]
+
 			opts = append(opts, map[string]string{"id": s.ID, "title": s.Title})
 		}
 
@@ -44,6 +46,7 @@ func gameMetadataSearchContent(csrf string, acc *userAccess) gomponents.Node {
 
 	groupOpts := make([]gomponents.Node, 0, len(groups))
 	items := gameGroups(acc)
+
 	for itemIndex := range items {
 		group := items[itemIndex]
 		if _, ok := groups[group]; ok {
@@ -59,6 +62,7 @@ func gameMetadataSearchContent(csrf string, acc *userAccess) gomponents.Node {
 
 	notes := make([]gomponents.Node, 0, len(groups))
 	values := gameGroups(acc)
+
 	for valueIndex := range values {
 		group := values[valueIndex]
 		if _, ok := groups[group]; ok {

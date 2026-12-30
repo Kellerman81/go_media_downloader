@@ -72,7 +72,11 @@ func TestAudiobookMetaSources(t *testing.T) {
 		audnex     bool
 	}{
 		{nil, []string{"audible", "audnex", "openlibrary"}, true},
-		{[]string{" OpenLibrary", "audible", "openlibrary"}, []string{"openlibrary", "audible"}, false},
+		{
+			[]string{" OpenLibrary", "audible", "openlibrary"},
+			[]string{"openlibrary", "audible"},
+			false,
+		},
 		{[]string{"audible"}, []string{"audible"}, false},
 		{[]string{"goodreads"}, []string{"audible", "audnex", "openlibrary"}, true},
 	}
@@ -240,7 +244,11 @@ func TestTemplateUses(t *testing.T) {
 	useTempConfig(t, cfg)
 
 	// The page links to the setting by these positions.
-	if us := TemplateUses("notification", "n1"); len(us) == 0 || us[0].Index != 0 || us[0].Row != 1 {
+	if us := TemplateUses(
+		"notification",
+		"n1",
+	); len(us) == 0 || us[0].Index != 0 ||
+		us[0].Row != 1 {
 		t.Errorf("notification row: %+v", us)
 	}
 

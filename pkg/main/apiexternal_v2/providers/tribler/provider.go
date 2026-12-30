@@ -25,7 +25,10 @@ type Provider struct {
 // NewProvider returns a provider for Tribler at baseURL (e.g.
 // "http://host:20100") with the API key from Tribler's settings.
 func NewProvider(baseURL, apiKey string) *Provider {
-	cfg := base.ServiceConfig("tribler", logger.JoinStrings(strings.TrimRight(baseURL, "/"), "/api"))
+	cfg := base.ServiceConfig(
+		"tribler",
+		logger.JoinStrings(strings.TrimRight(baseURL, "/"), "/api"),
+	)
 
 	cfg.AuthType, cfg.APIKeyHeader, cfg.APIKey = base.AuthAPIKeyHeader, "X-Api-Key", apiKey
 

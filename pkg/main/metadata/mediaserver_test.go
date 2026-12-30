@@ -1,6 +1,7 @@
 package metadata
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -180,12 +181,12 @@ func TestMediaServerMovieAndSeries(t *testing.T) {
 		t.Errorf("episodes = %+v, %v", eps, err)
 	}
 
-	// Unknown items are no error.
+	// An unknown item reports ErrNotFound, so it doesn't take the overwrite turn.
 	if err := movieGetMediaServerMetadata(
 		&database.Dbmovie{ImdbID: "tt0"},
 		sourcePlex,
 		false,
-	); err != nil {
+	); !errors.Is(err, logger.ErrNotFound) {
 		t.Errorf("unknown movie: %v", err)
 	}
 }

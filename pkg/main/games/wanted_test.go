@@ -43,6 +43,10 @@ func TestReleaseScore(t *testing.T) {
 		{pc, "Myst-PROPHET", "4050", true},
 		{pc, "Myst-PROPHET", "1000", false},
 		{pc, "Myst.Update.v1.2-PLAZA", "4050", false},
+		// A sequel isn't the wanted game; a year after the title is.
+		{pc, "Myst.III.Exile-GOG", "4050", false},
+		{pc, "Myst.2-GOG", "4050", false},
+		{pc, "Myst.1993-GOG", "4050", true},
 	}
 	for testCaseIndex := range tcs {
 		tc := tcs[testCaseIndex]
@@ -251,7 +255,11 @@ func TestWantedFlow(t *testing.T) {
 	}
 
 	old := time.Now().Add(-time.Hour)
-	items := []string{folder, filepath.Join(folder, "ActRaiser (U).sfc"), filepath.Join(folder, "release.nfo")}
+	items := []string{
+		folder,
+		filepath.Join(folder, "ActRaiser (U).sfc"),
+		filepath.Join(folder, "release.nfo"),
+	}
 	for itemIndex := range items {
 		p := items[itemIndex]
 		_ = os.Chtimes(p, old, old)
@@ -260,7 +268,10 @@ func TestWantedFlow(t *testing.T) {
 	ImportFinished(context.Background())
 
 	if done := database.GameWantedByStatus(new(database.GameWantedDone)); len(done) != 1 {
-		t.Fatalf("not imported: %+v", database.GameWantedByStatus(new(database.GameWantedDownloading)))
+		t.Fatalf(
+			"not imported: %+v",
+			database.GameWantedByStatus(new(database.GameWantedDownloading)),
+		)
 	}
 
 	if _, err := os.Stat(filepath.Join(roms, "snes", "roms", "ActRaiser (U).sfc")); err != nil {
@@ -269,6 +280,21 @@ func TestWantedFlow(t *testing.T) {
 
 	if _, err := os.Stat(folder); !os.IsNotExist(err) {
 		t.Error("download folder left")
+	}
+
+	// A game the collection has now isn't searched again.
+	again := database.GameWanted{MediaGroup: "retro", System: "snes", Title: "ActRaiser"}
+	if _, err := database.AddGameWanted(&again); err != nil {
+		t.Fatal(err)
+	}
+
+	searched = ""
+
+	SearchWanted(context.Background(), 0, "")
+
+	if m := database.FindGameWanted(new("retro"), new("snes"), new("ActRaiser")); m == nil ||
+		m.Status != database.GameWantedDone || searched != "" {
+		t.Errorf("collection game searched: %+v, query %q", m, searched)
 	}
 
 	// Search & Download: every release with its fit, the fitting first; a
@@ -286,7 +312,13 @@ func TestWantedFlow(t *testing.T) {
 		t.Error("a system outside wanted_system was downloaded")
 	}
 
-	if err := DownloadGameRelease(g, new("snes"), new("Soul Blazer"), "admin", &rels[0]); err != nil {
+	if err := DownloadGameRelease(
+		g,
+		new("snes"),
+		new("Soul Blazer"),
+		"admin",
+		&rels[0],
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -297,6 +329,16 @@ func TestWantedFlow(t *testing.T) {
 	); m == nil ||
 		m.Status != database.GameWantedDownloading {
 		t.Errorf("manual download: %+v", m)
+	}
+
+	if err := DownloadGameRelease(
+		g,
+		new("snes"),
+		new("Soul Blazer"),
+		"admin",
+		&rels[0],
+	); err == nil {
+		t.Error("a game being downloaded was sent again")
 	}
 }
 
@@ -395,7 +437,11 @@ func TestImportConsoleDump(t *testing.T) {
 	}
 
 	got := map[string]database.Game{}
-	gms := database.StructscanT[database.Game](false, 0, "select "+database.GameColumns+" from games")
+	gms := database.StructscanT[database.Game](
+		false,
+		0,
+		"select "+database.GameColumns+" from games",
+	)
 	for gmIndex := range gms {
 		gm := gms[gmIndex]
 		got[gm.Title] = gm
@@ -509,5 +555,37 @@ func TestImportPermissions(t *testing.T) {
 	}
 	if w := searchWait(nil); w != searchEvery {
 		t.Errorf("wait of an unknown group = %v", w)
+	}
+}
+
+// TestImportKeepsDownloadOnConflict: when one target exists already the
+// import moves nothing, so the download stays complete for the next run.
+func TestImportKeepsDownloadOnConflict(t *testing.T) {
+	root := t.TempDir()
+	roms, src := filepath.Join(root, "roms"), filepath.Join(root, "dl", "FF7.PSX")
+	touch(t, filepath.Join(roms, "psx", "roms", "ff7.cue"))
+	touch(t, filepath.Join(src, "ff7.bin"))
+	touch(t, filepath.Join(src, "ff7.cue"))
+
+	g := &config.MediaTypeConfig{Name: "retro", Data: dataPaths(roms)}
+
+	_, err := importDownload(
+		g,
+		&database.GameWanted{Title: "Final Fantasy VII", System: "psx"},
+		src,
+	)
+	if err == nil {
+		t.Fatal("import over an existing file succeeded")
+	}
+
+	files := []string{"ff7.bin", "ff7.cue"}
+	for fileIndex := range files {
+		if _, err := os.Stat(filepath.Join(src, files[fileIndex])); err != nil {
+			t.Errorf("%s left the download: %v", files[fileIndex], err)
+		}
+	}
+
+	if _, err := os.Stat(filepath.Join(roms, "psx", "roms", "ff7.bin")); err == nil {
+		t.Error("ff7.bin was moved")
 	}
 }

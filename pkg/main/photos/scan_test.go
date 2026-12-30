@@ -220,7 +220,12 @@ func TestSetFileDate(t *testing.T) {
 
 	exifAfter, _ := database.GetPictureByLocation(&withExif)
 	if exifAfter.TakenAt != exifBefore.TakenAt || exifAfter.FileMtime != taken.Unix() {
-		t.Errorf("exif picture: taken %q (was %q), mtime %d", exifAfter.TakenAt, exifBefore.TakenAt, exifAfter.FileMtime)
+		t.Errorf(
+			"exif picture: taken %q (was %q), mtime %d",
+			exifAfter.TakenAt,
+			exifBefore.TakenAt,
+			exifAfter.FileMtime,
+		)
 	}
 
 	if st := ScanGroup(context.Background(), g); st.Changed != 0 {

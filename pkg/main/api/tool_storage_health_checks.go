@@ -141,13 +141,14 @@ func performStorageHealthCheck(
 	}
 
 	// Determine overall status
-	if results.CriticalPaths > 0 || results.ErrorPaths > 0 {
+	switch {
+	case results.CriticalPaths > 0 || results.ErrorPaths > 0:
 		results.OverallStatus = "critical"
-	} else if results.WarningPaths > 0 {
+	case results.WarningPaths > 0:
 		results.OverallStatus = "warning"
-	} else if results.HealthyPaths > 0 {
+	case results.HealthyPaths > 0:
 		results.OverallStatus = "healthy"
-	} else {
+	default:
 		// No paths at all
 		results.OverallStatus = "critical"
 	}
@@ -222,7 +223,10 @@ func getConfiguredMediaPaths() []storagePath {
 	})
 
 	// The picture and game groups aren't media groups of RangeSettingsMedia.
-	groupsList := [][]config.MediaTypeConfig{config.GetSettingsPictureAll(), config.GetSettingsGameAll()}
+	groupsList := [][]config.MediaTypeConfig{
+		config.GetSettingsPictureAll(),
+		config.GetSettingsGameAll(),
+	}
 	for groupsIndex := range groupsList {
 		for groupIndex := range groupsList[groupsIndex] {
 			items := groupsList[groupsIndex][groupIndex].Data

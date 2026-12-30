@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
@@ -44,7 +45,15 @@ func libFileButtons(k *libKind, fileID uint, label string) gomponents.Node {
 			html.Title(t("Report this file as wrong (quality, language, content)")),
 			gomponents.Attr(
 				"onclick",
-				logger.JoinStrings("libReport(", jsString(k.Type), ", ", id, ", ", jsString(label), ")"),
+				logger.JoinStrings(
+					"libReport(",
+					jsString(k.Type),
+					", ",
+					id,
+					", ",
+					jsString(label),
+					")",
+				),
 			),
 			html.I(html.Class("fa-solid fa-flag")),
 		),
@@ -61,7 +70,12 @@ func libEntryDownload(k *libKind, entryID uint, files int) gomponents.Node {
 		html.Class("btn btn-sm btn-outline-secondary lib-download"),
 		html.Title(t("All files as one ZIP")),
 		html.Href(
-			logger.JoinStrings("/library/download-entry/", k.Type, "/", strconv.FormatUint(uint64(entryID), 10)),
+			logger.JoinStrings(
+				"/library/download-entry/",
+				k.Type,
+				"/",
+				strconv.FormatUint(uint64(entryID), 10),
+			),
 		),
 		gomponents.Attr(
 			"download",
@@ -122,7 +136,11 @@ func HandleLibraryDownload(c *gin.Context) {
 		return
 	}
 
-	done, ok := streamGuard(c, "download", logger.JoinStrings(k.Type, ":", strconv.FormatUint(uint64(id), 10)))
+	done, ok := streamGuard(
+		c,
+		"download",
+		logger.JoinStrings(k.Type, ":", strconv.FormatUint(uint64(id), 10)),
+	)
 	if !ok {
 		return
 	}
@@ -185,6 +203,7 @@ func HandleLibraryDownloadEntry(c *gin.Context) {
 	for locIndex := range locs {
 		loc := locs[locIndex]
 		name, err := filepath.Rel(base, loc)
+
 		if err != nil || strings.HasPrefix(name, "..") {
 			name = filepath.Base(loc)
 		}
@@ -248,7 +267,7 @@ func HandleLibraryReport(c *gin.Context) {
 	note := strings.TrimSpace(c.PostForm("note"))
 	r := database.MediaReport{
 		Username: accName(acc), Kind: k.Type, FileID: id, Title: filepath.Base(loc),
-		Reason: c.PostForm("reason"), Note: note[:min(len(note), 500)],
+		Reason: c.PostForm("reason"), Note: apiexternal_v2.TruncateRunes(note, 500),
 	}
 
 	if err := database.AddMediaReport(&r); err != nil {
@@ -406,9 +425,21 @@ func HandleReportResolve(c *gin.Context) {
 	action := c.PostForm("action")
 	if action == "dismiss" {
 		database.CloseMediaReport(&rid)
-		providers.NotifyUserMail(&r.Username, providers.EventReport, new(logger.JoinStrings("Report reviewed: ", r.Title)),
-			new(logger.JoinStrings("An admin checked ", r.Title, " you reported and kept the file.")), new(""),
-			"report_reviewed", map[string]any{"Item": r.Title})
+		providers.NotifyUserMail(
+			&r.Username,
+			providers.EventReport,
+			new(logger.JoinStrings("Report reviewed: ", r.Title)),
+			new(
+				logger.JoinStrings(
+					"An admin checked ",
+					r.Title,
+					" you reported and kept the file.",
+				),
+			),
+			new(""),
+			"report_reviewed",
+			map[string]any{"Item": r.Title},
+		)
 		reply(t("Report dismissed."), "success")
 
 		return
@@ -465,7 +496,10 @@ func HandleReportResolve(c *gin.Context) {
 
 	msg := logger.JoinStrings("Deleted ", filepath.Base(loc), ".")
 	if action == "research" {
-		msg = logger.JoinStrings(msg, " The entry is missing again and is searched by the next search runs (or use its Search button in the Library).")
+		msg = logger.JoinStrings(
+			msg,
+			" The entry is missing again and is searched by the next search runs (or use its Search button in the Library).",
+		)
 	}
 
 	reply(msg, "success")

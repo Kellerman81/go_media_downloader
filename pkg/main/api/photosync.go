@@ -62,7 +62,11 @@ func photoSyncToken(user string) string {
 
 	u := base64.RawURLEncoding.EncodeToString([]byte(user))
 
-	return logger.JoinStrings(u, ".", photoSyncMAC(key, u, database.GetUserSetting(new(user), new(string(photoSyncGenKey)))))
+	return logger.JoinStrings(
+		u,
+		".",
+		photoSyncMAC(key, u, database.GetUserSetting(new(user), new(string(photoSyncGenKey)))),
+	)
 }
 
 func photoSyncMAC(key []byte, u, gen string) string {
@@ -88,7 +92,9 @@ func photoSyncAccount(token string) *userAccess {
 	if !ok ||
 		!hmac.Equal(
 			[]byte(mac),
-			[]byte(photoSyncMAC(key, u, database.GetUserSetting(&user, new(string(photoSyncGenKey))))),
+			[]byte(
+				photoSyncMAC(key, u, database.GetUserSetting(&user, new(string(photoSyncGenKey)))),
+			),
 		) {
 		return nil
 	}
@@ -135,6 +141,7 @@ func photoSyncFS(albums []davFolder) *davFS {
 
 	for albumIndex := range albums {
 		a := albums[albumIndex]
+
 		fsys.dirs["/"] = append(fsys.dirs["/"], a.name)
 		fsys.roots[logger.JoinStrings("/", a.name)] = a.dir
 		fsys.writable[logger.JoinStrings("/", a.name)] = true
@@ -254,7 +261,14 @@ func photoSyncPost(c *gin.Context, fsys *davFS, albums []davFolder, known func(s
 	saved, skipped, failed := 0, 0, 0
 
 	store := func(name string, r io.Reader) {
-		target := photoSyncTarget(fsys, logger.JoinStrings(dir, "/", path.Base(logger.JoinStrings("/", strings.ReplaceAll(name, "\\", "/")))))
+		target := photoSyncTarget(
+			fsys,
+			logger.JoinStrings(
+				dir,
+				"/",
+				path.Base(logger.JoinStrings("/", strings.ReplaceAll(name, "\\", "/"))),
+			),
+		)
 		if target == "" {
 			failed++
 
@@ -453,7 +467,11 @@ func HandleAccountPhotoSync(c *gin.Context) {
 	}
 
 	gen, _ := strconv.Atoi(database.GetUserSetting(&acc.Name, new(string(photoSyncGenKey))))
-	if err := database.SetUserSetting(&acc.Name, new(photoSyncGenKey), new(strconv.Itoa(gen+1))); err != nil {
+	if err := database.SetUserSetting(
+		&acc.Name,
+		new(photoSyncGenKey),
+		new(strconv.Itoa(gen+1)),
+	); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 
 		return
@@ -485,6 +503,7 @@ func renderAccountPhotoSync(c *gin.Context, acc *userAccess, csrf string) gompon
 	addresses := make([]gomponents.Node, 0, len(albums))
 	for albumIndex := range albums {
 		a := albums[albumIndex]
+
 		addresses = append(addresses, html.Li(
 			html.Class("list-group-item"),
 			gomponents.If(
@@ -524,7 +543,14 @@ func renderAccountPhotoSync(c *gin.Context, acc *userAccess, csrf string) gompon
 			)),
 		),
 		html.Div(html.Class("mb-3"), helpDownloads(photoSyncDownloads())),
-		html.P(html.Class("small text-muted"), gomponents.Text(t("In PhotoSync turn on Preserve File Dates (settings of the WebDAV target): pictures without a date of their own, such as those saved from a messenger, then keep the date they were taken instead of the upload time."))),
+		html.P(
+			html.Class("small text-muted"),
+			gomponents.Text(
+				t(
+					"In PhotoSync turn on Preserve File Dates (settings of the WebDAV target): pictures without a date of their own, such as those saved from a messenger, then keep the date they were taken instead of the upload time.",
+				),
+			),
+		),
 		html.P(html.Class("small text-muted"), gomponents.Text(t(
 			"Nothing is overwritten or deleted: a photo sent again is skipped, another one with the same name is kept as \"name (2)\". New photos show up after the scan that follows each upload.",
 		))),
@@ -542,7 +568,10 @@ func renderAccountPhotoSync(c *gin.Context, acc *userAccess, csrf string) gompon
 					html.Name("skip_known"),
 					html.Value("1"),
 					gomponents.If(
-						database.GetUserSetting(&acc.Name, new(string(photoSyncSkipKnownKey))) == "1",
+						database.GetUserSetting(
+							&acc.Name,
+							new(string(photoSyncSkipKnownKey)),
+						) == "1",
 						html.Checked(),
 					),
 					gomponents.Attr("onchange", "this.form.submit()"),

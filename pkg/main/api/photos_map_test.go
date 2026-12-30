@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -146,10 +147,12 @@ func TestPhotoMap(t *testing.T) {
 func TestPhotoTile(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	blocked, down := true, false
+	var down atomic.Bool
+
+	blocked := true
 	tiles := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case down:
+		case down.Load():
 			w.WriteHeader(http.StatusServiceUnavailable)
 		case blocked:
 			w.Header().Set("X-Blocked", "Access denied")
@@ -210,13 +213,45 @@ func TestPhotoTile(t *testing.T) {
 
 	old := time.Now().Add(-8 * 24 * time.Hour)
 	_ = os.Chtimes(files[0], old, old)
-	down = true
+	down.Store(true)
 
 	if w := get(
 		"/tile/3/2/1.png",
 	); w.Code != http.StatusOK ||
 		!strings.HasSuffix(w.Body.String(), "tile /t/3/2/1.png") {
 		t.Errorf("stale: %d %q", w.Code, w.Body)
+	}
+
+	// It is loaded again in the background once the server answers.
+	waitTile := func(done func() bool) bool {
+		for range 200 {
+			if done() {
+				return true
+			}
+
+			time.Sleep(10 * time.Millisecond)
+		}
+
+		return false
+	}
+	idle := func() bool { _, running := photoTileRefreshing.Load(files[0]); return !running }
+
+	if !waitTile(idle) {
+		t.Fatal("the refresh doesn't end")
+	}
+
+	down.Store(false)
+
+	if w := get("/tile/3/2/1.png"); w.Code != http.StatusOK {
+		t.Errorf("stale, server back: %d", w.Code)
+	}
+
+	if !waitTile(func() bool {
+		fi, err := os.Stat(files[0])
+
+		return err == nil && time.Since(fi.ModTime()) < time.Hour && idle()
+	}) {
+		t.Error("an old tile isn't loaded again")
 	}
 }
 

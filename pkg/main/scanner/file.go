@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"io"
 	"io/fs"
 	"os"
@@ -55,7 +56,13 @@ func uniqueTmpPath(path string) string {
 
 	rand.Read(b[:])
 
-	return logger.JoinStrings(path, tmpMoveSuffix+"-", strconv.Itoa(os.Getpid()), "-", hex.EncodeToString(b[:]))
+	return logger.JoinStrings(
+		path,
+		tmpMoveSuffix+"-",
+		strconv.Itoa(os.Getpid()),
+		"-",
+		hex.EncodeToString(b[:]),
+	)
 }
 
 // chmodLogged applies mode to path and logs (but does not fail on) errors.
@@ -160,7 +167,13 @@ func MoveFile(
 		return newpath, nil
 	}
 
+	if done, err := moveOntoItself(file, newpath); done {
+		return newpath, err
+	}
+
 	logger.Logtype("info", 0).Str(logger.StrFile, file).Str(strto, newpath).Msg("File move start")
+
+	defer holdFileOperation()()
 
 	err := moveToTempThenSwap(
 		file,
@@ -176,6 +189,67 @@ func MoveFile(
 	logger.Logtype("info", 0).Str(logger.StrFile, file).Str(strto, newpath).Msg("File moved from")
 
 	return newpath, nil
+}
+
+// moveOntoItself handles a destination that already is the source file under
+// another path: the same folder reached through a second mount (two Docker
+// volumes of one share) or a hard link. The rename between two mounts fails
+// as cross-device, and the staged copy would then remove "the old
+// destination" and "the source" - both the file itself. Reports whether it
+// handled the move.
+func moveOntoItself(file, newpath string) (bool, error) {
+	si, err := os.Stat(file)
+	if err != nil {
+		//nolint:nilerr // MoveFile checked the source; the move reports it
+		return false, nil
+	}
+
+	di, err := os.Stat(newpath)
+	if err != nil || !os.SameFile(si, di) {
+		//nolint:nilerr // no destination: an ordinary move
+		return false, nil
+	}
+
+	sd, errs := os.Stat(filepath.Dir(file))
+
+	dd, errd := os.Stat(filepath.Dir(newpath))
+	if errs == nil && errd == nil && os.SameFile(sd, dd) {
+		// One directory entry under two paths. What may be left is a change
+		// of case, done within the source's own mount.
+		if filepath.Base(file) == filepath.Base(newpath) {
+			return true, nil
+		}
+
+		return true, os.Rename(file, filepath.Join(filepath.Dir(file), filepath.Base(newpath)))
+	}
+
+	// A hard link: the destination already holds the content.
+	_, err = SecureRemove(file)
+
+	return true, err
+}
+
+// folderAlias reports whether dst is src reached through another path (same),
+// or lies inside it (inside), which string comparison misses when the two
+// paths come from different mounts of one share.
+func folderAlias(src, dst string) (same, inside bool) {
+	si, err := os.Stat(src)
+	if err != nil {
+		return false, false
+	}
+
+	for p := dst; ; {
+		if pi, err := os.Stat(p); err == nil && os.SameFile(si, pi) {
+			return p == dst, p != dst
+		}
+
+		parent := filepath.Dir(p)
+		if parent == p {
+			return false, false
+		}
+
+		p = parent
+	}
 }
 
 // PlannedMovePath returns the path MoveFile would move file to with the same
@@ -320,6 +394,17 @@ func MoveFolder(src, dst string, opts MoveFileOptions) error {
 		return errDstInsideSrc
 	}
 
+	switch same, inside := folderAlias(srcAbs, dstAbs); {
+	case inside:
+		return errDstInsideSrc
+	case same && filepath.Base(srcAbs) == filepath.Base(dstAbs):
+		return nil
+	case same:
+		return os.Rename(srcAbs, filepath.Join(filepath.Dir(srcAbs), filepath.Base(dstAbs)))
+	}
+
+	defer holdFileOperation()()
+
 	folderMode := parseFileMode(opts.ChmodFolder)
 	fileMode := parseFileMode(opts.Chmod)
 
@@ -434,7 +519,10 @@ func determineNewFilename(file, newname, ext string, oknorename bool) string {
 const maxFileNameBytes = 200
 
 // capFileName shortens name to maxFileNameBytes, cutting the part before the
-// extension at a UTF-8 boundary and keeping the extension.
+// extension at a UTF-8 boundary and keeping the extension. A hash of the full
+// name goes before the extension: tracks whose names differ only past the
+// cut would otherwise get the same name, and each move would replace the
+// file before.
 func capFileName(name string) string {
 	if len(name) <= maxFileNameBytes {
 		return name
@@ -447,12 +535,17 @@ func capFileName(name string) string {
 
 	stem := name[:len(name)-len(ext)]
 
-	n := maxFileNameBytes - len(ext)
+	h := fnv.New32a()
+	h.Write([]byte(name))
+
+	tag := fmt.Sprintf("~%08x", h.Sum32())
+
+	n := maxFileNameBytes - len(ext) - len(tag)
 	for n > 0 && !utf8.RuneStart(stem[n]) {
 		n--
 	}
 
-	return logger.JoinStrings(strings.TrimRight(stem[:n], " .-_"), ext)
+	return logger.JoinStrings(strings.TrimRight(stem[:n], " .-_"), tag, ext)
 }
 
 // parseFileMode parses an octal permission string ("755" or "0755").
@@ -643,7 +736,12 @@ func copyFileVerified(src, dst string, minFreeSpaceGB uint16) error {
 	// Fail fast with a clear error instead of at the end of a long copy.
 	if low, free := LowDiskSpace(filepath.Dir(dst), srcInfo.Size(), minFreeSpaceGB); low {
 		return errors.New(
-			logger.JoinStrings("insufficient disk space: need ", strconv.FormatInt(srcInfo.Size(), 10), " bytes and min_free_space_gb kept free, have ", strconv.FormatInt(free, 10)),
+			logger.JoinStrings(
+				"insufficient disk space: need ",
+				strconv.FormatInt(srcInfo.Size(), 10),
+				" bytes and min_free_space_gb kept free, have ",
+				strconv.FormatInt(free, 10),
+			),
 		)
 	}
 

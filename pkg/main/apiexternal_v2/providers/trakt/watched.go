@@ -57,8 +57,10 @@ func (p *Provider) GetWatched(ctx context.Context) ([]WatchedItem, error) {
 
 	out := make([]WatchedItem, 0, len(movies))
 	items := movies
+
 	for itemIndex := range items {
 		m := items[itemIndex]
+
 		out = append(out, WatchedItem{IMDB: m.Movie.IDs.IMDB, TMDB: m.Movie.IDs.TMDB})
 	}
 
@@ -66,11 +68,14 @@ func (p *Provider) GetWatched(ctx context.Context) ([]WatchedItem, error) {
 	for valueIndex := range values {
 		s := values[valueIndex]
 		ses := s.Seasons
+
 		for seIndex := range ses {
 			se := ses[seIndex]
 			entries := se.Episodes
+
 			for entryIndex := range entries {
 				e := entries[entryIndex]
+
 				out = append(out, WatchedItem{
 					Episode: true,
 					IMDB:    s.Show.IDs.IMDB,

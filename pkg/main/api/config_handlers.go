@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/parser_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/scheduler"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/worker"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
@@ -28,7 +30,10 @@ func handleConfigUpdate[T any](
 	saveFunc func([]T) error,
 ) {
 	if err := c.Request.ParseForm(); err != nil {
-		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form data ", err.Error()), "danger"))
+		c.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("Failed to parse form data ", err.Error()), "danger"),
+		)
 
 		return
 	}
@@ -37,7 +42,10 @@ func handleConfigUpdate[T any](
 	if err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert(logger.JoinStrings("Configuration validation failed: ", err.Error()), "danger"),
+			renderAlert(
+				logger.JoinStrings("Configuration validation failed: ", err.Error()),
+				"danger",
+			),
 		)
 
 		return
@@ -46,7 +54,10 @@ func handleConfigUpdate[T any](
 	if err := saveFunc(configs); err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert(logger.JoinStrings("Failed to save ", configType, " configuration: ", err.Error()), "danger"),
+			renderAlert(
+				logger.JoinStrings("Failed to save ", configType, " configuration: ", err.Error()),
+				"danger",
+			),
 		)
 
 		return
@@ -54,7 +65,10 @@ func handleConfigUpdate[T any](
 
 	c.String(
 		http.StatusOK,
-		renderAlert(logger.JoinStrings(strings.ToTitle(configType), " configuration updated successfully!"), "success"),
+		renderAlert(
+			logger.JoinStrings(strings.ToTitle(configType), " configuration updated successfully!"),
+			"success",
+		),
 	)
 }
 
@@ -70,7 +84,7 @@ func HandleGeneralConfigUpdate(c *gin.Context) {
 	if err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert(fmt.Sprintf("Failed to update %s", err.Error()), "danger"),
+			renderAlert("Failed to update "+err.Error(), "danger"),
 		)
 
 		return
@@ -80,7 +94,7 @@ func HandleGeneralConfigUpdate(c *gin.Context) {
 	if err := validateGeneralConfig(&updatedConfig); err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert(fmt.Sprintf("Failed to update %s", err.Error()), "danger"),
+			renderAlert("Failed to update "+err.Error(), "danger"),
 		)
 
 		return
@@ -94,7 +108,7 @@ func HandleGeneralConfigUpdate(c *gin.Context) {
 	if err := saveConfig(&updatedConfig); err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert(fmt.Sprintf("Failed to update %s", err.Error()), "danger"),
+			renderAlert("Failed to update "+err.Error(), "danger"),
 		)
 
 		return
@@ -135,7 +149,7 @@ func HandleImdbConfigUpdate(c *gin.Context) {
 	if err := builder.Err(); err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert(fmt.Sprintf("Failed to update: %s", err.Error()), "danger"),
+			renderAlert("Failed to update: "+err.Error(), "danger"),
 		)
 
 		return
@@ -145,7 +159,7 @@ func HandleImdbConfigUpdate(c *gin.Context) {
 	if err := validateImdbConfig(&updatedConfig); err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert(fmt.Sprintf("Failed to update: %s", err.Error()), "danger"),
+			renderAlert("Failed to update: "+err.Error(), "danger"),
 		)
 
 		return
@@ -155,7 +169,7 @@ func HandleImdbConfigUpdate(c *gin.Context) {
 	if err := saveConfig(&updatedConfig); err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert(fmt.Sprintf("Failed to update: %s", err.Error()), "danger"),
+			renderAlert("Failed to update: "+err.Error(), "danger"),
 		)
 
 		return
@@ -167,13 +181,13 @@ func HandleImdbConfigUpdate(c *gin.Context) {
 // HandleMediaConfigUpdate handles media configuration updates.
 func HandleMediaConfigUpdate(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
-		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form data ", err.Error()), "danger"))
+		c.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("Failed to parse form data ", err.Error()), "danger"),
+		)
 
 		return
 	}
-
-	logger.Logtype("info", 0).Any("form data", c.Request.Form).Msg("log post")
-	logger.Logtype("info", 0).Any("post data", c.Request.PostForm).Msg("log post")
 
 	var (
 		newConfig config.MediaConfig
@@ -192,24 +206,246 @@ func HandleMediaConfigUpdate(c *gin.Context) {
 	if err := errors.Join(errs[:]...); err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert(logger.JoinStrings("Configuration validation failed: ", err.Error()), "danger"),
+			renderAlert(
+				logger.JoinStrings("Configuration validation failed: ", err.Error()),
+				"danger",
+			),
 		)
 
 		return
 	}
 
-	if err := saveConfig(&newConfig); err != nil {
+	renamed := renamedMediaGroups(c)
+
+	lists, listNames, refused := renamedMediaLists(c)
+	if refused != "" {
+		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Not saved: ", refused), "danger"))
+
+		return
+	}
+
+	if err := config.UpdateMediaCfg(&newConfig, renamed, listNames); err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert(fmt.Sprintf("Failed to update: %s", err.Error()), "danger"),
+			renderAlert("Failed to update: "+err.Error(), "danger"),
 		)
 
 		return
 	}
+
+	// Before the jobs start again: an import would add the titles of a
+	// renamed list a second time.
+	err := database.RenameMediaGroups(renamed, lists)
 
 	scheduler.Reload()
 
-	c.String(http.StatusOK, renderAlert("Media configuration updated successfully", "success"))
+	var names strings.Builder
+
+	for i := range mediaGroupKinds {
+		names.WriteString(oldNameUpdates(c, mediaGroupKinds[i].row()))
+	}
+
+	names.WriteString(oldListNameUpdates(c))
+
+	if err != nil {
+		c.String(http.StatusOK, logger.JoinStrings(renderAlert(logger.JoinStrings(
+			"Media configuration saved, but what is stored under the old names of the renamed groups and lists stayed there: ",
+			err.Error(), ". Rename them back and try again.",
+		), "warning"), names.String()))
+
+		return
+	}
+
+	if len(lists) > 0 {
+		refreshMediaCaches()
+		clearShareCache()
+	}
+
+	if len(renamed) > 0 {
+		// Sessions and app logins carry the groups the account sees.
+		sessionStore.renameGroups(renamed)
+		clearClientLogins()
+		clearShareCache()
+		clearAgeCache()
+	}
+
+	c.String(http.StatusOK, logger.JoinStrings(
+		renderAlert("Media configuration updated successfully", "success"),
+		names.String(),
+	))
+}
+
+// mediaGroupKind is a kind of media group whose renames are followed: its
+// name in the media form and the prefix of its groups.
+type mediaGroupKind struct{ form, prefix string }
+
+func (k mediaGroupKind) row() string {
+	return logger.JoinStrings("media_main_", k.form, "_")
+}
+
+var mediaGroupKinds = []mediaGroupKind{
+	{"movies", "movie_"},
+	{"series", "serie_"},
+	{"books", "book_"},
+	{"audiobooks", "audiobook_"},
+	{"music", "music_"},
+	{"comics", config.ComicPrefix},
+	{"pictures", config.PicturePrefix},
+	{"games", config.GamePrefix},
+}
+
+func savedMediaGroup(prefix, name string) bool {
+	switch prefix {
+	case config.PicturePrefix:
+		return config.GetSettingsPicture(name) != nil
+	case config.GamePrefix:
+		return config.GetSettingsGame(name) != nil
+	}
+
+	return config.GetSettingsMedia(logger.JoinStrings(prefix, name)) != nil
+}
+
+// renamedMediaGroups are the media form's renamed groups, old to new name
+// (movie_EN).
+func renamedMediaGroups(c *gin.Context) map[string]string {
+	out := make(map[string]string)
+
+	for i := range mediaGroupKinds {
+		k := mediaGroupKinds[i]
+		renamed := renamedRows(c, k.row(), func(name string) bool {
+			return savedMediaGroup(k.prefix, name)
+		})
+
+		for from, to := range renamed {
+			out[logger.JoinStrings(k.prefix, from)] = logger.JoinStrings(k.prefix, to)
+		}
+	}
+
+	return out
+}
+
+// mediaListRows calls fn for every group in the media form: its kind and the
+// prefixes of its fields and of its list rows.
+func mediaListRows(c *gin.Context, fn func(k mediaGroupKind, group, lists string)) {
+	for i := range mediaGroupKinds {
+		k := mediaGroupKinds[i]
+
+		indexes := formRowIndexes(c.Request.PostForm, k.row(), "_Name")
+		for j := range indexes {
+			fn(k, logger.JoinStrings(k.row(), indexes[j]),
+				logger.JoinStrings("media_", k.form, "_", indexes[j], "_lists_"))
+		}
+	}
+}
+
+// renamedMediaLists are the media form's renamed lists: for the database, and
+// for the settings old to new name by group (its new name). refused says why
+// they can't be renamed now.
+func renamedMediaLists(
+	c *gin.Context,
+) (lists []database.ListRename, names map[string]map[string]string, refused string) {
+	names = make(map[string]map[string]string)
+
+	mediaListRows(c, func(k mediaGroupKind, group, rows string) {
+		oldGroup := logger.JoinStrings(k.prefix, c.PostForm(logger.JoinStrings(group, "_OldName")))
+
+		cfgp := config.GetSettingsMedia(oldGroup)
+		if cfgp == nil || refused != "" {
+			return
+		}
+
+		renamed := renamedRows(c, rows, func(name string) bool { return hasMediaList(cfgp, name) })
+		if len(renamed) == 0 {
+			return
+		}
+
+		if job := runningGroupJob(oldGroup); job != "" {
+			refused = runningJobRefusal(job)
+
+			return
+		}
+
+		newGroup := logger.JoinStrings(k.prefix, c.PostForm(logger.JoinStrings(group, "_Name")))
+		names[newGroup] = renamed
+
+		for from, to := range renamed {
+			l := database.ListRename{Group: newGroup, From: from, To: to}
+
+			for _, other := range configCheckGroups() {
+				if other.NamePrefix == cfgp.NamePrefix || !hasMediaList(other, from) {
+					continue
+				}
+
+				if other.IsType == cfgp.IsType {
+					refused = logger.JoinStrings(
+						"the list ", from, " can't be renamed: ", other.NamePrefix,
+						" has a list of the same name, and the entries of the two can't be told apart.",
+					)
+				}
+
+				l.SharedAuthors = l.SharedAuthors ||
+					k.prefix == "book_" && other.IsType == config.MediaTypeAudiobook ||
+					k.prefix == "audiobook_" && other.IsType == config.MediaTypeBook
+			}
+
+			lists = append(lists, l)
+		}
+	})
+
+	return lists, names, refused
+}
+
+func hasMediaList(cfgp *config.MediaTypeConfig, name string) bool {
+	return slices.ContainsFunc(cfgp.Lists, func(l config.MediaListsConfig) bool {
+		return strings.EqualFold(l.Name, name)
+	})
+}
+
+// oldListNameUpdates are the lists' new saved names, for the page that saved
+// them.
+func oldListNameUpdates(c *gin.Context) string {
+	var b strings.Builder
+
+	mediaListRows(c, func(_ mediaGroupKind, _, rows string) {
+		b.WriteString(oldNameUpdates(c, rows))
+	})
+
+	return b.String()
+}
+
+// runningGroupJob is the name of a running job of the media group, "" for
+// none: it works with the old names until it ends.
+func runningGroupJob(group string) string {
+	for _, q := range worker.GetQueues() {
+		if !q.Started.IsZero() && (strings.EqualFold(q.Cfgpstr, group) || strings.Contains(
+			strings.ToLower(logger.JoinStrings("_", q.Name, "_")),
+			strings.ToLower(logger.JoinStrings("_", group, "_")),
+		)) {
+			return q.Name
+		}
+	}
+
+	return ""
+}
+
+func runningJobRefusal(job string) string {
+	return logger.JoinStrings(
+		"the job ", job, " is running and would go on with the old name. ",
+		"Wait until it has ended or cancel it on the Queue page, then save again.",
+	)
+}
+
+// refreshMediaCaches reads the cached entries with their lists again.
+func refreshMediaCaches() {
+	seen := make(map[uint]bool)
+
+	for _, cfgp := range configCheckGroups() {
+		if !seen[cfgp.IsType] {
+			seen[cfgp.IsType] = true
+
+			database.RefreshMediaCacheList(cfgp.IsType, true)
+		}
+	}
 }
 
 // HandleDownloaderConfigUpdate handles downloader configuration updates.
@@ -219,7 +455,10 @@ func HandleDownloaderConfigUpdate(c *gin.Context) {
 	if err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert(logger.JoinStrings("Failed to parse downloader configuration: ", err.Error()), "danger"),
+			renderAlert(
+				logger.JoinStrings("Failed to parse downloader configuration: ", err.Error()),
+				"danger",
+			),
 		)
 
 		return
@@ -229,7 +468,10 @@ func HandleDownloaderConfigUpdate(c *gin.Context) {
 	if err := saveDownloaderConfigs(configs); err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert(logger.JoinStrings("Failed to save downloader configuration: ", err.Error()), "danger"),
+			renderAlert(
+				logger.JoinStrings("Failed to save downloader configuration: ", err.Error()),
+				"danger",
+			),
 		)
 
 		return
@@ -248,23 +490,39 @@ func HandleListsConfigUpdate(c *gin.Context) {
 	if err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert(logger.JoinStrings("Failed to parse lists configuration: ", err.Error()), "danger"),
+			renderAlert(
+				logger.JoinStrings("Failed to parse lists configuration: ", err.Error()),
+				"danger",
+			),
 		)
 
 		return
 	}
 
-	// Save configs using dedicated save function
-	if err := saveListsConfigs(configs); err != nil {
+	renamed := renamedRows(c, "lists_", func(name string) bool {
+		return config.GetSettingsList(name) != nil
+	})
+
+	if err := config.UpdateLists(configs, renamed); err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert(logger.JoinStrings("Failed to save lists configuration: ", err.Error()), "danger"),
+			renderAlert(
+				logger.JoinStrings("Failed to save lists configuration: ", err.Error()),
+				"danger",
+			),
 		)
 
 		return
 	}
 
-	c.String(http.StatusOK, renderAlert("Lists configuration updated successfully!", "success"))
+	if err := database.RenameFeeds(renamed); err != nil {
+		logger.Logtype("error", 0).Err(err).Msg("Lists: last seen feed entries of the renamed lists")
+	}
+
+	c.String(http.StatusOK, logger.JoinStrings(
+		renderAlert("Lists configuration updated successfully!", "success"),
+		oldNameUpdates(c, "lists_"),
+	))
 }
 
 // HandleIndexersConfigUpdate handles indexers configuration updates.
@@ -274,7 +532,10 @@ func HandleIndexersConfigUpdate(c *gin.Context) {
 	if err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert(logger.JoinStrings("Failed to parse indexer configuration: ", err.Error()), "danger"),
+			renderAlert(
+				logger.JoinStrings("Failed to parse indexer configuration: ", err.Error()),
+				"danger",
+			),
 		)
 
 		return
@@ -284,7 +545,10 @@ func HandleIndexersConfigUpdate(c *gin.Context) {
 	if err := saveIndexersConfigs(configs); err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert(logger.JoinStrings("Failed to save indexer configuration: ", err.Error()), "danger"),
+			renderAlert(
+				logger.JoinStrings("Failed to save indexer configuration: ", err.Error()),
+				"danger",
+			),
 		)
 
 		return
@@ -300,7 +564,10 @@ func HandlePathsConfigUpdate(c *gin.Context) {
 	if err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert(logger.JoinStrings("Failed to parse paths configuration: ", err.Error()), "danger"),
+			renderAlert(
+				logger.JoinStrings("Failed to parse paths configuration: ", err.Error()),
+				"danger",
+			),
 		)
 
 		return
@@ -310,7 +577,10 @@ func HandlePathsConfigUpdate(c *gin.Context) {
 	if err := savePathsConfigs(configs); err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert(logger.JoinStrings("Failed to save paths configuration: ", err.Error()), "danger"),
+			renderAlert(
+				logger.JoinStrings("Failed to save paths configuration: ", err.Error()),
+				"danger",
+			),
 		)
 
 		return
@@ -326,7 +596,10 @@ func HandleNotificationConfigUpdate(c *gin.Context) {
 	if err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert(logger.JoinStrings("Failed to parse notification configuration: ", err.Error()), "danger"),
+			renderAlert(
+				logger.JoinStrings("Failed to parse notification configuration: ", err.Error()),
+				"danger",
+			),
 		)
 
 		return
@@ -336,7 +609,10 @@ func HandleNotificationConfigUpdate(c *gin.Context) {
 	if err := saveNotificationConfigs(configs); err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert(logger.JoinStrings("Failed to save notification configuration: ", err.Error()), "danger"),
+			renderAlert(
+				logger.JoinStrings("Failed to save notification configuration: ", err.Error()),
+				"danger",
+			),
 		)
 
 		return
@@ -355,7 +631,10 @@ func HandleRegexConfigUpdate(c *gin.Context) {
 	if err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert(logger.JoinStrings("Failed to parse regex configuration: ", err.Error()), "danger"),
+			renderAlert(
+				logger.JoinStrings("Failed to parse regex configuration: ", err.Error()),
+				"danger",
+			),
 		)
 
 		return
@@ -365,7 +644,10 @@ func HandleRegexConfigUpdate(c *gin.Context) {
 	if err := saveRegexConfigs(configs); err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert(logger.JoinStrings("Failed to save regex configuration: ", err.Error()), "danger"),
+			renderAlert(
+				logger.JoinStrings("Failed to save regex configuration: ", err.Error()),
+				"danger",
+			),
 		)
 
 		return
@@ -376,7 +658,60 @@ func HandleRegexConfigUpdate(c *gin.Context) {
 
 // HandleQualityConfigUpdate handles quality configuration updates.
 func HandleQualityConfigUpdate(c *gin.Context) {
-	handleConfigUpdate(c, "quality", parseQualityConfigs, saveQualityConfigs)
+	const rows = "quality_main_"
+
+	configs, err := parseQualityConfigs(c)
+	if err != nil {
+		c.String(http.StatusOK, renderAlert(
+			logger.JoinStrings("Configuration validation failed: ", err.Error()), "danger",
+		))
+
+		return
+	}
+
+	renamed := renamedRows(c, rows, func(name string) bool {
+		return config.GetSettingsQuality(name) != nil
+	})
+
+	for from := range renamed {
+		uses := config.TemplateUses("quality", from)
+		for i := range uses {
+			if job := runningGroupJob(uses[i].Owner); job != "" {
+				c.String(http.StatusOK, renderAlert(
+					logger.JoinStrings("Not saved: ", runningJobRefusal(job)), "danger",
+				))
+
+				return
+			}
+		}
+	}
+
+	if err := config.UpdateQualities(configs, renamed); err != nil {
+		c.String(http.StatusOK, renderAlert(
+			logger.JoinStrings("Failed to save quality configuration: ", err.Error()), "danger",
+		))
+
+		return
+	}
+
+	names := oldNameUpdates(c, rows)
+
+	if err := database.RenameQualities(renamed); err != nil {
+		c.String(http.StatusOK, logger.JoinStrings(renderAlert(logger.JoinStrings(
+			"Quality configuration saved, but the entries and files keep the old names of the renamed qualities: ",
+			err.Error(), ". Rename them back and try again.",
+		), "warning"), names))
+
+		return
+	}
+
+	if len(renamed) > 0 {
+		refreshMediaCaches()
+	}
+
+	c.String(http.StatusOK, logger.JoinStrings(
+		renderAlert("QUALITY configuration updated successfully!", "success"), names,
+	))
 }
 
 // HandleSchedulerConfigUpdate handles scheduler configuration updates.
@@ -397,7 +732,10 @@ func HandleConfigUpdate(c *gin.Context) {
 		if _, err := config.BackupConfig(); err != nil {
 			c.String(
 				http.StatusOK,
-				renderAlert(logger.JoinStrings("Backup failed, configuration NOT saved: ", err.Error()), "danger"),
+				renderAlert(
+					logger.JoinStrings("Backup failed, configuration NOT saved: ", err.Error()),
+					"danger",
+				),
 			)
 
 			return
@@ -443,7 +781,10 @@ func HandleConfigUpdate(c *gin.Context) {
 // HandleTestParse handles test parsing requests.
 func HandleTestParse(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
-		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"))
+		c.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"),
+		)
 
 		return
 	}
@@ -519,7 +860,13 @@ func HandleTestParse(c *gin.Context) {
 
 	out := renderParseResults(m, filename, configKey, qualityKey)
 	if dbidErr != nil {
-		out = logger.JoinStrings(renderAlert(logger.JoinStrings("Database ID lookup failed: ", dbidErr.Error()), "warning"), out)
+		out = logger.JoinStrings(
+			renderAlert(
+				logger.JoinStrings("Database ID lookup failed: ", dbidErr.Error()),
+				"warning",
+			),
+			out,
+		)
 	}
 
 	c.String(http.StatusOK, out)
@@ -528,7 +875,10 @@ func HandleTestParse(c *gin.Context) {
 // HandleTraktAuth handles Trakt authentication requests.
 func HandleTraktAuth(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
-		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"))
+		c.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"),
+		)
 
 		return
 	}
@@ -544,6 +894,8 @@ func HandleTraktAuth(c *gin.Context) {
 	}
 
 	switch action {
+	case "save_keys":
+		handleSaveTraktKeys(c)
 	case "get_url":
 		handleGetTraktAuthURL(c)
 	case "store_token":
@@ -562,12 +914,11 @@ func HandleTraktAuth(c *gin.Context) {
 // handleGetTraktAuthURL generates and returns the Trakt authorization URL.
 func handleGetTraktAuthURL(c *gin.Context) {
 	// Check if Trakt is configured
-	generalConfig := config.GetSettingsGeneral()
-	if generalConfig.TraktClientID == "" || generalConfig.TraktClientSecret == "" {
+	if !traktReady() {
 		c.String(
 			http.StatusOK,
 			renderAlert(
-				"Trakt Client ID and Secret must be configured in General settings first",
+				"Enter the Trakt application in step 1 first",
 				"danger",
 			),
 		)
@@ -695,7 +1046,7 @@ func handleGetTraktAuthURL(c *gin.Context) {
 							html.Style("color: var(--bs-body-color); line-height: 1.4;"),
 							html.Strong(gomponents.Text("Next Step: ")),
 							gomponents.Text(
-								"After authorization, copy the code from the redirect URL and use it in Step 2 below.",
+								"When Trakt sends you back to this server, you are done. Otherwise copy the address your browser ends on into Step 3.",
 							),
 						),
 					),
@@ -709,7 +1060,7 @@ func handleGetTraktAuthURL(c *gin.Context) {
 
 // handleStoreTraktToken stores the Trakt token using the authorization code.
 func handleStoreTraktToken(c *gin.Context) {
-	authCode := c.PostForm("trakt_AuthCode")
+	authCode := traktCodeOf(c.PostForm("trakt_AuthCode"))
 	if authCode == "" {
 		c.String(http.StatusOK, renderAlert("Please enter the authorization code", "warning"))
 
@@ -786,7 +1137,9 @@ func handleStoreTraktToken(c *gin.Context) {
 									html.Div(
 										html.Class("small"),
 										html.Style("font-family: monospace;"),
-										gomponents.Text(logger.JoinStrings(token.AccessToken[:20], "...")),
+										gomponents.Text(
+											logger.JoinStrings(token.AccessToken[:min(len(token.AccessToken), 20)], "..."),
+										),
 									),
 								),
 							),
@@ -861,6 +1214,15 @@ func handleStoreTraktToken(c *gin.Context) {
 
 // handleRefreshTraktToken refreshes the current Trakt token.
 func handleRefreshTraktToken(c *gin.Context) {
+	if !traktReady() {
+		c.String(
+			http.StatusOK,
+			renderAlert("The token can't be refreshed: enter the Trakt application in step 1 first.", "danger"),
+		)
+
+		return
+	}
+
 	provider := providers.GetTrakt()
 
 	currentToken := traktToken()
@@ -888,14 +1250,13 @@ func handleRefreshTraktToken(c *gin.Context) {
 	}
 
 	// Success message with new token info
-	message := fmt.Sprintf("Token refreshed successfully! New token expires: %s",
-		func() string {
-			if newToken.Expiry.IsZero() {
-				return "Never"
-			}
+	message := "Token refreshed successfully! New token expires: " + func() string {
+		if newToken.Expiry.IsZero() {
+			return "Never"
+		}
 
-			return newToken.Expiry.Format("2006-01-02 15:04:05")
-		}())
+		return newToken.Expiry.Format("2006-01-02 15:04:05")
+	}()
 
 	c.String(http.StatusOK, renderAlert(message, "success"))
 }
@@ -992,11 +1353,11 @@ func handleTestTraktAPI(c *gin.Context) {
 
 		movieRows = append(movieRows,
 			html.Tr(
-				html.Td(gomponents.Text(fmt.Sprintf("%d", movyIndex+1))),
+				html.Td(gomponents.Text(strconv.Itoa(movyIndex+1))),
 				html.Td(gomponents.Text(movie.Title)),
-				html.Td(gomponents.Text(fmt.Sprintf("%d", movie.Year))),
+				html.Td(gomponents.Text(strconv.Itoa(movie.Year))),
 				html.Td(gomponents.Text(movie.IMDbID)),
-				html.Td(gomponents.Text(fmt.Sprintf("%d", movie.ID))),
+				html.Td(gomponents.Text(strconv.Itoa(movie.ID))),
 			),
 		)
 	}

@@ -219,7 +219,11 @@ func (p *Provider) GetTorrentInfo(
 		return nil, err
 	}
 
-	resp, err := p.makeRequest(ctx, http.MethodGet, logger.JoinStrings("/torrents/info?hashes=", url.QueryEscape(hash)))
+	resp, err := p.makeRequest(
+		ctx,
+		http.MethodGet,
+		logger.JoinStrings("/torrents/info?hashes=", url.QueryEscape(hash)),
+	)
 	if err != nil {
 		return nil, err
 	}

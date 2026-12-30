@@ -163,7 +163,11 @@ func (q gameQuery) sizeParam() string {
 func gameFlagSQL(flags []string) string {
 	parts := make([]string, len(flags))
 	for flagIndex := range flags {
-		parts[flagIndex] = logger.JoinStrings("instr(',' || g.flags || ',', ',", flags[flagIndex], ",') > 0")
+		parts[flagIndex] = logger.JoinStrings(
+			"instr(',' || g.flags || ',', ',",
+			flags[flagIndex],
+			",') > 0",
+		)
 	}
 
 	return logger.JoinStrings("(", logger.JoinStringsSep(parts, " or "), ")")
@@ -174,10 +178,16 @@ func (q gameQuery) where() (string, []any) {
 	args := []any{q.Group}
 
 	if len(q.System) > 0 {
-		conds = append(conds, logger.JoinStrings("g.system in (?", strings.Repeat(",?", len(q.System)-1), ")"))
+		conds = append(
+			conds,
+			logger.JoinStrings("g.system in (?", strings.Repeat(",?", len(q.System)-1), ")"),
+		)
+
 		items := q.System
+
 		for itemIndex := range items {
 			s := items[itemIndex]
+
 			args = append(args, s)
 		}
 	}
@@ -189,12 +199,16 @@ func (q gameQuery) where() (string, []any) {
 	// The account's favorites (settings fav_games).
 	if q.Fav {
 		conds = append(conds, "g.id in (select value from json_each(?))")
-		args = append(args, itemFavoritesJSON(&q.User, new(favGamesKey)))
+
+		user := q.User
+
+		args = append(args, itemFavoritesJSON(&user, new(favGamesKey)))
 	}
 
 	values := strings.Fields(q.Search)
 	for valueIndex := range values {
 		w := values[valueIndex]
+
 		conds = append(
 			conds,
 			`(g.title like ? escape '\' or g.location like ? escape '\' or g.summary like ? escape '\')`,
@@ -245,7 +259,13 @@ func (q gameQuery) variantRank() string {
 
 	rank := "case g.region"
 	for regionIndex := range regions {
-		rank = logger.JoinStrings(rank, " when '", regions[regionIndex], "' then ", strconv.Itoa(regionIndex))
+		rank = logger.JoinStrings(
+			rank,
+			" when '",
+			regions[regionIndex],
+			"' then ",
+			strconv.Itoa(regionIndex),
+		)
 	}
 
 	rank = logger.JoinStrings(rank, " else 9 end")
@@ -277,7 +297,13 @@ func (q gameQuery) from() (string, []any) {
 		return logger.JoinStrings("(select g.* from games g where ", where, ")"), args
 	}
 
-	return logger.JoinStrings("(select * from (select g.*, row_number() over (partition by g.system, lower(g.title) order by ", q.variantRank(), ") as rn from games g where ", where, ") where rn = 1)"), args
+	return logger.JoinStrings(
+		"(select * from (select g.*, row_number() over (partition by g.system, lower(g.title) order by ",
+		q.variantRank(),
+		") as rn from games g where ",
+		where,
+		") where rn = 1)",
+	), args
 }
 
 func gameRows(q gameQuery) []database.Game {
@@ -294,11 +320,20 @@ func gameRows(q gameQuery) []database.Game {
 	rows := database.StructscanT[database.Game](
 		false,
 		uint(max(limit, 0)),
-		logger.JoinStrings("select ", database.GameColumns, " from ", from, q.order(), " limit ? offset ?"),
+		logger.JoinStrings(
+			"select ",
+			database.GameColumns,
+			" from ",
+			from,
+			q.order(),
+			" limit ? offset ?",
+		),
 		args...)
 
 	// Favorite is the account's.
-	favs := itemFavoriteSet(&q.User, new(favGamesKey))
+	user := q.User
+	favs := itemFavoriteSet(&user, new(favGamesKey))
+
 	for rowIndex := range rows {
 		rows[rowIndex].Favorite = favs[rows[rowIndex].ID]
 	}
@@ -308,7 +343,11 @@ func gameRows(q gameQuery) []database.Game {
 
 func gameCount(q gameQuery) int {
 	from, args := q.from()
-	return database.Getdatarow[int](false, logger.JoinStrings("select count() from ", from), args...)
+
+	return database.Getdatarow[int](
+		false,
+		logger.JoinStrings("select count() from ", from),
+		args...)
 }
 
 // gameGenres are the genres of the games matching the query's other
@@ -326,7 +365,7 @@ func gameGenres(q gameQuery) []photoFacet {
 			" and g.genres <> '' group by g.genres",
 		), args...)
 
-	counts := map[string]int{}
+	counts := make(map[string]int)
 
 	for rowIndex := range rows {
 		r := rows[rowIndex]
@@ -508,7 +547,10 @@ func writeGamePack(
 		var w io.Writer
 
 		if w, err = zw.CreateHeader(
-			&zip.FileHeader{Name: logger.JoinStrings(filepath.Base(dir), ".dosz"), Method: zip.Deflate},
+			&zip.FileHeader{
+				Name:   logger.JoinStrings(filepath.Base(dir), ".dosz"),
+				Method: zip.Deflate,
+			},
 		); err == nil {
 			err = games.WriteDirZip(w, dir, "")
 		}
@@ -524,14 +566,8 @@ func writeGamePack(
 // HandleGameDownload sends a game's file as download
 // (/games/download/:id), for accounts that may download.
 func HandleGameDownload(c *gin.Context) {
-	if !accessOf(c).CanDownload() {
-		c.String(http.StatusForbidden, t("downloads are not enabled for this account"))
-
-		return
-	}
-
 	g := gameOf(c)
-	if g == nil {
+	if g == nil || refuseGroupDownload(c, logger.JoinStrings(config.GamePrefix, g.MediaGroup)) {
 		return
 	}
 
@@ -651,7 +687,7 @@ func HandleGameDeleteMany(c *gin.Context) {
 		return
 	}
 
-	deleted := []uint{}
+	deleted := make([]uint, 0)
 	skipped := 0
 
 	var lastErr error
@@ -659,6 +695,7 @@ func HandleGameDeleteMany(c *gin.Context) {
 	items := c.PostFormArray("id")
 	for itemIndex := range items {
 		s := items[itemIndex]
+
 		n, err := strconv.ParseUint(s, 10, 64)
 		if err != nil {
 			continue
@@ -759,7 +796,8 @@ func HandleGamePlayed(c *gin.Context) {
 	}
 
 	g, err := database.GetGame(new(uint(id)))
-	if err != nil || g == nil || g.ID == 0 || !acc.wholeGroup(logger.JoinStrings(config.GamePrefix, g.MediaGroup)) {
+	if err != nil || g == nil || g.ID == 0 ||
+		!acc.wholeGroup(logger.JoinStrings(config.GamePrefix, g.MediaGroup)) {
 		c.JSON(http.StatusNotFound, gin.H{"error": t("Unknown game")})
 
 		return
@@ -780,7 +818,15 @@ func HandleGamePlayed(c *gin.Context) {
 		true,
 	)
 
-	session := database.StartPlaySession(&acc.Name, new("game"), &g.ID, &title, new("browser"), &g.System, new(false))
+	session := database.StartPlaySession(
+		&acc.Name,
+		new("game"),
+		&g.ID,
+		&title,
+		new("browser"),
+		&g.System,
+		new(false),
+	)
 	c.JSON(http.StatusOK, gin.H{"session": session})
 }
 
@@ -797,7 +843,8 @@ func HandleGameFavorite(c *gin.Context) {
 	}
 
 	g, err := database.GetGame(new(uint(id)))
-	if err != nil || g == nil || g.ID == 0 || !acc.wholeGroup(logger.JoinStrings(config.GamePrefix, g.MediaGroup)) {
+	if err != nil || g == nil || g.ID == 0 ||
+		!acc.wholeGroup(logger.JoinStrings(config.GamePrefix, g.MediaGroup)) {
 		c.JSON(http.StatusNotFound, gin.H{"error": t("Unknown game")})
 
 		return

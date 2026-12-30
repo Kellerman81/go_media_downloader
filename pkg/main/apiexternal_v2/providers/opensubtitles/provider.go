@@ -71,19 +71,25 @@ type Subtitle struct {
 }
 
 type searchResponse struct {
-	Data []struct {
-		Attributes struct {
-			Language        string `json:"language"`
-			Release         string `json:"release"`
-			DownloadCount   int    `json:"download_count"`
-			HearingImpaired bool   `json:"hearing_impaired"`
-			MoviehashMatch  bool   `json:"moviehash_match"`
-			Files           []struct {
-				FileID   int    `json:"file_id"`
-				FileName string `json:"file_name"`
-			} `json:"files"`
-		} `json:"attributes"`
-	} `json:"data"`
+	Data []searchResponseData `json:"data"`
+}
+
+type searchResponseData struct {
+	Attributes searchResponseDataAttributes `json:"attributes"`
+}
+
+type searchResponseDataAttributes struct {
+	Language        string                              `json:"language"`
+	Release         string                              `json:"release"`
+	DownloadCount   int                                 `json:"download_count"`
+	HearingImpaired bool                                `json:"hearing_impaired"`
+	MoviehashMatch  bool                                `json:"moviehash_match"`
+	Files           []searchResponseDataAttributesFiles `json:"files"`
+}
+
+type searchResponseDataAttributesFiles struct {
+	FileID   int    `json:"file_id"`
+	FileName string `json:"file_name"`
 }
 
 // imdbNumber is an IMDb id without "tt" and leading zeros, as the API takes it.
@@ -140,8 +146,10 @@ func (p *Provider) Search(ctx context.Context, q Query) ([]Subtitle, error) {
 		d := items[itemIndex]
 		a := d.Attributes
 		values := a.Files
+
 		for valueIndex := range values {
 			f := values[valueIndex]
+
 			out = append(out, Subtitle{
 				FileID:          f.FileID,
 				FileName:        f.FileName,
@@ -171,7 +179,10 @@ func (p *Provider) login(ctx context.Context) (string, error) {
 		return p.token, nil
 	}
 
-	body, _ := json.Marshal(map[string]string{"username": p.user, "password": p.password})
+	body, err := json.Marshal(map[string]string{"username": p.user, "password": p.password})
+	if err != nil {
+		return "", err
+	}
 
 	var r struct {
 		Token string `json:"token"`
@@ -206,7 +217,10 @@ func (p *Provider) Download(ctx context.Context, fileID int) ([]byte, error) {
 		headers["Authorization"] = logger.JoinStrings("Bearer ", token)
 	}
 
-	body, _ := json.Marshal(map[string]int{"file_id": fileID})
+	body, err := json.Marshal(map[string]int{"file_id": fileID})
+	if err != nil {
+		return nil, err
+	}
 
 	var r struct {
 		Link    string `json:"link"`

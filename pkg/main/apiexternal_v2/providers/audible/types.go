@@ -262,7 +262,8 @@ func convertProductToDetails(p *audibleProduct) *apiexternal_v2.AudiobookDetails
 		genres := make([]string, 0)
 		for categoryIndex := range p.Categories {
 			for ladderIndex := range p.Categories[categoryIndex].Ladder {
-				if name := p.Categories[categoryIndex].Ladder[ladderIndex].Name; name != "" && !slices.Contains(genres, name) {
+				if name := p.Categories[categoryIndex].Ladder[ladderIndex].Name; name != "" &&
+					!slices.Contains(genres, name) {
 					genres = append(genres, name)
 				}
 			}
@@ -387,6 +388,7 @@ func CleanDescription(text string) string {
 	for lineIndex := range lines {
 		line := lines[lineIndex]
 		trimmed := strings.TrimSpace(line)
+
 		if trimmed != "" {
 			cleanLines = append(cleanLines, trimmed)
 		}

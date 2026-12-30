@@ -45,6 +45,7 @@ func renderGameSearchDownload(csrf string) gomponents.Node {
 		opts := make([]map[string]string, 0, len(systems))
 		for systemIndex := range systems {
 			s := systems[systemIndex]
+
 			opts = append(opts, map[string]string{"id": s.ID, "title": s.Title})
 		}
 
@@ -193,6 +194,7 @@ func renderGameReleases(
 	for foundIndex := range found {
 		r := found[foundIndex]
 		fit := html.Span(html.Class("badge text-bg-success"), gomponents.Text("fits"))
+
 		if r.Score < 0 {
 			fit = html.Span(html.Class("badge text-bg-secondary"), gomponents.Text("doesn't fit"))
 		}
@@ -277,7 +279,11 @@ func HandleGameSearchDownloadSend(c *gin.Context) {
 	); err != nil {
 		c.String(
 			http.StatusOK,
-			logger.JoinStrings(`<span class="text-danger small">`, stdhtml.EscapeString(err.Error()), `</span>`),
+			logger.JoinStrings(
+				`<span class="text-danger small">`,
+				stdhtml.EscapeString(err.Error()),
+				`</span>`,
+			),
 		)
 
 		return

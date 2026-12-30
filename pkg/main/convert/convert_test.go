@@ -101,7 +101,10 @@ func TestFinish(t *testing.T) {
 	orig = write("d.mkv", "old")
 
 	out, err = Finish(orig, write("d.converting.mkv", "new"), ".mkv", keep, true)
-	if b, _ := os.ReadFile(out); err != nil || string(b) != "new" || out != filepath.Join(dir, "d (2).mkv") {
+	if b, _ := os.ReadFile(
+		out,
+	); err != nil || string(b) != "new" ||
+		out != filepath.Join(dir, "d (2).mkv") {
 		t.Errorf("keep: %s %q %v", out, b, err)
 	}
 

@@ -1,8 +1,9 @@
 package database
 
 import (
-	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"strings"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // Translations of metadata texts (metadata_translations): media_type is

@@ -190,6 +190,7 @@ func DeletePictureGroupsExcept(groups []string) {
 	keep := make(map[string]bool, len(groups))
 	for groupIndex := range groups {
 		g := groups[groupIndex]
+
 		keep[strings.ToLower(g)] = true
 	}
 
@@ -213,7 +214,11 @@ func GetPicture(id *uint) (*Picture, error) {
 
 // GetPictureByLocation is the picture of a file.
 func GetPictureByLocation(location *string) (*Picture, error) {
-	return Structscan[Picture]("select "+PictureColumns+" from pictures where location = ?", false, location)
+	return Structscan[Picture](
+		"select "+PictureColumns+" from pictures where location = ?",
+		false,
+		location,
+	)
 }
 
 // SetPictureFileDate stores a new modification time of a picture's file
@@ -395,7 +400,7 @@ func AddPicturePerson(embedding []byte) uint {
 		return 0
 	}
 
-	return uint(id) //nolint:gosec // row ids are positive
+	return uint(id) // row ids are positive
 }
 
 // UpdatePicturePerson stores a person's mean embedding.
@@ -494,6 +499,7 @@ func PicturePersonEmbeddings(personID *uint) [][]byte {
 
 	for rowIndex := range rows {
 		r := rows[rowIndex]
+
 		out = append(out, r.Embedding)
 	}
 

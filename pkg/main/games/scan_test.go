@@ -3,13 +3,13 @@ package games
 import (
 	"context"
 	"fmt"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 func touch(t *testing.T, path string) {
@@ -142,7 +142,13 @@ func dataPaths(dirs ...string) []config.MediaDataConfig {
 // system subfolders is a ROM folder, others name their own system.
 func TestFolders(t *testing.T) {
 	root := t.TempDir()
-	items := []string{"roms/snes", "roms/config", "eXoDOS/eXo/eXoDOS", "eXoScummVM/eXo/eXoScummVM", "eXoAppleIIGS/eXo/eXoAppleIIGS"}
+	items := []string{
+		"roms/snes",
+		"roms/config",
+		"eXoDOS/eXo/eXoDOS",
+		"eXoScummVM/eXo/eXoScummVM",
+		"eXoAppleIIGS/eXo/eXoAppleIIGS",
+	}
 	for itemIndex := range items {
 		d := items[itemIndex]
 		_ = os.MkdirAll(filepath.Join(root, d), 0o755)

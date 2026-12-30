@@ -306,7 +306,12 @@ func AddBookToDatabase(c *gin.Context) {
 				logger.Logtype("error", 0).Err(err).Msg("Failed to insert book")
 				c.JSON(
 					http.StatusInternalServerError,
-					gin.H{"error": logger.JoinStrings(t("Failed to add book to database: "), err.Error())},
+					gin.H{
+						"error": logger.JoinStrings(
+							t("Failed to add book to database: "),
+							err.Error(),
+						),
+					},
 				)
 
 				return
@@ -358,13 +363,16 @@ func AddBookToDatabase(c *gin.Context) {
 	}
 
 	if newBook {
-		importfeed.TranslateBook(ctx, dbBookID)
+		importfeed.TranslateBook(ctx, &dbBookID)
 	}
 
 	notifyManualAdd("book", listName, dbBookID, newBook)
 	c.JSON(
 		http.StatusOK,
-		gin.H{"success": logger.JoinStrings(t("Book added successfully to "), listName), "entry_id": entryID},
+		gin.H{
+			"success":  logger.JoinStrings(t("Book added successfully to "), listName),
+			"entry_id": entryID,
+		},
 	)
 }
 

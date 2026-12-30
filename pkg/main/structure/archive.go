@@ -18,6 +18,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/scanner"
 	"github.com/nwaples/rardecode/v2"
 )
 
@@ -273,13 +274,7 @@ func (lw *limitedWriter) Write(p []byte) (int, error) {
 // streamsToStdout reports whether the unpack command emits decompressed data on
 // stdout (gzip/bzip2/xz invoked with -c) rather than writing files itself.
 func streamsToStdout(args []string) bool {
-	for argumentIndex := range args {
-		if args[argumentIndex] == "-c" {
-			return true
-		}
-	}
-
-	return false
+	return slices.Contains(args, "-c")
 }
 
 // extractArchive extracts a single archive file to the specified directory.
@@ -478,14 +473,16 @@ func extractRAR(ctx context.Context, archivePath, extractPath string) error {
 			return err
 		}
 
-		if !entry.ModificationTime.IsZero() {
-			if err := root.Chtimes(
-				name,
-				entry.ModificationTime,
-				entry.ModificationTime,
-			); err != nil {
-				return err
-			}
+		if entry.ModificationTime.IsZero() {
+			continue
+		}
+
+		if err := root.Chtimes(
+			name,
+			entry.ModificationTime,
+			entry.ModificationTime,
+		); err != nil {
+			return err
 		}
 	}
 }
@@ -630,6 +627,7 @@ func unpackArchivesInFolder(
 	archivePaths := archiveFiles
 	for archivePathIndex := range archivePaths {
 		archivePath := archivePaths[archivePathIndex]
+
 		destinations[logger.JoinStrings(archivePath, "_unpack")] = struct{}{}
 		legacyCounts[legacyUnpackPath(archivePath)]++
 	}
@@ -637,6 +635,7 @@ func unpackArchivesInFolder(
 	items := archiveFiles
 	for itemIndex := range items {
 		archivePath := items[itemIndex]
+
 		if err := ctx.Err(); err != nil {
 			return extracted, err
 		}
@@ -711,15 +710,6 @@ var activeUnpacks sync.Map
 // count as still being written by another program.
 const unpackActiveWindow = time.Minute
 
-// modifiedRecently reports whether t lies within window of now. A time
-// further in the future is a bogus file date (seen: 2098-01-01), not a
-// write in progress; counting it would hold the folder back for good.
-func modifiedRecently(t time.Time, window time.Duration) bool {
-	now := logger.TimeGetNow()
-
-	return logger.TimeAfter(t, now.Add(-window)) && t.Before(now.Add(window))
-}
-
 // unpackInProgress reports whether an unpack is still being written below
 // folder: a <name>_unpack folder (or NZBGet's _unpack) that this process is
 // extracting into, or one that changed within unpackActiveWindow and that
@@ -744,7 +734,8 @@ func unpackInProgress(folder string, extracted []string) bool {
 			return fs.SkipDir
 		}
 
-		if info, infoErr := d.Info(); infoErr == nil && modifiedRecently(info.ModTime(), unpackActiveWindow) {
+		if info, infoErr := d.Info(); infoErr == nil &&
+			logger.ModifiedWithin(info.ModTime(), unpackActiveWindow) {
 			active = true
 			return fs.SkipAll
 		}
@@ -753,4 +744,141 @@ func unpackInProgress(folder string, extracted []string) bool {
 	})
 
 	return active
+}
+
+// unpackedArchives are the main archives below folder that are unpacked:
+// by this run (extracted) or an earlier one (their <archive>_unpack
+// folder, or the older <stem>_unpack, is there).
+func unpackedArchives(folder string, extracted []string) []string {
+	var out []string
+
+	_ = filepath.WalkDir(folder, func(fpath string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || logger.ContainsI(fpath, "_unpack") ||
+			!IsMainArchiveFile(d.Name()) {
+			return nil //nolint:nilerr // an entry that can't be read is skipped; the walk goes on
+		}
+
+		unpack := logger.JoinStrings(fpath, "_unpack")
+		if slices.Contains(extracted, unpack) || scanner.CheckFileExist(unpack) ||
+			legacyUnpackComplete(fpath, legacyUnpackPath(fpath)) {
+			out = append(out, fpath)
+		}
+
+		return nil
+	})
+
+	return out
+}
+
+// archiveSetFiles are the files of the archive set main starts: main and
+// its volumes next to it (name.r00..., name.partNN.rar, name.z01...,
+// name.7z.002..., name.002...).
+func archiveSetFiles(main string) []string {
+	dir, base := filepath.Split(main)
+	lower := strings.ToLower(base)
+
+	var (
+		stem   string
+		volume func(rest string) bool
+	)
+
+	switch {
+	case strings.HasSuffix(lower, ".rar"):
+		if idx := strings.LastIndex(
+			lower,
+			".part",
+		); idx != -1 &&
+			isAllDigits(lower[idx+5:len(lower)-4]) {
+			stem = lower[:idx+5]
+			volume = func(rest string) bool { return strings.HasSuffix(rest, ".rar") && isAllDigits(rest[:len(rest)-4]) }
+		} else {
+			stem = lower[:len(lower)-4]
+			volume = func(rest string) bool {
+				return rest == ".rar" || len(rest) > 2 && rest[:2] == ".r" && isAllDigits(rest[2:])
+			}
+		}
+
+	case strings.HasSuffix(lower, ".zip"):
+		stem = lower[:len(lower)-4]
+		volume = func(rest string) bool {
+			return rest == ".zip" || len(rest) > 2 && rest[:2] == ".z" && isAllDigits(rest[2:])
+		}
+
+	case strings.HasSuffix(lower, ".001"):
+		stem = lower[:len(lower)-3]
+		volume = isAllDigits
+
+	default:
+		return []string{main}
+	}
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return []string{main}
+	}
+
+	var out []string
+
+	for entryIndex := range entries {
+		name := strings.ToLower(entries[entryIndex].Name())
+		if entries[entryIndex].IsDir() || !strings.HasPrefix(name, stem) {
+			continue
+		}
+
+		if volume(name[len(stem):]) {
+			out = append(out, filepath.Join(dir, entries[entryIndex].Name()))
+		}
+	}
+
+	if !slices.Contains(out, main) {
+		out = append(out, main)
+	}
+
+	return out
+}
+
+// removeUnpackedArchives deletes the archive sets of archives (unpacked
+// ones, see unpackedArchives) once media of folder was imported, and
+// cleans the folder up again: the size-based cleanup kept every folder
+// whose leftover archives were larger than cleanup_size_mb. The download
+// root itself is never cleaned up.
+func (s *Organizer) removeUnpackedArchives(folder string, archives []string) {
+	removed := 0
+
+	for archiveIndex := range archives {
+		files := archiveSetFiles(archives[archiveIndex])
+		for fileIndex := range files {
+			ok, err := scanner.RemoveFile(files[fileIndex])
+			if err != nil {
+				logger.Logtype("error", 1).
+					Str(logger.StrFile, files[fileIndex]).
+					Err(err).
+					Msg("unpacked archive not removed")
+
+				continue
+			}
+
+			if ok {
+				removed++
+			}
+		}
+	}
+
+	if removed == 0 {
+		return
+	}
+
+	logger.Logtype("info", 1).
+		Str(logger.StrPath, folder).
+		Int("files", removed).
+		Msg("unpacked archives removed after import")
+
+	if filepath.Clean(folder) == filepath.Clean(s.sourcepathCfg.Path) ||
+		!scanner.CheckFileExist(folder) {
+		return
+	}
+
+	if err := s.cleanUpFolder(folder); err != nil && !errors.Is(err, errCleanupFolderNotFound) {
+		logger.Logtype("error", 1).Str(logger.StrPath, folder).Err(err).Msg("folder cleanup")
+	}
 }

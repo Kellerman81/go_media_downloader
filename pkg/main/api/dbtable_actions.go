@@ -5,7 +5,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/mediatype"
 	"maragu.dev/gomponents"
 	"maragu.dev/gomponents/html"
 )
@@ -77,7 +79,13 @@ func refreshAction(apiGroup, what string) rowAction {
 func idSearchActions(apiPath, what, idName string) []rowAction {
 	return []rowAction{
 		{
-			Label: logger.JoinStrings("Search by ", idName), Icon: "fa-search", Color: colorSearch, Kind: actionSearch,
+			Label: logger.JoinStrings(
+				"Search by ",
+				idName,
+			),
+			Icon:    "fa-search",
+			Color:   colorSearch,
+			Kind:    actionSearch,
 			URL:     logger.JoinStrings(apiPath, "{id}?searchByTitle=false&download=true"),
 			Confirm: logger.JoinStrings("Start search for this ", what, " by ", idName, " ID?"),
 			Help:    logger.JoinStrings("Search: Search by ", idName, " ID"),
@@ -120,7 +128,11 @@ func authorSearchAction(apiGroup, endpoint, what, icon string) rowAction {
 		Confirm: logger.JoinStrings("Search missing ", strings.ToLower(
 			what,
 		), " by ", endpoint, " in list \"{listname}\"?"),
-		Done: logger.JoinStrings("Search started for missing ", strings.ToLower(what), " in list {listname}"),
+		Done: logger.JoinStrings(
+			"Search started for missing ",
+			strings.ToLower(what),
+			" in list {listname}",
+		),
 		Help: logger.JoinStrings("Search: Search missing ", strings.ToLower(
 			what,
 		), " by ", endpoint, " in this row's list"),
@@ -206,6 +218,20 @@ var idColumnTables = map[string]string{
 	"dbartist_id":        "dbartists",
 	"artist_id":          "artists",
 	"dbtrack_id":         "dbtracks",
+	"picture_id":         "pictures",
+	"cover_id":           "pictures",
+	"playlist_id":        "playlists",
+	"message_id":         "contact_messages",
+	"user_id":            "users",
+}
+
+// tableIDColumns are the id columns that mean another table there than
+// idColumnTables says, or are named by nothing but their table.
+var tableIDColumns = map[string]map[string]string{
+	"picture_comments":    {"album_id": "picture_albums"},
+	"picture_album_items": {"album_id": "picture_albums"},
+	"picture_faces":       {"person_id": "picture_persons"},
+	"track_analysis":      {"file_id": "album_files"},
 }
 
 // typedIDLink is an id column whose target table depends on another column
@@ -218,6 +244,54 @@ type typedIDLink struct {
 // typedIDColumns are the per-table id columns with a row-dependent target.
 var typedIDColumns = map[string]map[string]typedIDLink{
 	"metadata_translations": {"media_id": {By: "media_type", Tables: translationTables}},
+	"play_history":          {"file_id": {By: "kind", Tables: playFileTables}},
+	"play_sessions":         {"file_id": {By: "kind", Tables: playFileTables}},
+	"media_reports":         {"file_id": {By: "kind", Tables: typeFileTables}},
+	"media_filters":         {"item_id": {By: "kind", Tables: playFileTables}},
+	"ratings":               {"item_id": {By: "kind", Tables: database.RatingKinds}},
+	"import_exclusions":     {"db_id": {By: "kind", Tables: database.RatingKinds}},
+	"media_cast":            {"db_id": {By: "kind", Tables: database.RatingKinds}},
+	"media_companies":       {"db_id": {By: "kind", Tables: database.RatingKinds}},
+	"media_related":         {"db_id": {By: "kind", Tables: database.RatingKinds}},
+	"media_requests":        {"entry_id": {By: "kind", Tables: database.RequestKinds}},
+	"share_links":           {"entry_id": {By: "kind", Tables: database.RequestKinds}},
+	"picture_notes": {"ref": {By: "kind", Tables: map[string]string{
+		"picture": "pictures", "diaryhide": "pictures",
+	}}},
+	"playlist_items": {
+		"entry_id": {By: "kind", Tables: playlistEntryTables()},
+		"item_id": {By: "kind", Tables: map[string]string{
+			"episode": "serie_episodes", "track": "album_files",
+		}},
+		"ref_id": {By: "kind", Tables: map[string]string{"track": "dbtracks"}},
+	},
+}
+
+// playFileTables are the file tables of the player's and reader's kinds.
+var playFileTables = func() map[string]string {
+	out := typeMap(func(lt *mediatype.LibraryType) (string, string, bool) {
+		return lt.PlayKind, lt.FilesTable, lt.PlayKind != ""
+	})
+
+	out["game"], out["picture"] = "games", "pictures"
+
+	return out
+}()
+
+// typeFileTables are the file tables of the Library's types.
+var typeFileTables = typeMap(func(lt *mediatype.LibraryType) (string, string, bool) {
+	return lt.Type, lt.FilesTable, true
+})
+
+// playlistEntryTables are the list entry tables of the playlist item kinds
+// (an episode's is its series).
+func playlistEntryTables() map[string]string {
+	out := make(map[string]string, len(database.PlaylistEntryKinds))
+	for kind, entry := range database.PlaylistEntryKinds {
+		out[kind] = database.RequestKinds[entry]
+	}
+
+	return out
 }
 
 // translationTables are the metadata tables of the metadata_translations
@@ -268,6 +342,8 @@ type tablePageConfig struct {
 	// (typedIDColumns), by column alias; ChildTyped the same by header text.
 	TypedLinks map[string]typedIDLink `json:"typedLinks"`
 	ChildTyped map[string]typedIDLink `json:"childTyped"`
+	// KeyColumns name a row of a table without an id column (adminKeyColumns).
+	KeyColumns []string `json:"keyColumns"`
 }
 
 // tableScripts returns the config object and the generic table script.
@@ -281,13 +357,19 @@ func tableScripts(tableInfo *TableInfo, csrfToken string, columnAliases []string
 		ChildLabels: make(map[string]string),
 		TypedLinks:  make(map[string]typedIDLink),
 		ChildTyped:  make(map[string]typedIDLink),
+		KeyColumns:  adminKeyColumns(tableInfo.Name),
 	}
 	if cfg.Actions == nil {
 		cfg.Actions = make([]rowAction, 0)
 	}
 
 	for columnAliasIndex := range columnAliases {
-		if target, ok := idColumnTables[columnAliases[columnAliasIndex]]; ok {
+		target, ok := tableIDColumns[tableInfo.Name][columnAliases[columnAliasIndex]]
+		if !ok {
+			target, ok = idColumnTables[columnAliases[columnAliasIndex]]
+		}
+
+		if ok {
 			cfg.IDLinks[columnAliases[columnAliasIndex]] = target
 			cfg.ChildLabels[tableInfo.Columns[columnAliasIndex].DisplayName] = target
 		}
@@ -309,7 +391,9 @@ func tableScripts(tableInfo *TableInfo, csrfToken string, columnAliases []string
 	}
 
 	return gomponents.Group([]gomponents.Node{
-		html.Script(gomponents.Raw(logger.JoinStrings("window.gmdTableConfig = ", string(cfgJSON), ";"))),
+		html.Script(
+			gomponents.Raw(logger.JoinStrings("window.gmdTableConfig = ", string(cfgJSON), ";")),
+		),
 		html.Script(gomponents.Raw(tableScript)),
 	})
 }
@@ -345,7 +429,28 @@ const tableScript = `
 		return idx;
 	}
 
+	// rowKey names the row for editing and deleting: its id, or in a table
+	// without one its key columns as a base64url JSON array
+	// (parseAdminRowKey).
+	function rowKey(row) {
+		if (!cfg.keyColumns || !cfg.keyColumns.length) {
+			return columnIndex('id') < 0 ? '' : row[0];
+		}
+		var values = [];
+		for (var i = 0; i < cfg.keyColumns.length; i++) {
+			var idx = columnIndex(cfg.keyColumns[i]);
+			if (idx < 0) {
+				return '';
+			}
+			values.push(row[idx]);
+		}
+		return btoa(unescape(encodeURIComponent(JSON.stringify(values)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+	}
+
 	function rowButtons(id) {
+		if (!id) {
+			return '';
+		}
 		var html = '<div class="d-flex gap-1 justify-content-center">' +
 			'<button class="row-action btn-row-edit" style="--action-color:#0d6efd" data-id="' + id + '" data-bs-toggle="modal" data-bs-target="#editFormModal" aria-label="Edit" title="Edit"><i aria-hidden="true" class="fa fa-edit"></i></button>' +
 			'<button class="row-action btn-row-delete" style="--action-color:#dc3545" data-id="' + id + '" aria-label="Delete" title="Delete"><i aria-hidden="true" class="fa fa-trash"></i></button>';
@@ -436,7 +541,7 @@ const tableScript = `
 				"orderable": false,
 				"searchable": false,
 				"render": function(data, type, row) {
-					return rowButtons(esc(row[0]));
+					return rowButtons(esc(rowKey(row)));
 				}
 			},
 			{
@@ -446,11 +551,11 @@ const tableScript = `
 						return data;
 					}
 					var colName = $('#table-data thead th').eq(meta.col).attr('data-column-name');
-					if (type === 'display' && cfg.idLinks[colName] && data && String(data) !== '0') {
+					if (type === 'display' && cfg.idLinks[colName] && data && !/^(0|-.*)$/.test(data)) {
 						return idLink(cfg.idLinks[colName], data);
 					}
 					var tl = cfg.typedLinks[colName];
-					if (type === 'display' && tl && data && String(data) !== '0' && tl.tables[row[columnIndex(tl.by)]]) {
+					if (type === 'display' && tl && data && !/^(0|-.*)$/.test(data) && tl.tables[row[columnIndex(tl.by)]]) {
 						return idLink(tl.tables[row[columnIndex(tl.by)]], data);
 					}
 					return type === 'display' ? esc(data) : data;
@@ -471,7 +576,7 @@ const tableScript = `
 			}
 			var $data = $(this).find('.dtr-data');
 			var value = $data.text().trim();
-			if (target && value !== '' && value !== '0' && !isNaN(value)) {
+			if (target && Number(value) > 0) {
 				$data.html(idLink(target, value));
 			}
 		});

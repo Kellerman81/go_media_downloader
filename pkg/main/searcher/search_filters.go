@@ -116,7 +116,7 @@ func (s *ConfigSearcher) filterTestQualityWanted(
 
 	// Check Audio Format (for music/audiobooks)
 	if quality.WantedAudioFormatsLen >= 1 && entry.Info.AudioFormat != "" {
-		if !logger.SlicesContainsI(quality.WantedAudioFormats, entry.Info.AudioFormat) {
+		if !audioFormatWanted(quality, &entry.Info) {
 			logger.Logtype("debug", 0).
 				Str(logger.StrReason, "unwanted AudioFormat").
 				Str(logger.StrTitle, entry.NZB.Title).
@@ -156,6 +156,28 @@ func (s *ConfigSearcher) filterTestQualityWanted(
 //	3040 = Lossless (typically FLAC)
 //
 // Returns empty string for unknown/generic categories.
+// audioFormatWanted reports whether the release's audio format is in
+// wanted_audio_formats, by name or as the same audio quality ("m4a" for a
+// wanted "aac": both are the AAC quality).
+func audioFormatWanted(quality *config.QualityConfig, info *database.ParseInfo) bool {
+	if logger.SlicesContainsI(quality.WantedAudioFormats, info.AudioFormat) {
+		return true
+	}
+
+	id := info.Gettypeids(info.AudioFormat, database.DBConnect.GetaudioformatsIn)
+	if id == 0 {
+		return false
+	}
+
+	for i := range quality.WantedAudioFormats {
+		if info.Gettypeids(quality.WantedAudioFormats[i], database.DBConnect.GetaudioformatsIn) == id {
+			return true
+		}
+	}
+
+	return false
+}
+
 func audioFormatFromCategory(category string) string {
 	switch category {
 	case "3010":
@@ -185,7 +207,8 @@ func resolutionFromCategory(category string, supportedCategories []string) strin
 		// Only map HD to 1080p when we know the indexer distinguishes UHD;
 		// if the indexer has no UHD category, HD could mean anything ≥720p.
 		for supportedCategoryIndex := range supportedCategories {
-			if supportedCategories[supportedCategoryIndex] == "2045" || supportedCategories[supportedCategoryIndex] == "5045" {
+			if supportedCategories[supportedCategoryIndex] == "2045" ||
+				supportedCategories[supportedCategoryIndex] == "5045" {
 				return "1080p"
 			}
 		}
@@ -951,7 +974,12 @@ func (*ConfigSearcher) checkAlternativeFormats(
 func (*ConfigSearcher) checkAlternativeIdentifier(
 	sourceentry, entry *apiexternal_v2.Nzbwithprio,
 ) bool {
-	altIdentifier := logger.TrimLeft(sourceentry.Info.Identifier, 's', 'S', '0')
+	// S01E05 -> 1x05; season 0 keeps its zero (S00E05 -> 0x05).
+	altIdentifier := logger.TrimLeft(sourceentry.Info.Identifier, 's', 'S')
+	for len(altIdentifier) > 1 && altIdentifier[0] == '0' && altIdentifier[1] >= '0' &&
+		altIdentifier[1] <= '9' {
+		altIdentifier = altIdentifier[1:]
+	}
 
 	// Convert E/e to x format
 	if strings.ContainsRune(altIdentifier, 'E') {
@@ -960,7 +988,7 @@ func (*ConfigSearcher) checkAlternativeIdentifier(
 		logger.StringReplaceWithP(&altIdentifier, 'e', 'x')
 	}
 
-	if logger.ContainsI(entry.NZB.Title, altIdentifier) {
+	if containsNumberTokenI(entry.NZB.Title, altIdentifier) {
 		return true
 	}
 
@@ -968,18 +996,46 @@ func (*ConfigSearcher) checkAlternativeIdentifier(
 	if sourceentry.NZB.Season == "" && sourceentry.NZB.Episode == "" &&
 		strings.ContainsRune(sourceentry.Info.Identifier, '-') {
 		if strings.ContainsRune(entry.NZB.Title, '.') &&
-			logger.ContainsI(entry.NZB.Title, logger.StringReplaceWith(altIdentifier, '-', '.')) {
+			containsNumberTokenI(entry.NZB.Title, logger.StringReplaceWith(altIdentifier, '-', '.')) {
 			return true
 		}
 
 		if strings.ContainsRune(entry.NZB.Title, ' ') &&
-			logger.ContainsI(entry.NZB.Title, logger.StringReplaceWith(altIdentifier, '-', ' ')) {
+			containsNumberTokenI(entry.NZB.Title, logger.StringReplaceWith(altIdentifier, '-', ' ')) {
 			return true
 		}
 	}
 
 	return false
 }
+
+// containsNumberTokenI reports whether title contains token (case-insensitive)
+// with no digit right before or after it, so "1x05" does not match "11x05"
+// or "1x050".
+func containsNumberTokenI(title, token string) bool {
+	if token == "" {
+		return false
+	}
+
+	lower, tok := strings.ToLower(title), strings.ToLower(token)
+
+	for from := 0; ; {
+		i := strings.Index(lower[from:], tok)
+		if i < 0 {
+			return false
+		}
+
+		start, end := from+i, from+i+len(tok)
+		if (start == 0 || !isASCIIDigit(lower[start-1])) &&
+			(end == len(lower) || !isASCIIDigit(lower[end])) {
+			return true
+		}
+
+		from = start + 1
+	}
+}
+
+func isASCIIDigit(b byte) bool { return b >= '0' && b <= '9' }
 
 // titleToWordSet converts a title string into a sorted slice of lowercase words.
 // A sorted []string is cheaper than map[string]struct{} for the small word counts

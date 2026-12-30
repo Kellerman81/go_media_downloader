@@ -292,7 +292,10 @@ func checkaddMediaEntry(
 			Uint(logger.JoinStrings("tracked_", s.parentLabel, "_id"), trackedParentID).
 			Msg(logger.JoinStrings(s.fnLabel, ": Inserting ", s.logItemType, " with ", s.parentLabel, "_id"))
 
-		args := []any{&cfgplist.Name, dbid, &cfgplist.TemplateQuality}
+		// An empty list template means the group's, as for series.
+		quality := cmp.Or(cfgplist.TemplateQuality, cfgp.TemplateQuality)
+
+		args := []any{&cfgplist.Name, dbid, &quality}
 		if s.joinTable != "" {
 			args = append(args, &trackedParentID)
 		}
@@ -391,6 +394,27 @@ func JobImportBooks(
 	listid int,
 	addnew bool,
 ) (uint, error) {
+	return jobImportBooks(ctx, isbn, cfgp, listid, addnew, false)
+}
+
+// JobRefreshBooks re-reads the metadata of an existing entry even when it
+// was updated within the last hour (a manual refresh, as for movies).
+func JobRefreshBooks(
+	ctx context.Context,
+	isbn *string,
+	cfgp *config.MediaTypeConfig,
+	listid int,
+) (uint, error) {
+	return jobImportBooks(ctx, isbn, cfgp, listid, false, true)
+}
+
+func jobImportBooks(
+	ctx context.Context,
+	isbn *string,
+	cfgp *config.MediaTypeConfig,
+	listid int,
+	addnew, force bool,
+) (uint, error) {
 	if cfgp.Name == "" {
 		return 0, logger.ErrCfgpNotFound
 	}
@@ -486,13 +510,17 @@ func JobImportBooks(
 			}
 		}
 
-		if !dbbookadded && !shouldUpdateMetadata(dbbook.UpdatedAt) {
+		if !dbbookadded && !force && !shouldUpdateMetadata(dbbook.UpdatedAt) {
 			logger.Logtype("debug", 1).
 				Str("job", *isbn).
 				Msg("Skipped update metadata for dbbook")
 		} else {
 			metadata.BookGetMetadata(ctx, &dbbook, true)
 			updateDbbook(&dbbook)
+
+			if dbbook.ID != 0 {
+				TranslateBook(ctx, &dbbook.ID)
+			}
 		}
 	}
 
@@ -680,6 +708,27 @@ func JobImportAudiobooks(
 	listid int,
 	addnew bool,
 ) (uint, error) {
+	return jobImportAudiobooks(ctx, asin, cfgp, listid, addnew, false)
+}
+
+// JobRefreshAudiobooks re-reads the metadata of an existing entry even when it
+// was updated within the last hour (a manual refresh, as for movies).
+func JobRefreshAudiobooks(
+	ctx context.Context,
+	asin *string,
+	cfgp *config.MediaTypeConfig,
+	listid int,
+) (uint, error) {
+	return jobImportAudiobooks(ctx, asin, cfgp, listid, false, true)
+}
+
+func jobImportAudiobooks(
+	ctx context.Context,
+	asin *string,
+	cfgp *config.MediaTypeConfig,
+	listid int,
+	addnew, force bool,
+) (uint, error) {
 	if cfgp.Name == "" {
 		return 0, logger.ErrCfgpNotFound
 	}
@@ -764,7 +813,7 @@ func JobImportAudiobooks(
 			dbaudiobook.ASIN = *asin
 		}
 
-		if !dbaudiobookadded && !shouldUpdateMetadata(dbaudiobook.UpdatedAt) {
+		if !dbaudiobookadded && !force && !shouldUpdateMetadata(dbaudiobook.UpdatedAt) {
 			logger.Logtype("debug", 1).
 				Str("job", *asin).
 				Msg("Skipped update metadata for dbaudiobook")
@@ -911,6 +960,27 @@ func JobImportAlbums(
 	listid int,
 	addnew bool,
 ) (uint, error) {
+	return jobImportAlbums(ctx, identifier, cfgp, listid, addnew, false)
+}
+
+// JobRefreshAlbums re-reads the metadata of an existing entry even when it
+// was updated within the last hour (a manual refresh, as for movies).
+func JobRefreshAlbums(
+	ctx context.Context,
+	identifier *string,
+	cfgp *config.MediaTypeConfig,
+	listid int,
+) (uint, error) {
+	return jobImportAlbums(ctx, identifier, cfgp, listid, false, true)
+}
+
+func jobImportAlbums(
+	ctx context.Context,
+	identifier *string,
+	cfgp *config.MediaTypeConfig,
+	listid int,
+	addnew, force bool,
+) (uint, error) {
 	if cfgp.Name == "" {
 		return 0, logger.ErrCfgpNotFound
 	}
@@ -1014,7 +1084,7 @@ func JobImportAlbums(
 			}
 		}
 
-		if !dbalbumadded && !shouldUpdateMetadata(dbalbum.UpdatedAt) {
+		if !dbalbumadded && !force && !shouldUpdateMetadata(dbalbum.UpdatedAt) {
 			logger.Logtype("debug", 1).
 				Str("job", *identifier).
 				Msg("Skipped update metadata for dbalbum")
@@ -1162,9 +1232,18 @@ func ensureListEntry(
 		return 0
 	}
 
-	id := database.Getdatarow[uint](false,
-		logger.JoinStrings("SELECT id FROM ", s.table, " WHERE ", s.idCol, " = ? AND listname = ? COLLATE NOCASE"),
-		dbid, &preferList)
+	id := database.Getdatarow[uint](
+		false,
+		logger.JoinStrings(
+			"SELECT id FROM ",
+			s.table,
+			" WHERE ",
+			s.idCol,
+			" = ? AND listname = ? COLLATE NOCASE",
+		),
+		dbid,
+		&preferList,
+	)
 	if id > 0 {
 		logger.Logtype("info", 1).
 			Uint(s.idCol, *dbid).

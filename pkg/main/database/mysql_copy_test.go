@@ -34,11 +34,19 @@ func TestCopySQLiteToMySQL(t *testing.T) {
 	}
 
 	counts := map[string]int64{}
-	if err := copySQLiteToMySQL(context.Background(), src, dsn, "../schema/mysqldb", false, counts); err != nil {
+	if err := copySQLiteToMySQL(
+		context.Background(),
+		src,
+		dsn,
+		"../schema/mysqldb",
+		false,
+		counts,
+	); err != nil {
 		t.Fatal(err)
 	}
 
-	if counts["qualities"] != 64 || counts["dbmovies"] != 1 || counts["metadata_translations"] != 1 {
+	if counts["qualities"] != 64 || counts["dbmovies"] != 1 ||
+		counts["metadata_translations"] != 1 {
 		t.Errorf("counts: %v", counts)
 	}
 
@@ -52,7 +60,11 @@ func TestCopySQLiteToMySQL(t *testing.T) {
 		Title string  `db:"title"`
 		Vote  float64 `db:"vote_average"`
 	}
-	if err := dst.Get(&m, "select title, vote_average from dbmovies where id = 7"); err != nil || m.Title != `It's a \ test` || m.Vote != 7.5 {
+	if err := dst.Get(
+		&m,
+		"select title, vote_average from dbmovies where id = 7",
+	); err != nil || m.Title != `It's a \ test` ||
+		m.Vote != 7.5 {
 		t.Errorf("dbmovie: %+v, %v", m, err)
 	}
 
@@ -63,12 +75,23 @@ func TestCopySQLiteToMySQL(t *testing.T) {
 	}
 
 	var n int
-	if err := dst.Get(&n, "select count(*) from metadata_translations where media_id = 7"); err != nil || n != 1 {
+	if err := dst.Get(
+		&n,
+		"select count(*) from metadata_translations where media_id = 7",
+	); err != nil ||
+		n != 1 {
 		t.Errorf("translations after the copy: %d, %v", n, err)
 	}
 
 	// Copying again replaces the rows instead of adding to them.
-	if err := copySQLiteToMySQL(context.Background(), src, dsn, "../schema/mysqldb", false, counts); err != nil {
+	if err := copySQLiteToMySQL(
+		context.Background(),
+		src,
+		dsn,
+		"../schema/mysqldb",
+		false,
+		counts,
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -82,11 +105,20 @@ func TestCopySQLiteToMySQL(t *testing.T) {
 	}
 	defer isrc.Close()
 
-	if _, err := isrc.Exec("insert into imdb_titles (tconst, primary_title, start_year) values ('tt1', 'One', 2001), ('tt2', 'Two', 2002)"); err != nil {
+	if _, err := isrc.Exec(
+		"insert into imdb_titles (tconst, primary_title, start_year) values ('tt1', 'One', 2001), ('tt2', 'Two', 2002)",
+	); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := copySQLiteToMySQL(context.Background(), isrc, imdbDSN, "../schema/mysqlimdbdb", true, counts); err != nil {
+	if err := copySQLiteToMySQL(
+		context.Background(),
+		isrc,
+		imdbDSN,
+		"../schema/mysqlimdbdb",
+		true,
+		counts,
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -101,7 +133,11 @@ func TestCopySQLiteToMySQL(t *testing.T) {
 	}
 
 	var left int
-	if err := idst.Get(&left, "select count(*) from information_schema.tables where table_schema = database() and table_name like '%gmd%'"); err != nil || left != 0 {
+	if err := idst.Get(
+		&left,
+		"select count(*) from information_schema.tables where table_schema = database() and table_name like '%gmd%'",
+	); err != nil ||
+		left != 0 {
 		t.Errorf("tables left from the swap: %d, %v", left, err)
 	}
 }

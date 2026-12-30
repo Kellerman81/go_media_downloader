@@ -62,7 +62,14 @@ func TestMediaExtras(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := SaveMediaExtras(new("series"), new(uint(7)), cast[1:2], nil, nil, []MediaCompany{}); err != nil {
+	if err := SaveMediaExtras(
+		new("series"),
+		new(uint(7)),
+		cast[1:2],
+		nil,
+		nil,
+		[]MediaCompany{},
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -74,7 +81,11 @@ func TestMediaExtras(t *testing.T) {
 		t.Fatalf("replaced: %+v", got)
 	}
 
-	if got := MediaCastOf(new("series"), new(uint64(7))); len(got) != 1 || got[0].Name != "Actor B" {
+	if got := MediaCastOf(
+		new("series"),
+		new(uint64(7)),
+	); len(got) != 1 ||
+		got[0].Name != "Actor B" {
 		t.Fatalf("series: %+v", got)
 	}
 
@@ -86,7 +97,8 @@ func TestMediaExtras(t *testing.T) {
 	// Deleting the title removes its rows, the other kind's stay.
 	DeleteMediaExtras(new("movie"), "7")
 
-	if len(MediaCastOf(new("movie"), new(uint64(7)))) != 0 || len(MediaCastOf(new("series"), new(uint64(7)))) != 1 ||
+	if len(MediaCastOf(new("movie"), new(uint64(7)))) != 0 ||
+		len(MediaCastOf(new("series"), new(uint64(7)))) != 1 ||
 		len(MediaCompaniesOf(new("movie"), new(uint64(7)))) != 0 {
 		t.Fatal("delete")
 	}

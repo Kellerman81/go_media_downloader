@@ -74,7 +74,9 @@ func TestCacheFolders(t *testing.T) {
 // (also one this version doesn't know) and days; the new row has the
 // folder selection.
 func TestRenderKeepDays(t *testing.T) {
-	out := renderComponentToString(renderKeepDays("general_CacheKeepDays", []string{"karaoke=14", " Old = 3"}))
+	out := renderComponentToString(
+		renderKeepDays("general_CacheKeepDays", []string{"karaoke=14", " Old = 3"}),
+	)
 
 	for _, want := range []string{
 		`<option value="karaoke" selected>Karaoke (karaoke)</option>`,

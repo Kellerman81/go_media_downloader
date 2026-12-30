@@ -52,7 +52,7 @@ func init() {
 // @Description  Removes cached covers and episode thumbnails no list entry or episode file has any more, converted subtitles of removed or replaced files, and leftover temporary files. Everything removed is rebuilt when needed. The request waits until done.
 // @Tags         cache
 // @Param        apikey query     string    true  "API key: the webapikey setting from [general] in config.toml"
-// @Success      200  {object}  object  "Removed files: covers, subtitles, temp and bytes"
+// @Success      200  {object}  Jsondata{data=cacheCleanupResult}  "Removed files per kind (aged: past their folder's cache_keep_days) and the bytes freed"
 // @Failure      401  {object}  Jsonunauthorized  "Missing or wrong apikey"
 // @Failure      500  {object}  Jsonerror  "The cache folder can't be read"
 // @Router       /api/cache/cleanupfiles [get].
@@ -131,9 +131,20 @@ func removeCached(path string, info os.FileInfo, res *cacheCleanupResult) bool {
 // when they couldn't be read completely (nothing is removed then).
 func coverOwnerIDs(kind string) (map[uint64]struct{}, bool) {
 	o := coverOwners[kind]
-	query := logger.JoinStrings("SELECT DISTINCT ", o.column, " FROM ", o.table, " WHERE ", o.column, " > 0")
+	query := logger.JoinStrings(
+		"SELECT DISTINCT ",
+		o.column,
+		" FROM ",
+		o.table,
+		" WHERE ",
+		o.column,
+		" > 0",
+	)
 
-	want := database.Getdatarow[uint](false, logger.JoinStrings("SELECT count() FROM (", query, ")"))
+	want := database.Getdatarow[uint](
+		false,
+		logger.JoinStrings("SELECT count() FROM (", query, ")"),
+	)
 	ids := database.GetrowsN[uint64](false, want, query)
 
 	if uint(len(ids)) != want {
@@ -183,6 +194,7 @@ func cleanupCovers(ctx context.Context, res *cacheCleanupResult) error {
 
 	for entryIndex := range entries {
 		e := entries[entryIndex]
+
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -293,6 +305,7 @@ func cleanupSubs(ctx context.Context, res *cacheCleanupResult) error {
 
 	for entryIndex := range entries {
 		e := entries[entryIndex]
+
 		info, err := e.Info()
 		if err != nil {
 			continue
@@ -393,12 +406,13 @@ func subCurrentPrefix(key string, src *string) string {
 // cacheKeepDays are the days of cache_keep_days by folder key; entries
 // without a positive number are left out.
 func cacheKeepDays() map[string]int {
-	out := map[string]int{}
+	out := make(map[string]int)
 
 	entries := config.GetSettingsGeneral().CacheKeepDays
 	for entryIndex := range entries {
 		entry := entries[entryIndex]
 		key, value, ok := strings.Cut(entry, "=")
+
 		if n, err := strconv.Atoi(strings.TrimSpace(value)); ok && err == nil && n > 0 {
 			out[strings.ToLower(strings.TrimSpace(key))] = n
 		}
@@ -432,7 +446,9 @@ func cleanupAgedFolder(ctx context.Context, res *cacheCleanupResult, now time.Ti
 	for entryIndex := range entries {
 		e := entries[entryIndex]
 		f, known := cd.folderOf(e.Name())
-		if !e.IsDir() || !known || f.key == "" || days[f.key] == 0 || (only != "" && f.key != only) {
+
+		if !e.IsDir() || !known || f.key == "" || days[f.key] == 0 ||
+			(only != "" && f.key != only) {
 			continue
 		}
 

@@ -2,6 +2,7 @@ package project1service
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -379,5 +380,31 @@ func TestBackfillPlots(t *testing.T) {
 
 	if got := overviews(); got != "A=Plot A,B=kept,C=,D=" {
 		t.Errorf("overviews = %s", got)
+	}
+}
+
+// TestCreateEpisodeDBWrite: a failed write is errDBWrite, which stops the
+// scrape when it hits every release of a page.
+func TestCreateEpisodeDBWrite(t *testing.T) {
+	restore, err := database.UseMigratedTestDB("../../schema/db")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(restore)
+
+	if err := database.ExecNErr("alter table dbserie_episodes rename to gone"); err != nil {
+		t.Fatal(err)
+	}
+
+	s := &Scraper{config: &Config{StartURL: "https://example.com/scenes/"}, dbserieID: 1}
+
+	err = s.createEpisode(context.Background(), &SceneRelease{
+		ID:           5,
+		Title:        "x",
+		DateReleased: time.Date(2024, 1, 2, 0, 0, 0, 0, time.UTC),
+	})
+	if !errors.Is(err, errDBWrite) {
+		t.Errorf("error %v is no errDBWrite", err)
 	}
 }

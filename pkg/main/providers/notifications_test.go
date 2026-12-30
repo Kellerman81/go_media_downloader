@@ -84,14 +84,67 @@ func TestSendNotificationValidation(t *testing.T) {
 		message, title string
 		want           error
 	}{
-		{"csv is not sent", config.NotificationConfig{NotificationType: "csv"}, "m", "t", errNotificationNotRegistered},
-		{"pushover without key", config.NotificationConfig{NotificationType: "pushover"}, "m", "t", ErrNotificationField},
-		{"gotify without url", config.NotificationConfig{NotificationType: "gotify", Apikey: "k"}, "m", "t", ErrNotificationField},
-		{"empty message", config.NotificationConfig{NotificationType: "pushbullet", Apikey: "k"}, "", "t", errMessageEmpty},
-		{"pushover without user key", config.NotificationConfig{NotificationType: "pushover", Apikey: "k"}, "m", "t", ErrNotificationField},
-		{"pushover message limit", config.NotificationConfig{NotificationType: "pushover", Apikey: "k", Recipient: "u"}, long, "t", errMessageTooLong},
-		{"pushbullet title limit", config.NotificationConfig{NotificationType: "pushbullet", Apikey: "k"}, "m", long[:141], errTitleTooLong},
-		{"apprise has no length limit", config.NotificationConfig{Name: "a", NotificationType: "apprise", ServerURL: "http://x", AppriseURLs: "u"}, long, long, errNotificationNotRegistered},
+		{
+			"csv is not sent",
+			config.NotificationConfig{NotificationType: "csv"},
+			"m",
+			"t",
+			errNotificationNotRegistered,
+		},
+		{
+			"pushover without key",
+			config.NotificationConfig{NotificationType: "pushover"},
+			"m",
+			"t",
+			ErrNotificationField,
+		},
+		{
+			"gotify without url",
+			config.NotificationConfig{NotificationType: "gotify", Apikey: "k"},
+			"m",
+			"t",
+			ErrNotificationField,
+		},
+		{
+			"empty message",
+			config.NotificationConfig{NotificationType: "pushbullet", Apikey: "k"},
+			"",
+			"t",
+			errMessageEmpty,
+		},
+		{
+			"pushover without user key",
+			config.NotificationConfig{NotificationType: "pushover", Apikey: "k"},
+			"m",
+			"t",
+			ErrNotificationField,
+		},
+		{
+			"pushover message limit",
+			config.NotificationConfig{NotificationType: "pushover", Apikey: "k", Recipient: "u"},
+			long,
+			"t",
+			errMessageTooLong,
+		},
+		{
+			"pushbullet title limit",
+			config.NotificationConfig{NotificationType: "pushbullet", Apikey: "k"},
+			"m",
+			long[:141],
+			errTitleTooLong,
+		},
+		{
+			"apprise has no length limit",
+			config.NotificationConfig{
+				Name:             "a",
+				NotificationType: "apprise",
+				ServerURL:        "http://x",
+				AppriseURLs:      "u",
+			},
+			long,
+			long,
+			errNotificationNotRegistered,
+		},
 	}
 	for testCaseIndex := range tts {
 		tt := tts[testCaseIndex]

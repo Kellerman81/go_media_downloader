@@ -138,7 +138,7 @@ func (p *Provider) makeRequestWithHeaders(
 	// a request that needs none into a 401.
 	if auth {
 		if token := p.GetCurrentToken(); token != nil && token.AccessToken != "" {
-			headers["Authorization"] = fmt.Sprintf("Bearer %s", token.AccessToken)
+			headers["Authorization"] = "Bearer " + token.AccessToken
 		}
 	}
 
@@ -164,7 +164,7 @@ func (p *Provider) SearchMovies(
 	query string,
 	year int,
 ) ([]apiexternal_v2.MovieSearchResult, error) {
-	endpoint := fmt.Sprintf("/search/movie?query=%s", url.QueryEscape(query))
+	endpoint := "/search/movie?query=" + url.QueryEscape(query)
 	if year > 0 {
 		endpoint = logger.JoinStrings(endpoint, fmt.Sprintf("&years=%d", year))
 	}
@@ -293,7 +293,7 @@ func (p *Provider) SearchSeries(
 	query string,
 	year int,
 ) ([]apiexternal_v2.SeriesSearchResult, error) {
-	endpoint := fmt.Sprintf("/search/show?query=%s", url.QueryEscape(query))
+	endpoint := "/search/show?query=" + url.QueryEscape(query)
 	if year > 0 {
 		endpoint = logger.JoinStrings(endpoint, fmt.Sprintf("&years=%d", year))
 	}
@@ -652,15 +652,20 @@ func (p *Provider) videos(ctx context.Context, endpoint string) ([]apiexternal_v
 
 	out := make([]apiexternal_v2.Video, 0, len(response))
 	items := response
+
 	for itemIndex := range items {
 		v := items[itemIndex]
 		key := youTubeKey(v.URL)
+
 		if key == "" {
 			continue
 		}
 
 		// Trakt's types are lower case ("trailer"); TMDB's capitalized.
-		typ := logger.JoinStrings(strings.ToUpper(v.Type[:min(1, len(v.Type))]), v.Type[min(1, len(v.Type)):])
+		typ := logger.JoinStrings(
+			strings.ToUpper(v.Type[:min(1, len(v.Type))]),
+			v.Type[min(1, len(v.Type)):],
+		)
 
 		out = append(out, apiexternal_v2.Video{
 			Key: key, Name: v.Title, Site: "YouTube", Type: typ, Language: v.Language,
@@ -919,17 +924,13 @@ func (p *Provider) RemoveMovieFromTraktUserList(
 
 	var response map[string]any
 
-	if err := p.MakeRequest(
+	return p.MakeRequest(
 		ctx,
 		"POST",
 		endpoint,
 		bytes.NewReader(bodyBytes),
 		&response,
-	); err != nil {
-		return err
-	}
-
-	return nil
+	)
 }
 
 // RemoveSerieFromTraktUserList removes a TV series from a Trakt user list
@@ -958,17 +959,13 @@ func (p *Provider) RemoveSerieFromTraktUserList(
 
 	var response map[string]any
 
-	if err := p.MakeRequest(
+	return p.MakeRequest(
 		ctx,
 		"POST",
 		endpoint,
 		bytes.NewReader(bodyBytes),
 		&response,
-	); err != nil {
-		return err
-	}
-
-	return nil
+	)
 }
 
 //
@@ -1124,7 +1121,7 @@ func (p *Provider) GetAuthorizationURL(state string) string {
 func (p *Provider) doTokenRequest(ctx context.Context, bodyBytes []byte) ([]byte, error) {
 	req, err := http.NewRequestWithContext(
 		ctx,
-		"POST",
+		http.MethodPost,
 		"https://api.trakt.tv/oauth/token",
 		bytes.NewReader(bodyBytes),
 	)
@@ -1416,6 +1413,11 @@ func (p *Provider) EnsureValidToken(ctx context.Context) error {
 	return nil
 }
 
+type addToTraktListResponseAdded struct {
+	Movies int `json:"movies"`
+	Shows  int `json:"shows"`
+}
+
 // AddToTraktList adds movies (by IMDb ID) and shows (by TVDB ID) to a list
 // of the authorized user, or to its watchlist (listname "watchlist"). It
 // returns how many Trakt added.
@@ -1430,12 +1432,13 @@ func (p *Provider) AddToTraktList(
 		endpoint = "/sync/watchlist"
 	}
 
-	body := map[string]any{}
+	body := make(map[string]any)
 
 	if len(imdbIDs) > 0 {
 		movies := make([]map[string]any, 0, len(imdbIDs))
 		for imdbIDIndex := range imdbIDs {
 			id := imdbIDs[imdbIDIndex]
+
 			movies = append(movies, map[string]any{"ids": map[string]any{"imdb": id}})
 		}
 
@@ -1461,10 +1464,7 @@ func (p *Provider) AddToTraktList(
 	}
 
 	var response struct {
-		Added struct {
-			Movies int `json:"movies"`
-			Shows  int `json:"shows"`
-		} `json:"added"`
+		Added addToTraktListResponseAdded `json:"added"`
 	}
 
 	if err := p.MakeRequest(ctx, "POST", endpoint, bytes.NewReader(b), &response); err != nil {

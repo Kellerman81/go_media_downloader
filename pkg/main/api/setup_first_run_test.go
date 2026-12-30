@@ -49,25 +49,46 @@ func TestFirstRun(t *testing.T) {
 
 	b := &tfClient{t: t, r: r, cookies: map[string]string{}}
 
-	if loc := b.do(http.MethodGet, "/login/first?token=wrong", "", "", nil).Header().Get("Location"); !strings.HasPrefix(loc, "/login?error=") ||
+	if loc := b.do(http.MethodGet, "/login/first?token=wrong", "", "", nil).
+		Header().
+		Get("Location"); !strings.HasPrefix(
+		loc,
+		"/login?error=",
+	) ||
 		b.cookies["session_id"] != "" {
 		t.Fatalf("wrong token: %s", loc)
 	}
 
-	if loc := b.do(http.MethodGet, u.RequestURI(), "", "", nil).Header().Get("Location"); loc != "/admin/wizard?first=1" ||
+	if loc := b.do(http.MethodGet, u.RequestURI(), "", "", nil).
+		Header().
+		Get("Location"); loc != "/admin/wizard?first=1" ||
 		b.cookies["session_id"] == "" {
 		t.Fatalf("token login: %s", loc)
 	}
 
 	// The link works once.
 	b2 := &tfClient{t: t, r: r, cookies: map[string]string{}}
-	if loc := b2.do(http.MethodGet, u.RequestURI(), "", "", nil).Header().Get("Location"); !strings.HasPrefix(loc, "/login?error=") {
+	if loc := b2.do(http.MethodGet, u.RequestURI(), "", "", nil).
+		Header().
+		Get("Location"); !strings.HasPrefix(
+		loc,
+		"/login?error=",
+	) {
 		t.Fatalf("second use: %s", loc)
 	}
 
 	key := config.GetSettingsGeneral().WebAPIKey
 
-	if page := b.do(http.MethodGet, "/admin/wizard?first=1", "", "", nil).Body.String(); !strings.Contains(page, "Create your admin account") ||
+	if page := b.do(
+		http.MethodGet,
+		"/admin/wizard?first=1",
+		"",
+		"",
+		nil,
+	).Body.String(); !strings.Contains(
+		page,
+		"Create your admin account",
+	) ||
 		strings.Contains(page, key) {
 		t.Fatal("the wizard doesn't offer the admin account (or shows the key)")
 	}
@@ -78,19 +99,35 @@ func TestFirstRun(t *testing.T) {
 			url.Values{"username": {name}, "password": {pw}, "confirm": {confirm}}.Encode(), csrf)
 	}
 
-	if body := post("boss", "Long-Pass-123", "other").Body.String(); !strings.Contains(body, "differ") {
+	if body := post(
+		"boss",
+		"Long-Pass-123",
+		"other",
+	).Body.String(); !strings.Contains(
+		body,
+		"differ",
+	) {
 		t.Fatalf("different passwords: %s", body)
 	}
 
-	if body := post("Admin", "Long-Pass-123", "Long-Pass-123").Body.String(); !strings.Contains(body, "another user name") {
+	if body := post(
+		"Admin",
+		"Long-Pass-123",
+		"Long-Pass-123",
+	).Body.String(); !strings.Contains(
+		body,
+		"another user name",
+	) {
 		t.Fatalf("the name admin: %s", body)
 	}
 
 	old := b.cookies["session_id"]
 
 	w := post("boss", "Long-Pass-123", "Long-Pass-123")
-	if !strings.Contains(w.Body.String(), "Created") || w.Header().Get("HX-Redirect") != "/admin/wizard" ||
-		b.cookies["session_id"] == "" || b.cookies["session_id"] == old {
+	if !strings.Contains(w.Body.String(), "Created") ||
+		w.Header().Get("HX-Redirect") != "/admin/wizard" ||
+		b.cookies["session_id"] == "" ||
+		b.cookies["session_id"] == old {
 		t.Fatalf("create: %s %v", w.Body, w.Header())
 	}
 
@@ -111,5 +148,4 @@ func TestFirstRun(t *testing.T) {
 	if takeFirstRunToken("abc", time.Now()) {
 		t.Error("expired token accepted")
 	}
-
 }

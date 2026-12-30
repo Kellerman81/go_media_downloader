@@ -1,7 +1,6 @@
 package api
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 
@@ -32,7 +31,10 @@ func renderConversionForm(idx int, configv *config.ConversionTemplateConfig) gom
 	return renderOptimizedArrayItemForm("conversion", title, "Conversion", configv, html.Div(
 		html.Class("accordion"),
 		html.ID(accordionID),
-		renderConfigGroupWithParent("Template", logger.JoinStrings("basic-conversion-", strconv.Itoa(idx)), true,
+		renderConfigGroupWithParent(
+			"Template",
+			logger.JoinStrings("basic-conversion-", strconv.Itoa(idx)),
+			true,
 			[]FormFieldDefinition{
 				{Name: "", Type: "removebutton"},
 				{Name: "Name", Type: "text", Value: configv.Name},
@@ -48,7 +50,12 @@ func renderConversionForm(idx int, configv *config.ConversionTemplateConfig) gom
 				{Name: "Extensions", Type: "array", Value: configv.Extensions},
 				{Name: "MaxHeight", Type: "number", Value: configv.MaxHeight},
 				{Name: "MaxSide", Type: "number", Value: configv.MaxSide},
-			}, group, comments, displayNames, accordionID),
+			},
+			group,
+			comments,
+			displayNames,
+			accordionID,
+		),
 	))
 }
 
@@ -122,7 +129,9 @@ func renderBuiltinConversions(
 			html.Td(html.Class("fw-semibold"), gomponents.Text(t.Name)),
 			html.Td(gomponents.Text(logger.JoinStrings(t.Codec, " ", out))),
 			html.Td(gomponents.Text(size)),
-			html.Td(html.Code(html.Class("small"), gomponents.Text(logger.JoinStringsSep(t.Args, " ")))),
+			html.Td(
+				html.Code(html.Class("small"), gomponents.Text(logger.JoinStringsSep(t.Args, " "))),
+			),
 			html.Td(html.Class("text-end"), action),
 		))
 	}
@@ -168,12 +177,16 @@ func conversionFormDefaults(from string, idx int) config.ConversionTemplateConfi
 		}
 	}
 
-	return config.ConversionTemplateConfig{Name: logger.JoinStrings("new", strconv.Itoa(idx)), Kind: convert.KindVideo}
+	return config.ConversionTemplateConfig{
+		Name: logger.JoinStrings("new", strconv.Itoa(idx)),
+		Kind: convert.KindVideo,
+	}
 }
 
 func builtinConversion(name, kind string) *convert.Template {
 	for builtinIndex := range convert.Builtin {
-		if convert.Builtin[builtinIndex].Name == name && convert.Builtin[builtinIndex].Kind == kind {
+		if convert.Builtin[builtinIndex].Name == name &&
+			convert.Builtin[builtinIndex].Kind == kind {
 			return &convert.Builtin[builtinIndex]
 		}
 	}
@@ -185,7 +198,7 @@ func builtinConversion(name, kind string) *convert.Template {
 func createConversionConfig(index string, c *gin.Context) (config.ConversionTemplateConfig, error) {
 	var cfg config.ConversionTemplateConfig
 
-	builder := NewConfigBuilder(c, fmt.Sprintf("conversion_%s", index), "")
+	builder := NewConfigBuilder(c, "conversion_"+index, "")
 
 	builder.
 		SetStringRequired(&cfg.Name, "Name").
@@ -207,7 +220,13 @@ func createConversionConfig(index string, c *gin.Context) (config.ConversionTemp
 func HandleConversionConfigUpdate(c *gin.Context) {
 	configs, err := parseConfigFromForm(c, "conversion", createConversionConfig)
 	if err != nil {
-		c.String(200, renderAlert(logger.JoinStrings("Failed to parse conversion templates: ", err.Error()), "danger"))
+		c.String(
+			200,
+			renderAlert(
+				logger.JoinStrings("Failed to parse conversion templates: ", err.Error()),
+				"danger",
+			),
+		)
 
 		return
 	}
@@ -217,7 +236,11 @@ func HandleConversionConfigUpdate(c *gin.Context) {
 			c.String(
 				200,
 				renderAlert(
-					logger.JoinStrings("Not saved: template ", configs[configIndex].Name, " has no ffmpeg arguments."),
+					logger.JoinStrings(
+						"Not saved: template ",
+						configs[configIndex].Name,
+						" has no ffmpeg arguments.",
+					),
 					"danger",
 				),
 			)
@@ -227,7 +250,13 @@ func HandleConversionConfigUpdate(c *gin.Context) {
 	}
 
 	if err := saveConfig(configs); err != nil {
-		c.String(200, renderAlert(logger.JoinStrings("Failed to save conversion templates: ", err.Error()), "danger"))
+		c.String(
+			200,
+			renderAlert(
+				logger.JoinStrings("Failed to save conversion templates: ", err.Error()),
+				"danger",
+			),
+		)
 
 		return
 	}

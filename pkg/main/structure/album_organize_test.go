@@ -83,7 +83,12 @@ func TestMoveAlbumIntoPlaceReplacesWholeAlbum(t *testing.T) {
 			old = append(old, database.AudioFilePrio{Location: f})
 		}
 
-		s := albumOrganizer(lib, dl, !moveReplacedList[moveReplacedIndex], moveReplacedList[moveReplacedIndex])
+		s := albumOrganizer(
+			lib,
+			dl,
+			!moveReplacedList[moveReplacedIndex],
+			moveReplacedList[moveReplacedIndex],
+		)
 		target := filepath.Join(lib, "G", "General Base", "In Trance")
 		o := &Organizerdata{
 			Folder:     rel,
@@ -107,11 +112,18 @@ func TestMoveAlbumIntoPlaceReplacesWholeAlbum(t *testing.T) {
 		}
 
 		if exists(oldDir) {
-			t.Errorf("move=%t: old album folder still there: %v", moveReplacedList[moveReplacedIndex], listDir(t, oldDir))
+			t.Errorf(
+				"move=%t: old album folder still there: %v",
+				moveReplacedList[moveReplacedIndex],
+				listDir(t, oldDir),
+			)
 		}
 
 		if !exists(filepath.Join(lib, "G", "General Base")) {
-			t.Errorf("move=%t: artist folder holding the new album was removed", moveReplacedList[moveReplacedIndex])
+			t.Errorf(
+				"move=%t: artist folder holding the new album was removed",
+				moveReplacedList[moveReplacedIndex],
+			)
 		}
 
 		replaced := filepath.Join(base, "replaced")
@@ -330,7 +342,13 @@ func TestAssignAudiobookChapters(t *testing.T) {
 				tc.tracks[trackIndex].ChapterFirst,
 				tc.tracks[trackIndex].ChapterLast,
 			}; span != tc.spans[trackIndex] {
-				t.Errorf("%s: track %d covers %v, want %v", tc.name, trackIndex+1, span, tc.spans[trackIndex])
+				t.Errorf(
+					"%s: track %d covers %v, want %v",
+					tc.name,
+					trackIndex+1,
+					span,
+					tc.spans[trackIndex],
+				)
 			}
 		}
 
@@ -477,7 +495,11 @@ func TestCollectAlbumFolders(t *testing.T) {
 		{"archive only", []string{"book.rar", "book_unpack/"}, []string{"."}},
 		// Extracted by an earlier run that didn't finish the album: still
 		// the folder, not its _unpack folder (which organizing skips).
-		{"archive extracted", []string{"album.zip", "album.nzb", "album_unpack/01.mp3"}, []string{"."}},
+		{
+			"archive extracted",
+			[]string{"album.zip", "album.nzb", "album_unpack/01.mp3"},
+			[]string{"."},
+		},
 		{"empty", nil, []string{"."}},
 	}
 

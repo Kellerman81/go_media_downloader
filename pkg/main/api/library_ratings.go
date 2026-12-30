@@ -29,7 +29,10 @@ func libRateButton(kind string, id uint, cur int, small bool, label string) gomp
 		title = tf("Rate %s", label)
 	}
 
-	class := logger.JoinStrings("btn btn-sm dropdown-toggle lib-rate ", map[bool]string{true: "btn-warning", false: "btn-outline-warning"}[cur > 0])
+	class := logger.JoinStrings(
+		"btn btn-sm dropdown-toggle lib-rate ",
+		map[bool]string{true: "btn-warning", false: "btn-outline-warning"}[cur > 0],
+	)
 	if small {
 		class = logger.JoinStrings(class, " py-0 me-1")
 	}
@@ -38,7 +41,12 @@ func libRateButton(kind string, id uint, cur int, small bool, label string) gomp
 	for n := database.MaxRating; n >= 1; n-- {
 		items = append(items, html.Li(html.Button(
 			html.Type("button"),
-			html.Class(logger.JoinStrings("dropdown-item text-warning", map[bool]string{true: " active"}[n == cur])),
+			html.Class(
+				logger.JoinStrings(
+					"dropdown-item text-warning",
+					map[bool]string{true: " active"}[n == cur],
+				),
+			),
 			html.Aria("label", tf("%d of 5 stars", n)),
 			gomponents.Attr("onclick", logger.JoinStrings("libRate(this, ", strconv.Itoa(n), ")")),
 			gomponents.Text(libStars(n)),
@@ -69,7 +77,10 @@ func libRateButton(kind string, id uint, cur int, small bool, label string) gomp
 			html.Aria("expanded", "false"),
 			html.I(
 				html.Class(
-					logger.JoinStrings(map[bool]string{true: "fa-solid", false: "fa-regular"}[cur > 0], " fa-star"),
+					logger.JoinStrings(
+						map[bool]string{true: "fa-solid", false: "fa-regular"}[cur > 0],
+						" fa-star",
+					),
 				),
 			),
 			html.Span(
@@ -126,18 +137,25 @@ func HandleLibraryRate(c *gin.Context) {
 		return
 	}
 
-	if table != "" &&
-		!database.Getdatarow[bool](
-			false,
-			logger.JoinStrings("SELECT EXISTS (SELECT 1 FROM ", table, " WHERE id = ?)"),
-			&id,
-		) {
+	// A title kind is rated only when the account sees the title.
+	if k := libKindByType(kind); k != nil && !accessOf(c).allowsDB(k, &id) ||
+		table != "" &&
+			!database.Getdatarow[bool](
+				false,
+				logger.JoinStrings("SELECT EXISTS (SELECT 1 FROM ", table, " WHERE id = ?)"),
+				&id,
+			) {
 		c.JSON(http.StatusNotFound, gin.H{"error": t("entry not found")})
 
 		return
 	}
 
-	if err := database.SetRating(new(accName(accessOf(c))), &kind, new(uint(id)), &rating); err != nil {
+	if err := database.SetRating(
+		new(accName(accessOf(c))),
+		&kind,
+		new(uint(id)),
+		&rating,
+	); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 
 		return
@@ -166,6 +184,7 @@ func libItemRatings(user *string, k *libKind) map[string]map[uint]int {
 	out := make(map[string]map[uint]int, len(kinds))
 	for kindIndex := range kinds {
 		kind := kinds[kindIndex]
+
 		out[kind] = database.RatingsOf(user, &kind)
 	}
 

@@ -39,6 +39,7 @@ func LookupPlaces(ctx context.Context) {
 
 		for batchIndex := range batch {
 			p := batch[batchIndex]
+
 			if ctx.Err() != nil {
 				return
 			}
@@ -87,7 +88,7 @@ func LookupPlaces(ctx context.Context) {
 
 // PlaceOf names a position set by hand like the scan does (cached per
 // ~1 km, Nominatim with photo_place_lookup osm); "" without a name.
-func PlaceOf(ctx context.Context, lat, lon float64) (place, country string) {
+func PlaceOf(ctx context.Context, lat, lon float64) (string, string) {
 	latKey, lonKey := placeKey(lat), placeKey(lon)
 	if g, cached := database.GetGeoPlace(&latKey, &lonKey); cached {
 		return g.Place, g.Country

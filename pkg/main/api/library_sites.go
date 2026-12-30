@@ -15,7 +15,12 @@ import (
 // and download a result into the entry's media group, named after it.
 
 // libSiteTypes is the [[sites]] media type of a Library kind.
-var libSiteTypes = map[string]string{"movie": "movie", "series": "series", "album": "music", "audiobook": "audiobook"}
+var libSiteTypes = map[string]string{
+	"movie":     "movie",
+	"series":    "series",
+	"album":     "music",
+	"audiobook": "audiobook",
+}
 
 // libSiteSearch is what the button hands to libSiteSearch() in the page.
 type libSiteSearch struct {
@@ -86,9 +91,18 @@ func libSiteQuery(k *libKind, it *libItem) (q, name string) {
 		}
 
 		return it.Title, it.Title
+
 	case "album", "audiobook":
 		if it.Sub != "" {
-			return logger.JoinStrings(it.Sub, " ", it.Title), logger.JoinStrings(it.Sub, " - ", it.Title)
+			return logger.JoinStrings(
+					it.Sub,
+					" ",
+					it.Title,
+				), logger.JoinStrings(
+					it.Sub,
+					" - ",
+					it.Title,
+				)
 		}
 
 		return it.Title, it.Title
@@ -120,12 +134,27 @@ func libSiteTarget(k *libKind, it *libItem) *libSiteSearch {
 // libSiteButton opens the External Sites search of target for q; length:
 // the entry's runtime in seconds (0: unknown); small: the episode list's
 // icon button.
-func libSiteButton(target *libSiteSearch, q, name string, length int64, small bool) gomponents.Node {
+func libSiteButton(
+	target *libSiteSearch,
+	q, name string,
+	length int64,
+	small bool,
+) gomponents.Node {
 	if target == nil {
 		return nil
 	}
 
-	arg := string(jsonValue(libSiteSearch{Sites: target.Sites, Q: q, Group: target.Group, Name: name, Length: length}))
+	arg := string(
+		jsonValue(
+			libSiteSearch{
+				Sites:  target.Sites,
+				Q:      q,
+				Group:  target.Group,
+				Name:   name,
+				Length: length,
+			},
+		),
+	)
 	label := t("Search external sites (yt-dlp)")
 
 	if small {

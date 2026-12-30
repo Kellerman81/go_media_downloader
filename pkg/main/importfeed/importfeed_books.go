@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
@@ -40,24 +41,28 @@ func JobImportDBBook(
 		importName string
 	)
 
-	if book.SingleTitle {
+	switch {
+	case book.SingleTitle:
 		importMode = "single"
 		importName = book.Name
-	} else if book.AuthorName != "" || book.AuthorID != "" {
+
+	case book.AuthorName != "" || book.AuthorID != "":
 		importMode = "author"
 
 		importName = book.AuthorName
 		if importName == "" {
 			importName = book.AuthorID
 		}
-	} else if book.BookSeriesName != "" || book.BookSeriesID != "" {
+
+	case book.BookSeriesName != "" || book.BookSeriesID != "":
 		importMode = "book_series"
 
 		importName = book.BookSeriesName
 		if importName == "" {
 			importName = book.BookSeriesID
 		}
-	} else {
+
+	default:
 		importMode = "single"
 		importName = book.Name
 	}
@@ -210,7 +215,13 @@ func importBooksByAuthor(
 					return err
 				}
 
-				if err := addBookToDatabase(ctx, &books[bookIndex], cfgp, listid, authorName); err != nil {
+				if err := addBookToDatabase(
+					ctx,
+					&books[bookIndex],
+					cfgp,
+					listid,
+					authorName,
+				); err != nil {
 					logger.Logtype("error", 1).
 						Err(err).
 						Str("book", books[bookIndex].Title).
@@ -238,7 +249,13 @@ func importBooksByAuthor(
 					continue
 				}
 
-				if err := addBookToDatabase(ctx, &books[bookIndex2], cfgp, listid, authorName); err != nil {
+				if err := addBookToDatabase(
+					ctx,
+					&books[bookIndex2],
+					cfgp,
+					listid,
+					authorName,
+				); err != nil {
 					logger.Logtype("error", 1).
 						Err(err).
 						Str("book", books[bookIndex2].Title).
@@ -281,6 +298,7 @@ func AddFoundBook(
 
 	for tryIndex := range tries {
 		t := tries[tryIndex]
+
 		book, err := ol.FindBook(ctx, t, author)
 		if err != nil {
 			logger.Logtype("debug", 1).Err(err).Str("book", t).Msg("add found book")
@@ -324,7 +342,7 @@ func AddFoundBook(
 			addAlternateTitle(config.MediaTypeBook, &id, &t)
 		}
 
-		TranslateBook(ctx, id)
+		TranslateBook(ctx, &id)
 
 		logger.Logtype("info", 0).
 			Str("file title", title).
@@ -341,16 +359,16 @@ func AddFoundBook(
 // TranslateBook fetches a book's titles in the group languages
 // (metadata.TranslateBook) and adds them as alternate titles, which the
 // release search and matching use: German releases carry the German title.
-func TranslateBook(ctx context.Context, id uint) {
+func TranslateBook(ctx context.Context, id *uint) {
 	var b database.Dbbook
 
-	if b.GetDbbookByIDP(&id) != nil {
+	if b.GetDbbookByIDP(id) != nil {
 		return
 	}
 
 	for lang, title := range metadata.TranslateBook(ctx, &b) {
 		if title != "" && !strings.EqualFold(title, b.Title) {
-			addAlternateTitle(config.MediaTypeBook, &id, &title, &lang)
+			addAlternateTitle(config.MediaTypeBook, id, &title, &lang)
 		}
 	}
 }
@@ -398,7 +416,13 @@ func importBooksBySeries(
 					return err
 				}
 
-				if err := addBookToDatabase(ctx, &series.Books[bookIndex], cfgp, listid, ""); err != nil {
+				if err := addBookToDatabase(
+					ctx,
+					&series.Books[bookIndex],
+					cfgp,
+					listid,
+					"",
+				); err != nil {
 					logger.Logtype("error", 1).
 						Err(err).
 						Str("book", series.Books[bookIndex].Title).
@@ -414,6 +438,7 @@ func importBooksBySeries(
 	if seriesName != "" {
 		books, err := olProvider.SearchBooks(ctx, seriesName, "", 100)
 		if err == nil {
+			books = seriesSearchHits(books, seriesName)
 			for bookIndex2 := range books {
 				if err := logger.CheckContextEnded(ctx); err != nil {
 					return err
@@ -432,6 +457,42 @@ func importBooksBySeries(
 	}
 
 	return logger.ErrNotFound
+}
+
+// seriesSearchHits keeps the results of a search for a series name that
+// belong to it: those naming the series in title or subtitle, and those by
+// an author of such a result. A search for "Dune" also returns "Dune Road"
+// by someone else, and a series' books needn't carry its name.
+func seriesSearchHits(
+	books []apiexternal_v2.BookSearchResult,
+	seriesName string,
+) []apiexternal_v2.BookSearchResult {
+	var authors []string
+
+	for i := range books {
+		if logger.ContainsI(books[i].Title, seriesName) ||
+			logger.ContainsI(books[i].Subtitle, seriesName) {
+			authors = append(authors, books[i].Authors...)
+		}
+	}
+
+	if len(authors) == 0 {
+		return nil
+	}
+
+	kept := books[:0]
+
+	for i := range books {
+		if logger.ContainsI(books[i].Title, seriesName) ||
+			logger.ContainsI(books[i].Subtitle, seriesName) ||
+			slices.ContainsFunc(books[i].Authors, func(a string) bool {
+				return namesContain(authors, a)
+			}) {
+			kept = append(kept, books[i])
+		}
+	}
+
+	return kept
 }
 
 // importSingleBook imports a single book by name or ID.
@@ -567,7 +628,7 @@ func addBookToDatabase(
 	var dbbookID uint
 
 	slug := logger.StringToSlugCached(book.Title)
-	year := uint16(book.PublishYear) //nolint:gosec // safe: value within target type range
+	year := uint16(book.PublishYear) // safe: value within target type range
 
 	if existingID > 0 {
 		dbbookID = existingID
@@ -680,7 +741,7 @@ func addBookToDatabase(
 		"select count() from metadata_translations where media_type = 'dbbook' and media_id = ? and field = 'title'",
 		&dbbookID,
 	) == 0 {
-		TranslateBook(ctx, dbbookID)
+		TranslateBook(ctx, &dbbookID)
 	}
 
 	// Get or create tracked authors for authors on the book.
@@ -843,24 +904,28 @@ func JobImportDBAudiobook(
 		importName string
 	)
 
-	if audiobook.SingleTitle {
+	switch {
+	case audiobook.SingleTitle:
 		importMode = "single"
 		importName = audiobook.Name
-	} else if audiobook.AuthorName != "" || audiobook.AuthorID != "" {
+
+	case audiobook.AuthorName != "" || audiobook.AuthorID != "":
 		importMode = "author"
 
 		importName = audiobook.AuthorName
 		if importName == "" {
 			importName = audiobook.AuthorID
 		}
-	} else if audiobook.BookSeriesName != "" || audiobook.BookSeriesID != "" {
+
+	case audiobook.BookSeriesName != "" || audiobook.BookSeriesID != "":
 		importMode = "book_series"
 
 		importName = audiobook.BookSeriesName
 		if importName == "" {
 			importName = audiobook.BookSeriesID
 		}
-	} else {
+
+	default:
 		importMode = "single"
 		importName = audiobook.Name
 	}
@@ -1073,7 +1138,12 @@ func importAudiobooksByAuthor(
 					return err
 				}
 
-				if err := addAudiobookFromBookToDatabase(ctx, &books[bookIndex], cfgp, listid); err != nil {
+				if err := addAudiobookFromBookToDatabase(
+					ctx,
+					&books[bookIndex],
+					cfgp,
+					listid,
+				); err != nil {
 					logger.Logtype("error", 1).
 						Err(err).
 						Str("audiobook", books[bookIndex].Title).
@@ -1344,12 +1414,18 @@ func importAudiobooksBySeries(
 	if seriesName != "" {
 		books, err := olProvider.SearchBooks(ctx, seriesName, "", 100)
 		if err == nil {
+			books = seriesSearchHits(books, seriesName)
 			for bookIndex := range books {
 				if err := logger.CheckContextEnded(ctx); err != nil {
 					return err
 				}
 
-				if err := addAudiobookFromBookToDatabase(ctx, &books[bookIndex], cfgp, listid); err != nil {
+				if err := addAudiobookFromBookToDatabase(
+					ctx,
+					&books[bookIndex],
+					cfgp,
+					listid,
+				); err != nil {
 					logger.Logtype("error", 1).
 						Err(err).
 						Str("audiobook", books[bookIndex].Title).
@@ -1445,7 +1521,9 @@ func LinkBookAuthors(bookID uint, names []string, fallback string) error {
 	ids := make([]uint, 0, len(names))
 	for nameIndex := range names {
 		name := names[nameIndex]
+
 		name = strings.TrimSpace(name)
+
 		if name == "" {
 			continue
 		}
@@ -1531,26 +1609,17 @@ func AddOrGetNarrator(narratorName *string) uint {
 		return 0
 	}
 
-	// Check if narrator already exists
-	var narratorID uint
+	const lookup = "SELECT id FROM dbnarrators WHERE name = ? COLLATE NOCASE ORDER BY id LIMIT 1"
 
-	database.Scanrowsdyn(
-		false,
-		"SELECT id FROM dbnarrators WHERE name = ? COLLATE NOCASE ORDER BY id LIMIT 1",
-		&narratorID,
-		narratorName,
-	)
-
-	if narratorID > 0 {
-		return narratorID
+	if id := database.Getdatarow[uint](false, lookup, narratorName); id > 0 {
+		return id
 	}
 
-	// Insert new narrator
-	result, err := database.ExecNid(
-		`INSERT INTO dbnarrators (name) VALUES (?)`,
-		narratorName,
-	)
-	if err != nil {
+	// Several audiobooks by the same new narrator can be added at once (as
+	// for authors).
+	if err := database.ExecNErr(`INSERT INTO dbnarrators (name)
+		SELECT ? WHERE NOT EXISTS (SELECT 1 FROM dbnarrators WHERE name = ? COLLATE NOCASE)`,
+		narratorName, narratorName); err != nil {
 		logger.Logtype("error", 1).
 			Err(err).
 			Str("narrator", *narratorName).
@@ -1559,7 +1628,7 @@ func AddOrGetNarrator(narratorName *string) uint {
 		return 0
 	}
 
-	return logger.Int64ToUint(result)
+	return database.Getdatarow[uint](false, lookup, narratorName)
 }
 
 // audiobookLanguageCodes maps the language names Audible/Audnex report
@@ -1662,7 +1731,7 @@ func addAudiobookDetailToDatabase(
 	var dbaudiobookID uint
 
 	slug := logger.StringToSlugCached(details.Title)
-	year := uint16(details.ReleaseYear) //nolint:gosec // safe: value within target type range
+	year := uint16(details.ReleaseYear) // safe: value within target type range
 
 	if existingID > 0 {
 		dbaudiobookID = existingID
@@ -2030,7 +2099,7 @@ func addAudiobookFromBookToDatabase(
 	var dbaudiobookID uint
 
 	slug := logger.StringToSlugCached(book.Title)
-	year := uint16(book.PublishYear) //nolint:gosec // safe: value within target type range
+	year := uint16(book.PublishYear) // safe: value within target type range
 
 	if existingID > 0 {
 		dbaudiobookID = existingID

@@ -27,7 +27,11 @@ type importWatchKey struct{}
 // take them although their files are new (a download that has just
 // finished, not one still being written) and report what it did with each
 // of their files to report.
-func WithImportWatch(ctx context.Context, folders []string, report func(ImportResult)) context.Context {
+func WithImportWatch(
+	ctx context.Context,
+	folders []string,
+	report func(ImportResult),
+) context.Context {
 	cleaned := make([]string, 0, len(folders))
 	for i := range folders {
 		if folders[i] != "" {
@@ -47,7 +51,8 @@ func watched(ctx context.Context, path string) (*importWatch, bool) {
 
 	path = filepath.Clean(path)
 	for i := range w.folders {
-		if path == w.folders[i] || strings.HasPrefix(path, w.folders[i]+string(filepath.Separator)) {
+		if path == w.folders[i] ||
+			strings.HasPrefix(path, w.folders[i]+string(filepath.Separator)) {
 			return w, true
 		}
 	}

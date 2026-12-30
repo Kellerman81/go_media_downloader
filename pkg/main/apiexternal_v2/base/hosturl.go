@@ -1,10 +1,11 @@
 package base
 
 import (
-	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // SplitHostURL parses a configured hostname that may be bare ("nas.local",

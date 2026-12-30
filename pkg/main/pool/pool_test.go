@@ -98,6 +98,38 @@ func TestSizedWaitGroupConcurrent(t *testing.T) {
 	}
 }
 
+func TestSizedWaitGroupGo(t *testing.T) {
+	swg := NewSizedGroup(2)
+
+	var running, peak, done atomic.Int64
+
+	for range 6 {
+		swg.Go(func() {
+			n := running.Add(1)
+			for {
+				p := peak.Load()
+				if n <= p || peak.CompareAndSwap(p, n) {
+					break
+				}
+			}
+
+			time.Sleep(10 * time.Millisecond)
+			running.Add(-1)
+			done.Add(1)
+		})
+	}
+
+	swg.Wait()
+
+	if done.Load() != 6 {
+		t.Errorf("ran %d functions, want 6", done.Load())
+	}
+
+	if peak.Load() > 2 {
+		t.Errorf("%d ran at once, limit is 2", peak.Load())
+	}
+}
+
 func TestSizedWaitGroupZeroLimit(t *testing.T) {
 	swg := NewSizedGroup(0)
 	if swg.Size != 1 {

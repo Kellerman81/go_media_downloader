@@ -56,16 +56,21 @@ jobs:
     container: golang:trixie
 
     steps:
+    # With the history and the tags, for the version.
     - name: Checkout code
       uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
 
     - name: Install packaging tools
       run: |
         apt-get update
         apt-get install -y zip
 
-    # Only a pushed tag is a release version; everything else is a dev build.
-    # (git describe would name it after the previous tag, e.g. v1.4.0-12-gabc.)
+    # A tagged commit is named after its tag, also in the build of the push to
+    # main: it runs next to the tag's, and both write the image "latest". A
+    # commit without a tag is the last version and the commits since: v0.6.1+5.
+    # Only a pushed tag makes a release (IS_RELEASE).
     - name: Get version and metadata
       id: version
       run: |
@@ -74,7 +79,9 @@ jobs:
           VERSION="$GITHUB_REF_NAME"
           IS_RELEASE=true
         else
-          VERSION="dev-$GITHASH"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          VERSION=$(git describe --tags --match 'v[0-9]*' HEAD | sed -E 's/-([0-9]+)-g[0-9a-f]+$/+\1/' || true)
+          VERSION="${VERSION:-dev-$GITHASH}"
           IS_RELEASE=false
         fi
 

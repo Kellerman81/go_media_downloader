@@ -90,7 +90,11 @@ func TestLibraryCoverChoose(t *testing.T) {
 		t.Fatalf("options = %d %s", w.Code, w.Body)
 	}
 
-	items := []gin.HandlerFunc{HandleLibraryCoverOptions, HandleLibraryCoverChoose, HandleLibraryCoverUpload}
+	items := []gin.HandlerFunc{
+		HandleLibraryCoverOptions,
+		HandleLibraryCoverChoose,
+		HandleLibraryCoverUpload,
+	}
 	for itemIndex := range items {
 		h := items[itemIndex]
 		if w := call(

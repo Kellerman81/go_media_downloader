@@ -23,7 +23,13 @@ import (
 func translationLanguages() []string {
 	langs := slices.Clone(languages)
 
-	tList := []uint{config.MediaTypeMovie, config.MediaTypeSeries, config.MediaTypeBook, config.MediaTypeAudiobook, config.MediaTypeMusic}
+	tList := []uint{
+		config.MediaTypeMovie,
+		config.MediaTypeSeries,
+		config.MediaTypeBook,
+		config.MediaTypeAudiobook,
+		config.MediaTypeMusic,
+	}
 	for tIndex := range tList {
 		items := config.MetadataLanguages(tList[tIndex])
 		for itemIndex := range items {
@@ -43,11 +49,12 @@ func translationLanguages() []string {
 // line to add one.
 func renderTranslationsEditor(mediaType string, mediaID uint) gomponents.Node {
 	fields := database.TranslationFields[mediaType]
-	trs := database.GetTranslations(&mediaType, &mediaID)
+	trs := database.GetTranslations(new(mediaType), new(mediaID))
 
 	rows := make([]gomponents.Node, 0, len(trs)+1)
 	for trIndex := range trs {
 		tr := trs[trIndex]
+
 		rows = append(rows, html.Tr(
 			html.Data("lang", tr.Language),
 			html.Data("field", tr.Field),
@@ -96,12 +103,14 @@ func renderTranslationsEditor(mediaType string, mediaID uint) gomponents.Node {
 
 	for langIndex := range langs {
 		l := langs[langIndex]
+
 		langOpts = append(langOpts, html.Option(html.Value(l)))
 	}
 
 	fieldOpts := make([]gomponents.Node, 0, len(fields))
 	for fieldIndex := range fields {
 		f := fields[fieldIndex]
+
 		fieldOpts = append(fieldOpts, html.Option(html.Value(f.Field), gomponents.Text(f.Field)))
 	}
 

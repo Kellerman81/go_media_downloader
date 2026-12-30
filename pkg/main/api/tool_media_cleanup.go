@@ -20,7 +20,10 @@ import (
 // HandleMediaCleanup handles media cleanup requests.
 func HandleMediaCleanup(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
-		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"))
+		c.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"),
+		)
 
 		return
 	}
@@ -193,7 +196,7 @@ func HandleMediaCleanup(c *gin.Context) {
 		html.Tr(html.Td(html.Strong(gomponents.Text("Summary:"))), html.Td(gomponents.Text(""))),
 		html.Tr(
 			html.Td(gomponents.Text("Total Issues Found:")),
-			html.Td(gomponents.Text(fmt.Sprintf("%d", totalIssues))),
+			html.Td(gomponents.Text(strconv.Itoa(totalIssues))),
 		),
 		html.Tr(
 			html.Td(gomponents.Text("Paths Scanned:")),
@@ -212,7 +215,10 @@ func HandleMediaCleanup(c *gin.Context) {
 			html.Td(gomponents.Text("Paths Skipped:")),
 			html.Td(
 				gomponents.Text(
-					logger.JoinStrings(logger.JoinStringsSep(rejectedPaths, ", "), " (not inside a configured media path)"),
+					logger.JoinStrings(
+						logger.JoinStringsSep(rejectedPaths, ", "),
+						" (not inside a configured media path)",
+					),
 				),
 			),
 		))
@@ -374,6 +380,7 @@ func cleanupScanPaths(input, mediaType string) (scan, rejected []string) {
 	for lineIndex := range lines {
 		line := lines[lineIndex]
 		p := strings.TrimSpace(line)
+
 		if p == "" {
 			continue
 		}
@@ -400,6 +407,7 @@ func pathWithinAny(p string, roots []string) bool {
 	for rootIndex := range roots {
 		root := roots[rootIndex]
 		rel, err := filepath.Rel(root, p)
+
 		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			return true
 		}

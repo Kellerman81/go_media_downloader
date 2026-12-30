@@ -148,9 +148,7 @@ func (c *Client) call(
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
 		// The key must not end up in logs.
-		var uerr *url.Error
-
-		if errors.As(err, &uerr) {
+		if uerr, ok := errors.AsType[*url.Error](err); ok {
 			return nil, fmt.Errorf("thegamesdb: %s %s: %w", uerr.Op, path, uerr.Err)
 		}
 
@@ -192,30 +190,42 @@ type Game struct {
 }
 
 type gamesJSON struct {
-	Data struct {
-		Games []struct {
-			ID          uint   `json:"id"`
-			GameTitle   string `json:"game_title"`
-			ReleaseDate string `json:"release_date"`
-			Platform    int    `json:"platform"`
-			Overview    string `json:"overview"`
-			Rating      string `json:"rating"`
-			Genres      []int  `json:"genres"`
-		} `json:"games"`
-	} `json:"data"`
-	Include struct {
-		BoxArt struct {
-			BaseURL struct {
-				Original string `json:"original"`
-				Medium   string `json:"medium"`
-			} `json:"base_url"`
-			Data map[string][]struct {
-				Type     string `json:"type"`
-				Side     string `json:"side"`
-				Filename string `json:"filename"`
-			} `json:"data"`
-		} `json:"boxart"`
-	} `json:"include"`
+	Data    gamesJSONData    `json:"data"`
+	Include gamesJSONInclude `json:"include"`
+}
+
+type gamesJSONInclude struct {
+	BoxArt gamesJSONIncludeBoxArt `json:"boxart"`
+}
+
+type gamesJSONIncludeBoxArt struct {
+	BaseURL gamesJSONIncludeBoxArtBaseURL           `json:"base_url"`
+	Data    map[string][]gamesJSONIncludeBoxArtData `json:"data"`
+}
+
+type gamesJSONData struct {
+	Games []gamesJSONDataGames `json:"games"`
+}
+
+type gamesJSONIncludeBoxArtData struct {
+	Type     string `json:"type"`
+	Side     string `json:"side"`
+	Filename string `json:"filename"`
+}
+
+type gamesJSONIncludeBoxArtBaseURL struct {
+	Original string `json:"original"`
+	Medium   string `json:"medium"`
+}
+
+type gamesJSONDataGames struct {
+	ID          uint   `json:"id"`
+	GameTitle   string `json:"game_title"`
+	ReleaseDate string `json:"release_date"`
+	Platform    int    `json:"platform"`
+	Overview    string `json:"overview"`
+	Rating      string `json:"rating"`
+	Genres      []int  `json:"genres"`
 }
 
 // SearchGames returns games by name, on one of the platforms when given.

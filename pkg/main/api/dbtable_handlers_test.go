@@ -5,7 +5,7 @@ import (
 )
 
 func TestTableJSONOrderBy(t *testing.T) {
-	cols := []string{"id", "dbmovies.title as title", "year"}
+	cols := []string{"id", "dbmovies.title as title", "year", "lower(series.name) AS name"}
 
 	tests := []struct {
 		col, dir, def, want string
@@ -15,6 +15,7 @@ func TestTableJSONOrderBy(t *testing.T) {
 		{"1", "desc", " order by id desc", "order by title desc"},
 		{"2", "DESC", "", "order by year desc"},
 		{"2", "asc; drop table movies", "", "order by year asc"},
+		{"3", "asc", "", "order by name asc"},
 		{"9", "asc", "", "order by id asc"},
 		{"-1", "desc", "", "order by id desc"},
 	}

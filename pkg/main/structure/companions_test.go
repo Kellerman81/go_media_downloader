@@ -68,10 +68,10 @@ func TestMoveCompanionFilesMovie(t *testing.T) {
 	s.moveCompanionFiles(o)
 
 	// Exact and language-suffixed subtitles keep their relation to the video;
-	// the lone idx/sub pair takes the plain name; a third .srt keeps its own
-	// name so nothing is overwritten. Files outside the setting stay.
+	// the lone idx/sub pair takes the plain name; a third .srt is named by
+	// its language. Files outside the setting stay.
 	want := []string{
-		"Heat (1995).German.srt",
+		"Heat (1995).de.srt",
 		"Heat (1995).en.srt",
 		"Heat (1995).idx",
 		"Heat (1995).srt",
@@ -87,6 +87,72 @@ func TestMoveCompanionFilesMovie(t *testing.T) {
 
 	if len(o.RenamedFiles) != 5 {
 		t.Errorf("rename log has %d entries", len(o.RenamedFiles))
+	}
+}
+
+// TestMoveCompanionFilesTags: subtitles named after the release keep their
+// language and kind instead of the whole release name; two that would get
+// the same name keep their own.
+func TestMoveCompanionFilesTags(t *testing.T) {
+	dlRoot, lib := t.TempDir(), t.TempDir()
+	rel := filepath.Join(dlRoot, "Drei.Haselnuesse.2021.German.BDRip-GRP")
+	target := filepath.Join(lib, "Drei Haselnuesse (2021)")
+	release := "drei.haselnuesse.fuer.aschenbroedel.2021.german.bdrip.x264-lizardsquad"
+	writeFiles(t,
+		filepath.Join(rel, "drei.mkv"),
+		filepath.Join(rel, "drei.idx"),
+		filepath.Join(rel, "drei.sub"),
+		filepath.Join(rel, release+"-forced.idx"),
+		filepath.Join(rel, release+"-forced.sub"),
+		filepath.Join(rel, "Subs", "Movie.English.SDH.srt"),
+		filepath.Join(rel, "Subs", "eng.srt"),
+		filepath.Join(rel, "Subs", "2_English.srt"),
+	)
+
+	s := companionOrganizer(config.MediaTypeMovie, dlRoot, lib)
+	o := &Organizerdata{
+		Folder:     rel,
+		MediaFile:  filepath.Join(rel, "drei.mkv"),
+		TargetPath: target,
+		Filename:   "Drei (2021)",
+	}
+
+	s.moveCompanionFiles(o)
+
+	got := listDir(t, target)
+	for _, name := range []string{
+		"Drei (2021).idx",
+		"Drei (2021).sub",
+		"Drei (2021).de.forced.idx",
+		"Drei (2021).de.forced.sub",
+		"Drei (2021).en.sdh.srt",
+	} {
+		if !slices.Contains(got, name) {
+			t.Errorf("%s missing in %v", name, got)
+		}
+	}
+
+	if len(got) != 7 {
+		t.Errorf("target = %v: a file was overwritten", got)
+	}
+}
+
+func TestSubtitleTags(t *testing.T) {
+	tests := map[string]string{
+		"drei.haselnuesse.2021.german.bdrip.x264-lizardsquad-forced": ".de.forced",
+		"Movie.2020.1080p.eng":       ".en",
+		"Movie.2020.1080p.en.forced": ".en.forced",
+		"Movie.2020.1080p.ger.sdh":   ".de.sdh",
+		"It.Follows.2014.1080p-GRP":  "",
+		"VTS_01_0":                   "",
+		"English":                    ".en",
+		"Forced":                     ".forced",
+	}
+
+	for stem, want := range tests {
+		if got := subtitleTags(stem); got != want {
+			t.Errorf("subtitleTags(%q) = %q, want %q", stem, got, want)
+		}
 	}
 }
 

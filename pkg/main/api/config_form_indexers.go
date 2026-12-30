@@ -44,9 +44,11 @@ func renderIndexersConfigSections(
 	return html.Div(
 		html.Class("accordion"),
 		html.ID(accordionId),
-
 		// Basic Settings
-		renderConfigGroupWithParent("Basic Settings", logger.JoinStrings("basic-indexers-", configv.Name), true,
+		renderConfigGroupWithParent(
+			"Basic Settings",
+			logger.JoinStrings("basic-indexers-", configv.Name),
+			true,
 			[]FormFieldDefinition{
 				{Name: "", Type: "removebutton", Value: "", Options: nil},
 				{
@@ -75,8 +77,12 @@ func renderIndexersConfigSections(
 				},
 				{Name: "", Type: "custom", Value: renderIndexerScanControl()},
 				{Name: "Enabled", Type: "checkbox", Value: configv.Enabled, Options: nil},
-			}, group, comments, displayNames, accordionId),
-
+			},
+			group,
+			comments,
+			displayNames,
+			accordionId,
+		),
 		// Connection Settings
 		renderConfigGroupWithParent(
 			"Connection Settings",
@@ -114,7 +120,6 @@ func renderIndexersConfigSections(
 			displayNames,
 			accordionId,
 		),
-
 		// RSS Settings
 		renderConfigGroupWithParent(
 			"RSS Settings",
@@ -145,7 +150,6 @@ func renderIndexersConfigSections(
 			displayNames,
 			accordionId,
 		),
-
 		// Search Settings
 		renderConfigGroupWithParent(
 			"Search Settings",
@@ -196,7 +200,6 @@ func renderIndexersConfigSections(
 			displayNames,
 			accordionId,
 		),
-
 		// Rate Limiting
 		renderConfigGroupWithParent(
 			"Rate Limiting",
@@ -226,7 +229,6 @@ func renderIndexersConfigSections(
 			displayNames,
 			accordionId,
 		),
-
 		// Custom Settings
 		renderConfigGroupWithParent(
 			"Custom Settings",

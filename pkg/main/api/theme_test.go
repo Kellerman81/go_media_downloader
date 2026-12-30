@@ -40,7 +40,13 @@ func TestHandleAccountSetting(t *testing.T) {
 		}
 	}
 
-	if got := database.GetUserSettings(new(string(DefaultUsername))); strings.ReplaceAll(got, " ", "") != `{"theme":"dark"}` {
+	if got := database.GetUserSettings(
+		new(string(DefaultUsername)),
+	); strings.ReplaceAll(
+		got,
+		" ",
+		"",
+	) != `{"theme":"dark"}` {
 		t.Errorf("stored settings: %s", got)
 	}
 }
@@ -90,6 +96,9 @@ func TestAccountSettingUpscale(t *testing.T) {
 		{settingPhotoStopped, "1", true},
 		{settingPhotoStopped, "", true},
 		{settingPhotoStopped, "0", false},
+		{settingPhotoFull, "1", true},
+		{settingPhotoFull, "", true},
+		{settingPhotoFull, "0", false},
 	}
 	for testCaseIndex := range tcs {
 		tc := tcs[testCaseIndex]

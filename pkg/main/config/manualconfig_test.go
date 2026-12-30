@@ -35,7 +35,8 @@ dont_upgrade = true
 	unset, over := cfg.Config[0], cfg.Config[1]
 
 	// Unset fields take [global]; upgrade has no global default, so it stays.
-	if unset.Identifiedby != "date" || unset.Source != "none" || !unset.DontSearch || unset.DontUpgrade ||
+	if unset.Identifiedby != "date" || unset.Source != "none" || !unset.DontSearch ||
+		unset.DontUpgrade ||
 		unset.Explicit.Has("dont_search") {
 		t.Errorf("unset entry = %+v", unset)
 	}
@@ -115,7 +116,12 @@ func manualConfigBenchData() []byte {
 	b.WriteString("[global]\nidentifiedby = \"ep\"\nupgrade = true\nsearch = true\n")
 
 	for iteration := range 250 {
-		fmt.Fprintf(&b, "[[config]]\nname = \"Series %d\"\ntvdb_id = %d\n", iteration, 100000+iteration)
+		fmt.Fprintf(
+			&b,
+			"[[config]]\nname = \"Series %d\"\ntvdb_id = %d\n",
+			iteration,
+			100000+iteration,
+		)
 
 		if iteration%5 == 0 {
 			fmt.Fprintf(

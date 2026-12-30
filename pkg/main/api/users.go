@@ -30,6 +30,8 @@ var featureLabels = map[string]string{
 	database.FeatureApps:          "Use apps and devices (Jellyfin, WebDAV, Subsonic, OPDS)",
 	database.FeatureUpload:        "Upload pictures (into an album of its own in the picture groups with an upload folder) and other files (into the upload folder, screened by the admin)",
 	database.FeatureShare:         "Create temporary share links of what it may see (listed on its account page)",
+	database.FeaturePhotoEdit:     "Edit pictures: the photo editor, its AI edit and saving a frame of a live photo (saved as new pictures next to the original)",
+	database.FeaturePhotoInfo:     "See the place and camera of pictures: details, map, filters and search (downloaded originals and videos carry them in the file in any case)",
 }
 
 // roleLabels are the roles' names on the admin pages, which are English
@@ -78,8 +80,10 @@ func renderUsersContent(csrf string, edit *database.User, alert string) gomponen
 
 	shares := make(map[string][]database.AccountShare)
 	items := database.AllAccountShares()
+
 	for itemIndex := range items {
 		s := items[itemIndex]
+
 		shares[strings.ToLower(s.Username)] = append(shares[strings.ToLower(s.Username)], s)
 	}
 
@@ -132,7 +136,13 @@ func renderUsersContent(csrf string, edit *database.User, alert string) gomponen
 					html.Class("btn btn-sm btn-outline-warning me-1"),
 					gomponents.Attr(
 						"onclick",
-						logger.JoinStrings("usersResetPassword(", id, ", ", jsString(u.Username), ")"),
+						logger.JoinStrings(
+							"usersResetPassword(",
+							id,
+							", ",
+							jsString(u.Username),
+							")",
+						),
 					),
 					html.I(html.Class("fa-solid fa-key me-1")),
 					gomponents.Text("Reset password"),
@@ -145,7 +155,13 @@ func renderUsersContent(csrf string, edit *database.User, alert string) gomponen
 					hx.Headers(wizardCSRFHeader(csrf)),
 					hx.Target("#usersContent"),
 					hx.Swap("innerHTML"),
-					hx.Confirm(logger.JoinStrings("Remove the two-factor login (app, passkeys, recovery codes) of ", u.Username, "? It then signs in with the password alone.")),
+					hx.Confirm(
+						logger.JoinStrings(
+							"Remove the two-factor login (app, passkeys, recovery codes) of ",
+							u.Username,
+							"? It then signs in with the password alone.",
+						),
+					),
 					html.Title("The account has a two-factor login"),
 					html.I(html.Class("fa-solid fa-shield-halved me-1")),
 					gomponents.Text("Reset 2FA"),
@@ -160,7 +176,13 @@ func renderUsersContent(csrf string, edit *database.User, alert string) gomponen
 					hx.Headers(wizardCSRFHeader(csrf)),
 					hx.Target("#usersContent"),
 					hx.Swap("innerHTML"),
-					hx.Confirm(logger.JoinStrings("Delete the account ", u.Username, "? It is logged out at once.")),
+					hx.Confirm(
+						logger.JoinStrings(
+							"Delete the account ",
+							u.Username,
+							"? It is logged out at once. Its playlists (also shared ones), ratings, title settings, private photo albums, photo notes and notifications are deleted. Its play history stays in the statistics.",
+						),
+					),
 					html.I(html.Class("fa-solid fa-trash me-1")),
 					gomponents.Text("Delete"),
 				),
@@ -251,8 +273,10 @@ func userFeatureBadges(u *database.User) gomponents.Node {
 
 	nodes := make([]gomponents.Node, 0, 4)
 	items := u.FeatureList()
+
 	for itemIndex := range items {
 		f := items[itemIndex]
+
 		nodes = append(
 			nodes,
 			html.Span(
@@ -278,8 +302,10 @@ func renderUserForm(csrf string, u *database.User) gomponents.Node {
 
 	roles := make([]gomponents.Node, 0, len(database.Roles))
 	items := database.Roles
+
 	for itemIndex := range items {
 		r := items[itemIndex]
+
 		roles = append(
 			roles,
 			html.Option(
@@ -292,6 +318,7 @@ func renderUserForm(csrf string, u *database.User) gomponents.Node {
 
 	features := make([]gomponents.Node, 0, len(database.Features))
 	values := database.Features
+
 	for valueIndex := range values {
 		f := values[valueIndex]
 		id := logger.JoinStrings("userFeature_", f)
@@ -323,8 +350,10 @@ func renderUserForm(csrf string, u *database.User) gomponents.Node {
 
 	names := make([]string, 0, 8)
 	entries := libraryGroups()
+
 	for entryIndex := range entries {
 		g := entries[entryIndex]
+
 		names = append(names, g.Name)
 	}
 
@@ -459,7 +488,11 @@ func renderUserForm(csrf string, u *database.User) gomponents.Node {
 					html.Div(
 						html.Class("form-text"),
 						gomponents.Text(
-							logger.JoinStrings("Password rules: ", passwordRuleEnglish(), " (General settings: password_min_length, password_char_classes)."),
+							logger.JoinStrings(
+								"Password rules: ",
+								passwordRuleEnglish(),
+								" (General settings: password_min_length, password_char_classes).",
+							),
 						),
 					),
 				)),
@@ -487,11 +520,13 @@ func renderUserForm(csrf string, u *database.User) gomponents.Node {
 					),
 				),
 			),
-			html.Script(gomponents.Raw(logger.JoinStrings(`var userRoleFeatures = `, string(presets), `;
+			html.Script(
+				gomponents.Raw(logger.JoinStrings(`var userRoleFeatures = `, string(presets), `;
 function userRolePreset(role) {
 	var on = userRoleFeatures[role] || [];
 	document.querySelectorAll('#userForm .user-feature').forEach(function (c) { c.checked = on.indexOf(c.value) >= 0; });
-}`))),
+}`)),
+			),
 			html.Div(
 				html.Class("mt-3"),
 				html.Button(
@@ -589,17 +624,67 @@ func HandleUserSave(c *gin.Context) {
 
 	database.SetUserMaxAge(&u.Username, &maxAge)
 
-	if !strings.EqualFold(old.Username, u.Username) {
-		database.RenameAccountShares(&old.Username, &u.Username)
-		clearShareCache()
-	}
+	renameErr := database.RenameUserData(&old.Username, &u.Username)
+
+	clearShareCache()
 
 	// Sessions carry name, role and groups: log the account out.
 	sessionStore.deleteUserSessions(old.Username)
-	usersReply(c, nil, logger.JoinStrings("Account ", u.Username, " saved. It has to log in again."), "success")
+
+	if renameErr != nil {
+		usersReply(c, nil, logger.JoinStrings(
+			"Account ", u.Username, " saved, but its data stayed under ", old.Username,
+			": ", renameErr.Error(), ". Rename it back and try again.",
+		), "danger")
+
+		return
+	}
+
+	msg := logger.JoinStrings("Account ", u.Username, " saved. It has to log in again.")
+
+	if old.Username != u.Username {
+		if refs := logger.JoinStringsSep(accountSettingRefs(old.Username), ", "); refs != "" {
+			if err := config.RenameAccount(old.Username, u.Username); err != nil {
+				usersReply(c, nil, logger.JoinStrings(
+					msg, " These settings still name ", old.Username, ": ", refs, " (", err.Error(), ").",
+				), "warning")
+
+				return
+			}
+
+			msg = logger.JoinStrings(msg, " Changed to the new name in the settings: ", refs, ".")
+		}
+	}
+
+	usersReply(c, nil, msg, "success")
 }
 
-// HandleUserDelete deletes an account and ends its sessions (/admin/users/delete).
+// accountSettingRefs are the config settings that name an account.
+func accountSettingRefs(name string) []string {
+	g := config.GetSettingsGeneral()
+
+	var refs []string
+
+	if strings.EqualFold(strings.TrimSpace(g.DLNAUser), name) {
+		refs = append(refs, "dlna_user")
+	}
+
+	if strings.EqualFold(strings.TrimSpace(g.WatchedSyncUser), name) {
+		refs = append(refs, "watched_sync_user")
+	}
+
+	exports := config.GetSettingsExportAll()
+	for i := range exports {
+		if strings.EqualFold(strings.TrimSpace(exports[i].FilterAccount), name) {
+			refs = append(refs, logger.JoinStrings("filter_account of export ", exports[i].Name))
+		}
+	}
+
+	return refs
+}
+
+// HandleUserDelete deletes an account with its personal data and ends its
+// sessions (/admin/users/delete).
 func HandleUserDelete(c *gin.Context) {
 	id, err := strconv.ParseUint(c.PostForm("id"), 10, 64)
 	if err != nil {
@@ -617,15 +702,24 @@ func HandleUserDelete(c *gin.Context) {
 		return
 	}
 
-	if err := database.DeleteUser(&uid); err != nil {
+	if err := database.DeleteAccount(&uid, &u.Username); err != nil {
 		usersReply(c, nil, logger.JoinStrings("Not deleted: ", err.Error()), "danger")
 
 		return
 	}
 
-	database.DeleteAccountShares(&u.Username)
 	clearShareCache()
 	sessionStore.deleteUserSessions(u.Username)
+
+	if refs := accountSettingRefs(u.Username); len(refs) > 0 {
+		usersReply(c, nil, logger.JoinStrings(
+			"Account ", u.Username, " deleted. These settings still name it: ",
+			logger.JoinStringsSep(refs, ", "), ".",
+		), "warning")
+
+		return
+	}
+
 	usersReply(c, nil, logger.JoinStrings("Account ", u.Username, " deleted."), "success")
 }
 
@@ -655,7 +749,12 @@ func HandleUserPassword(c *gin.Context) {
 	}
 
 	sessionStore.deleteUserSessions(u.Username)
-	usersReply(c, nil, logger.JoinStrings("New password set for ", u.Username, ". It has to log in again."), "success")
+	usersReply(
+		c,
+		nil,
+		logger.JoinStrings("New password set for ", u.Username, ". It has to log in again."),
+		"success",
+	)
 }
 
 // AccountPage lets an account change its own password (/account).
@@ -751,6 +850,12 @@ func AccountPage(c *gin.Context) {
 			label: t("Playback"),
 			body:  renderPlaybackForm(acc),
 		},
+		pageTab{
+			id:    "acc-pages",
+			icon:  "fa-calendar-days",
+			label: t("Start page and calendar"),
+			body:  renderPagesForm(acc),
+		},
 	)
 
 	if exp := renderAccountExports(c, acc, csrf); exp != nil {
@@ -812,10 +917,8 @@ func renderPlaybackForm(acc *userAccess) gomponents.Node {
 	name := accName(acc)
 	up := playUpscaleOf(acc)
 	setting := func(key string) string { return database.GetUserSetting(&name, new(key)) }
-
-	save := "var s=this; gmdSetSetting(s.name, s.type === 'checkbox' ? (s.checked ? '1' : '') : s.value)" +
-		".then(function (r) { if (!r.ok) { throw new Error('HTTP ' + r.status); } s.classList.add('is-valid'); setTimeout(function () { s.classList.remove('is-valid'); }, 1500); })" +
-		".catch(function (e) { alert(e.message); })"
+	staleDays, _ := strconv.Atoi(database.PlayStaleDays)
+	save := accountSaveJS
 
 	check := func(key, label, help string) gomponents.Node {
 		return html.Div(
@@ -854,6 +957,7 @@ func renderPlaybackForm(acc *userAccess) gomponents.Node {
 
 		for profileIndex := range profiles {
 			vp := profiles[profileIndex]
+
 			opts = append(
 				opts,
 				html.Option(
@@ -868,7 +972,11 @@ func renderPlaybackForm(acc *userAccess) gomponents.Node {
 
 		return html.Div(
 			html.Class("mb-3"),
-			html.Label(html.Class("form-label"), html.For(logger.JoinStrings("acc_", key)), gomponents.Text(label)),
+			html.Label(
+				html.Class("form-label"),
+				html.For(logger.JoinStrings("acc_", key)),
+				gomponents.Text(label),
+			),
 			html.Select(
 				html.Class("form-select"),
 				html.ID(logger.JoinStrings("acc_", key)),
@@ -914,6 +1022,7 @@ func renderPlaybackForm(acc *userAccess) gomponents.Node {
 			label: t("Player"),
 			body: html.Div(html.Style("max-width: 40rem"),
 				renderPlayerSizeSetting(setting(settingPlayerSize), save),
+				renderPlayerPreferences(setting),
 				check(
 					settingSkipIntro,
 					t("Skip the intro video"),
@@ -1009,6 +1118,26 @@ func renderPlaybackForm(acc *userAccess) gomponents.Node {
 			icon:  "fa-photo-film",
 			label: t("Library"),
 			body: html.Div(html.Style("max-width: 40rem"),
+				preferenceNumber(database.ContinueDaysSetting, t("Hide from Continue after (days)"),
+					tf(
+						"What you started and didn’t play for this many days leaves the Continue row. It keeps its position. Empty: %s days, 0: never.",
+						database.PlayStaleDays,
+					),
+					setting(database.ContinueDaysSetting), save, staleDays),
+				preferenceNumber(database.NextUpDaysSetting, t("Hide from Next up after (days)"),
+					tf(
+						"A series you didn’t play for this many days leaves the Next up row until you play it again. Empty: %s days, 0: never.",
+						database.PlayStaleDays,
+					),
+					setting(database.NextUpDaysSetting), save, staleDays),
+				preferenceSelect(database.WatchedFromSetting, t("A movie or episode counts as watched from"),
+					t("With long credits, a lower value takes what you stopped there out of Continue. It counts from the next play on."),
+					setting(database.WatchedFromSetting), save, [][2]string{
+						{"", "95 %"},
+						{"90", "90 %"},
+						{"85", "85 %"},
+						{"80", "80 %"},
+					}),
 				renderWatchedGroupsSetting(setting(settingWatchedGroups), save),
 				renderSuggestionsSetting(setting(settingSuggestions) == "1", save),
 				check(
@@ -1016,6 +1145,22 @@ func renderPlaybackForm(acc *userAccess) gomponents.Node {
 					t("Load videos and live photos stopped"),
 					t(
 						"In the photo viewer, videos and live photos start when you open them. With this, they wait for the play button (live photos: LIVE). A slideshow still plays them.",
+					),
+				),
+				preferenceNumber(settingPhotoSlide, t("Slideshow: seconds per picture"),
+					tf("Videos play to their end. Empty: %d seconds.", defaultSlideSeconds),
+					setting(settingPhotoSlide), save, defaultSlideSeconds),
+				preferenceNumber(settingPhotoDiaryGap, t("Photo diary: a new trip starts after (days)"),
+					tf(
+						"Days without notes after which the diary starts a new trip. Empty: the server’s %d days.",
+						config.GetSettingsGeneral().PhotoDiaryGapDays,
+					),
+					setting(settingPhotoDiaryGap), save, config.GetSettingsGeneral().PhotoDiaryGapDays),
+				check(
+					settingPhotoFull,
+					t("Always load full photos"),
+					t(
+						"The photo viewer first loads a smaller version of large photos and the original only when you zoom in. With this, it always loads the original: sharper on large screens, but slower on slow connections and more mobile data.",
 					),
 				),
 			),
@@ -1124,7 +1269,11 @@ func renderAccountForm(csrf, alert string) gomponents.Node {
 	field := func(name, label, note string) gomponents.Node {
 		return html.Div(
 			html.Class("mb-3"),
-			html.Label(html.Class("form-label"), html.For(logger.JoinStrings("acc_", name)), gomponents.Text(label)),
+			html.Label(
+				html.Class("form-label"),
+				html.For(logger.JoinStrings("acc_", name)),
+				gomponents.Text(label),
+			),
 			html.Input(
 				html.Type("password"),
 				html.Class("form-control"),
@@ -1132,7 +1281,10 @@ func renderAccountForm(csrf, alert string) gomponents.Node {
 				html.Name(name),
 				html.Required(),
 				gomponents.If(name != "current", html.MinLength(strconv.Itoa(minLength))),
-				gomponents.If(note != "", gomponents.Attr("aria-describedby", logger.JoinStrings("acc_", name, "_note"))),
+				gomponents.If(
+					note != "",
+					gomponents.Attr("aria-describedby", logger.JoinStrings("acc_", name, "_note")),
+				),
 				gomponents.Attr(
 					"autocomplete",
 					map[bool]string{true: "current-password", false: "new-password"}[name == "current"],
@@ -1265,6 +1417,7 @@ func languageSelect(key, label, cur, onchange string) gomponents.Node {
 
 	for codeIndex := range codes {
 		code := codes[codeIndex]
+
 		opts = append(
 			opts,
 			html.Option(
@@ -1277,7 +1430,11 @@ func languageSelect(key, label, cur, onchange string) gomponents.Node {
 
 	return html.Div(
 		html.Class("mb-3"),
-		html.Label(html.Class("form-label"), html.For(logger.JoinStrings("acc_", key)), gomponents.Text(label)),
+		html.Label(
+			html.Class("form-label"),
+			html.For(logger.JoinStrings("acc_", key)),
+			gomponents.Text(label),
+		),
 		html.Select(
 			html.Class("form-select"),
 			html.ID(logger.JoinStrings("acc_", key)),
@@ -1306,6 +1463,7 @@ func subModeOptions(cur string) []gomponents.Node {
 	items := subModes
 	for itemIndex := range items {
 		m := items[itemIndex]
+
 		out = append(
 			out,
 			html.Option(
@@ -1334,6 +1492,7 @@ func renderPlayerSizeSetting(cur, save string) gomponents.Node {
 	for itemIndex := range items {
 		v := items[itemIndex]
 		value := v
+
 		if v == "expanded" {
 			value = "" // the default
 		}

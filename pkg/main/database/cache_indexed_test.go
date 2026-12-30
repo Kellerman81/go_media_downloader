@@ -280,7 +280,11 @@ func BenchmarkBuildIndex_Sizes(b *testing.B) {
 func TestCompositeKey(t *testing.T) {
 	nList := []uint{0, 7, 10, 123456789}
 	for nIndex := range nList {
-		if got := string(appendUint([]byte("x"), nList[nIndex])); got != "x"+uintString(nList[nIndex]) {
+		if got := string(
+			appendUint([]byte("x"), nList[nIndex]),
+		); got != "x"+uintString(
+			nList[nIndex],
+		) {
 			t.Errorf("appendUint(%d) = %q", nList[nIndex], got)
 		}
 	}

@@ -137,8 +137,13 @@ func filterBarToggles(btnClass string) gomponents.Node {
 	toggle := func(class, label, icon string, extra gomponents.Node) gomponents.Node {
 		return html.Button(
 			html.Type("button"),
-			html.Class(logger.JoinStrings("btn btn-outline-secondary d-md-none text-nowrap ", btnClass)),
-			gomponents.Attr("onclick", logger.JoinStrings("this.closest('.gmd-mbar').classList.toggle('", class, "')")),
+			html.Class(
+				logger.JoinStrings("btn btn-outline-secondary d-md-none text-nowrap ", btnClass),
+			),
+			gomponents.Attr(
+				"onclick",
+				logger.JoinStrings("this.closest('.gmd-mbar').classList.toggle('", class, "')"),
+			),
 			gomponents.Attr("aria-label", label),
 			html.Title(label),
 			html.I(html.Class(logger.JoinStrings("fa-solid ", icon))),
@@ -227,7 +232,13 @@ func page(
 	activeManagement bool,
 	addcontent ...gomponents.Node,
 ) gomponents.Node {
-	return pageAs(accessOf(ctx), title, activeConfig, activeDatabase, activeManagement, addcontent...)
+	return pageAs(
+		accessOf(ctx),
+		title,
+		activeConfig,
+		activeDatabase,
+		activeManagement,
+		addcontent...)
 }
 
 // pageAs is page for an account: non-admins get their reduced sidebar, and
@@ -276,7 +287,23 @@ func pageAs(
 					createNavbarFor(acc, activeDatabase),
 					gomponents.If(
 						acc != nil,
-						html.Script(gomponents.Raw(logger.JoinStrings("window.gmdUser = ", jsString(accName(acc)), ";"+"window.gmdSettings = ", accountSettingsJS(acc), ";"+"window.gmdNetMinutes = ", strconv.Itoa(config.GetSettingsGeneral().PlayerSpeedTestMinutes), ";"+"window.gmdCanReport = ", strconv.FormatBool(canReport), ";"+themeSyncScript))),
+						html.Script(
+							gomponents.Raw(
+								logger.JoinStrings(
+									"window.gmdUser = ",
+									jsString(accName(acc)),
+									";"+"window.gmdSettings = ",
+									accountSettingsJS(acc),
+									";"+"window.gmdNetMinutes = ",
+									strconv.Itoa(
+										config.GetSettingsGeneral().PlayerSpeedTestMinutes,
+									),
+									";"+"window.gmdCanReport = ",
+									strconv.FormatBool(canReport),
+									";"+themeSyncScript,
+								),
+							),
+						),
 					),
 					html.Script(gomponents.Raw(sidebarModeScript)),
 					html.Div(
@@ -564,7 +591,13 @@ func copyrightLine(year int) string {
 	}
 
 	if brandIsOwn() {
-		return logger.JoinStrings("© ", years, " ", brandFullName(), " · powered by Go Media Downloader")
+		return logger.JoinStrings(
+			"© ",
+			years,
+			" ",
+			brandFullName(),
+			" · powered by Go Media Downloader",
+		)
 	}
 
 	return logger.JoinStrings("© ", years, " Go Media Downloader - Advanced Media Automation")

@@ -47,6 +47,7 @@ var B64 = base64.RawURLEncoding
 // NewChallenge is a random challenge for one registration or login.
 func NewChallenge() []byte {
 	b := make([]byte, 32)
+
 	_, _ = rand.Read(b)
 
 	return b
@@ -72,6 +73,7 @@ type clientData struct {
 // challenge the server sent and the page's origin.
 func checkClientData(raw []byte, typ string, challenge []byte, origin string) error {
 	var cd clientData
+
 	if err := json.Unmarshal(raw, &cd); err != nil {
 		return ErrPasskeyClientData
 	}
@@ -104,7 +106,11 @@ func checkAuthData(auth []byte, rpID string) (byte, uint32, error) {
 // it names the credential id, and that the key (getPublicKey()) is one
 // this can check. The attestation isn't checked: the account adds a key
 // for itself, and "none" is what the page asks for.
-func VerifyRegistration(rpID, origin string, challenge, clientDataJSON, authData, credID, publicKey []byte, alg int) (*Passkey, error) {
+func VerifyRegistration(
+	rpID, origin string,
+	challenge, clientDataJSON, authData, credID, publicKey []byte,
+	alg int,
+) (*Passkey, error) {
 	if err := checkClientData(clientDataJSON, "webauthn.create", challenge, origin); err != nil {
 		return nil, err
 	}
@@ -134,7 +140,12 @@ func VerifyRegistration(rpID, origin string, challenge, clientDataJSON, authData
 // VerifyLogin checks a login with passkey p: client data (webauthn.get),
 // authenticator data and the signature over both. It returns the new
 // signature counter to store.
-func VerifyLogin(rpID, origin string, challenge []byte, p *Passkey, clientDataJSON, authData, signature []byte) (uint32, error) {
+func VerifyLogin(
+	rpID, origin string,
+	challenge []byte,
+	p *Passkey,
+	clientDataJSON, authData, signature []byte,
+) (uint32, error) {
 	if err := checkClientData(clientDataJSON, "webauthn.get", challenge, origin); err != nil {
 		return 0, err
 	}
@@ -151,6 +162,7 @@ func VerifyLogin(rpID, origin string, challenge []byte, p *Passkey, clientDataJS
 
 	cdHash := sha256.Sum256(clientDataJSON)
 	signed := make([]byte, 0, len(authData)+len(cdHash))
+
 	signed = append(signed, authData...)
 	signed = append(signed, cdHash[:]...)
 
@@ -179,12 +191,14 @@ func parseKey(der []byte, alg int) (crypto.PublicKey, error) {
 		}
 
 		return k, nil
+
 	case *rsa.PublicKey:
 		if alg != AlgRS256 && alg != AlgPS256 {
 			return nil, ErrPasskeyKey
 		}
 
 		return k, nil
+
 	case ed25519.PublicKey:
 		if alg != AlgEdDSA {
 			return nil, ErrPasskeyKey
@@ -200,6 +214,7 @@ func verifySignature(key crypto.PublicKey, alg int, signed, sig []byte) bool {
 	switch k := key.(type) {
 	case *ecdsa.PublicKey:
 		var h hash.Hash
+
 		switch k.Curve {
 		case elliptic.P384():
 			h = sha512.New384()
@@ -212,6 +227,7 @@ func verifySignature(key crypto.PublicKey, alg int, signed, sig []byte) bool {
 		h.Write(signed)
 
 		return ecdsa.VerifyASN1(k, h.Sum(nil), sig)
+
 	case *rsa.PublicKey:
 		sum := sha256.Sum256(signed)
 		if alg == AlgPS256 {
@@ -219,6 +235,7 @@ func verifySignature(key crypto.PublicKey, alg int, signed, sig []byte) bool {
 		}
 
 		return rsa.VerifyPKCS1v15(k, crypto.SHA256, sum[:], sig) == nil
+
 	case ed25519.PublicKey:
 		return ed25519.Verify(k, signed, sig)
 	}

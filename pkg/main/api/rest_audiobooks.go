@@ -491,15 +491,17 @@ func apiAudiobooksAddAuthor(c *gin.Context) {
 
 	cfgpstr := logger.JoinStrings(logger.StrAudiobook, "_", mediaName)
 
-	cfgp := config.GetSettingsMedia(cfgpstr)
+	cfgp := findMediaConfigByName(logger.StrAudiobook, mediaName)
 	if cfgp == nil {
 		sendBadRequest(c, logger.JoinStrings("audiobook config not found: ", cfgpstr))
 
 		return
 	}
 
-	listid, ok := cfgp.ListsMapIdx[listName]
-	if !ok {
+	cfgpstr = cfgp.NamePrefix
+
+	listid := cfgp.GetMediaListsEntryListID(listName)
+	if listid < 0 {
 		sendBadRequest(c, logger.JoinStrings("list ", listName, " not found in ", cfgpstr))
 
 		return
@@ -522,5 +524,8 @@ func apiAudiobooksAddAuthor(c *gin.Context) {
 		return
 	}
 
-	sendSuccess(c, logger.JoinStrings("Author ", authorID, " queued for import into ", cfgpstr, "/", listName))
+	sendSuccess(
+		c,
+		logger.JoinStrings("Author ", authorID, " queued for import into ", cfgpstr, "/", listName),
+	)
 }

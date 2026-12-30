@@ -245,12 +245,17 @@ func FindAudiobookByTitleAuthor(title, author *string) (*AudiobookSearchResult, 
 
 		for resolvedIndex2 := range resolved {
 			for idIndex2 := range resolved[resolvedIndex2].ids {
-				Scanrowsdyn(false,
+				Scanrowsdyn(
+					false,
 					`SELECT ab.id FROM dbaudiobooks ab
 					 JOIN dbaudiobook_authors aa ON aa.dbaudiobook_id = ab.id
 					 WHERE aa.dbauthor_id = ? AND (ab.title LIKE ? OR ab.slug LIKE NULLIF(?, '%%'))
 					 ORDER BY length(ab.title), ab.id LIMIT 1`,
-					&result.ID, &resolved[resolvedIndex2].ids[idIndex2], &titlePattern, &slugPattern)
+					&result.ID,
+					&resolved[resolvedIndex2].ids[idIndex2],
+					&titlePattern,
+					&slugPattern,
+				)
 
 				if result.ID > 0 {
 					return fillAudiobookResult(&result), nil
@@ -538,7 +543,7 @@ func AudiobookExistsByRootpath(rootpath *string) bool {
 		return false
 	}
 
-	if SlicesCacheContainsIFast(config.MediaTypeAudiobook, logger.CacheRootpath, rootpath) {
+	if SlicesCacheContains(config.MediaTypeAudiobook, logger.CacheRootpath, rootpath) {
 		return true
 	}
 
@@ -607,7 +612,7 @@ func AudiobookFileExists(filepath *string) bool {
 		return false
 	}
 
-	if SlicesCacheContainsIFast(config.MediaTypeAudiobook, logger.CacheFiles, filepath) {
+	if SlicesCacheContains(config.MediaTypeAudiobook, logger.CacheFiles, filepath) {
 		return true
 	}
 

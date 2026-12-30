@@ -372,15 +372,33 @@ func extractSeries(re *regexp.Regexp, name string) (series, pos, rest string, ok
 		return "", "", name, false
 	}
 
-	series = name[loc[2]:loc[3]]
+	raw := name[loc[2]:loc[3]]
+
+	// "Author - Series - Book 1 - Title": the series is a segment of its own
+	// (the group ends in the separator). Then the whole segment goes.
+	series = strings.TrimRight(raw, " -")
+	ownSegment := len(series) < len(raw) && strings.HasSuffix(strings.TrimRight(raw, " "), "-")
+
+	segStart := loc[2]
 	if idx := strings.LastIndex(series, " - "); idx != -1 {
+		segStart += idx
 		series = series[idx+3:]
 	}
 
 	pos = name[loc[4]:loc[5]]
 
+	bracketed := name[loc[0]] == '(' || name[loc[0]] == '['
+	if ownSegment && !bracketed {
+		rest = strings.TrimLeft(
+			logger.JoinStrings(name[:segStart], " ", strings.TrimLeft(name[loc[1]:], " ")),
+			" -",
+		)
+
+		return strings.TrimSpace(series), pos, rest, true
+	}
+
 	cut := loc[3]
-	if name[loc[0]] == '(' || name[loc[0]] == '[' {
+	if bracketed {
 		cut = loc[0]
 	}
 
@@ -394,7 +412,8 @@ func extractSeries(re *regexp.Regexp, name string) (series, pos, rest string, ok
 func findISBN(re *regexp.Regexp, s string, valid func(string) bool) string {
 	locList := re.FindAllStringIndex(s, -1)
 	for locIndex := range locList {
-		if locList[locIndex][0] > 0 && s[locList[locIndex][0]-1] >= '0' && s[locList[locIndex][0]-1] <= '9' {
+		if locList[locIndex][0] > 0 && s[locList[locIndex][0]-1] >= '0' &&
+			s[locList[locIndex][0]-1] <= '9' {
 			continue
 		}
 
@@ -451,11 +470,12 @@ func ValidateISBN10(isbn string) bool {
 	for byteOffset, c := range isbn {
 		var digit int
 
-		if c >= '0' && c <= '9' {
+		switch {
+		case c >= '0' && c <= '9':
 			digit = int(c - '0')
-		} else if (c == 'X' || c == 'x') && byteOffset == 9 {
+		case (c == 'X' || c == 'x') && byteOffset == 9:
 			digit = 10
-		} else {
+		default:
 			return false
 		}
 

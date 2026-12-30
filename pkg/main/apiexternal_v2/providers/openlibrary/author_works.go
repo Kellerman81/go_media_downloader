@@ -143,7 +143,10 @@ func authorKeyOf(docs []olSearchDoc, author string) string {
 	for docIndex := range docs {
 		for authorNameIndex := range docs[docIndex].AuthorName {
 			if authorNameIndex < len(docs[docIndex].AuthorKey) &&
-				strings.EqualFold(strings.TrimSpace(docs[docIndex].AuthorName[authorNameIndex]), strings.TrimSpace(author)) {
+				strings.EqualFold(
+					strings.TrimSpace(docs[docIndex].AuthorName[authorNameIndex]),
+					strings.TrimSpace(author),
+				) {
 				counts[docs[docIndex].AuthorKey[authorNameIndex]]++
 			}
 		}
@@ -182,7 +185,10 @@ func inLanguages(editions, languages []string) bool {
 func cleanWorkTitle(title, author string) string {
 	title = strings.TrimSpace(title)
 
-	if i := strings.Index(strings.ToLower(title), logger.JoinStrings(" by ", strings.ToLower(author))); i > 0 {
+	if i := strings.Index(
+		strings.ToLower(title),
+		logger.JoinStrings(" by ", strings.ToLower(author)),
+	); i > 0 {
 		title = strings.TrimSpace(title[:i])
 	}
 

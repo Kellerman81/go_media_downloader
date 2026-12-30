@@ -4,11 +4,13 @@
 package comics
 
 import (
-	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // Extensions are the files of a collection: the archives read page by
@@ -25,6 +27,7 @@ type Name struct {
 	Title  string // the name without number, year and tags
 	Number string // issue, volume or chapter (NormNumber; "" none)
 	Unit   string // issue, volume, chapter ("" none)
+	Volume string // the volume of an issue ("Batman Vol. 2 #3": 2; "" none)
 	Year   int
 }
 
@@ -172,6 +175,7 @@ func ParseName(name string) Name {
 	for itemIndex := range items {
 		p := items[itemIndex]
 		loc := p.re.FindStringSubmatchIndex(clean)
+
 		if p.re == numberRe {
 			// A plain number: the last one ("2000 AD 2150"); a year after
 			// an issue number is the year ("Batman 001 2016").
@@ -197,12 +201,34 @@ func ParseName(name string) Name {
 		n.Unit = p.unit
 		cut = loc[0]
 
+		// "Batman Vol. 2 #3" is issue 3 of the second volume, not volume 2.
+		if p.re == volumeRe {
+			if h := hashRe.FindStringSubmatchIndex(clean[loc[1]:]); h != nil {
+				n.Volume = n.Number
+				n.Number = NormNumber(clean[loc[1]+h[2] : loc[1]+h[3]])
+				n.Unit = "issue"
+			}
+		}
+
 		break
 	}
 
 	title := strings.Trim(spaceRe.ReplaceAllString(clean[:cut], " "), " -_.,")
 	if title == "" {
 		title = strings.Trim(spaceRe.ReplaceAllString(clean, " "), " -_.,")
+	}
+
+	// A year between title and number ("Batman 2016 001") is the year, not
+	// part of the title; a later one is ("Spider-Man 2099 001").
+	if i := strings.LastIndexByte(title, ' '); n.Number != "" && i > 0 &&
+		plainYear.MatchString(title[i+1:]) {
+		if y, _ := strconv.Atoi(title[i+1:]); y <= time.Now().Year()+1 {
+			if n.Year == 0 {
+				n.Year = y
+			}
+
+			title = strings.TrimRight(title[:i], " -_.,")
+		}
 	}
 
 	n.Title = title

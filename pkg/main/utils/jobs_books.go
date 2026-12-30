@@ -16,14 +16,20 @@ func init() {
 
 func refreshBooksWrapper(ctx context.Context, cfgp *config.MediaTypeConfig, data any) error {
 	if arr, ok := data.([]string); ok {
-		return refreshbooks(ctx, cfgp, arr)
+		return refreshbooks(ctx, cfgp, arr, false)
 	}
 
 	return nil
 }
 
 // refreshbooks refreshes book metadata by re-importing from configured providers for each ISBN-13.
-func refreshbooks(ctx context.Context, cfgp *config.MediaTypeConfig, arr []string) error {
+// force re-reads entries updated within the last hour (manual refresh).
+func refreshbooks(
+	ctx context.Context,
+	cfgp *config.MediaTypeConfig,
+	arr []string,
+	force bool,
+) error {
 	if len(arr) == 0 {
 		return nil
 	}
@@ -44,12 +50,12 @@ func refreshbooks(ctx context.Context, cfgp *config.MediaTypeConfig, arr []strin
 			continue
 		}
 
-		_, errsub := importfeed.JobImportBooks(
-			ctx, &arr[elementIndex],
-			cfgp,
-			listid,
-			false,
-		)
+		var errsub error
+		if force {
+			_, errsub = importfeed.JobRefreshBooks(ctx, &arr[elementIndex], cfgp, listid)
+		} else {
+			_, errsub = importfeed.JobImportBooks(ctx, &arr[elementIndex], cfgp, listid, false)
+		}
 		if errsub != nil {
 			err = errsub
 		}
@@ -69,6 +75,7 @@ func RefreshBook(cfgp *config.MediaTypeConfig, id *string) error {
 			"select distinct dbbooks.isbn_13 from dbbooks inner join books on books.dbbook_id = dbbooks.id where dbbooks.id = ? and dbbooks.isbn_13 != ''",
 			id,
 		),
+		true, // manual single refresh forces the metadata update
 	)
 }
 

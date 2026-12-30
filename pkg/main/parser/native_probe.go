@@ -93,11 +93,13 @@ func nativeProbe(file string) (*ffProbeJSON, error) {
 	audioTracks := 0
 	for streamIndex := range out.Streams {
 		stream := &out.Streams[streamIndex]
-		if isAudioStream(stream) {
-			audioTracks++
-			if audioTracks > 1 || stream.CodecName == "" {
-				return nil, errNativeUnsupported
-			}
+		if !isAudioStream(stream) {
+			continue
+		}
+
+		audioTracks++
+		if audioTracks > 1 || stream.CodecName == "" {
+			return nil, errNativeUnsupported
 		}
 	}
 
@@ -244,7 +246,7 @@ func readTopLevelBox(f *os.File, want string) ([]byte, error) {
 				return nil, err
 			}
 
-			size = int64(binary.BigEndian.Uint64(ext[:])) //nolint:gosec // bounded below
+			size = int64(binary.BigEndian.Uint64(ext[:])) // bounded below
 			headerLen = 16
 
 		case 0:
@@ -439,20 +441,19 @@ func mp4AudioCodec(entry mp4Box) string {
 		}
 
 	case "ipcm":
-		if config, ok := findMP4Box(
-			mp4AudioBoxes(entry.body),
-			"pcmC",
-		); ok && len(config) >= 6 &&
-			config[4] <= 1 {
-			switch config[5] {
-			case 16, 24, 32:
-				endian := "be"
-				if config[4] == 1 {
-					endian = "le"
-				}
+		config, ok := findMP4Box(mp4AudioBoxes(entry.body), "pcmC")
+		if !ok || len(config) < 6 || config[4] > 1 {
+			break
+		}
 
-				return logger.JoinStrings("pcm_s", strconv.Itoa(int(config[5])), endian)
+		switch config[5] {
+		case 16, 24, 32:
+			endian := "be"
+			if config[4] == 1 {
+				endian = "le"
 			}
+
+			return logger.JoinStrings("pcm_s", strconv.Itoa(int(config[5])), endian)
 		}
 
 	case "ac-3":
@@ -537,11 +538,13 @@ func mp4ESCodec(boxes []mp4Box) string {
 		return "mp3"
 	case 0x40:
 		audio := mp4Descriptor(decoder[13:], 5)
-		if len(audio) > 0 {
-			switch audio[0] >> 3 {
-			case 1, 2, 3, 4, 5, 6, 17, 19, 20, 23, 29:
-				return "aac"
-			}
+		if len(audio) == 0 {
+			break
+		}
+
+		switch audio[0] >> 3 {
+		case 1, 2, 3, 4, 5, 6, 17, 19, 20, 23, 29:
+			return "aac"
 		}
 	}
 

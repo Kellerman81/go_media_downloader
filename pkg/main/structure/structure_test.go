@@ -646,7 +646,11 @@ func TestComputeRootpathAudioIsAlbumFolder(t *testing.T) {
 func TestAudioRootpathKeepsAlbumNamedLikeDisc(t *testing.T) {
 	lib := t.TempDir()
 
-	names := []string{"Trance Tapes (2021)", "Nashville On The Record - Volume 2 (2015)", "Party im Blutschloss (B0C9JKXKYX)"}
+	names := []string{
+		"Trance Tapes (2021)",
+		"Nashville On The Record - Volume 2 (2015)",
+		"Party im Blutschloss (B0C9JKXKYX)",
+	}
 	for nameIndex := range names {
 		name := names[nameIndex]
 		dir := filepath.Join(lib, "Artist", name)
@@ -765,7 +769,10 @@ func TestOrganizeBookReplacesOldFile(t *testing.T) {
 		}
 
 		target := &config.PathsConfig{
-			Name: "lib", Path: lib, Replacelower: !moveReplacedList[moveReplacedIndex], MoveReplaced: moveReplacedList[moveReplacedIndex],
+			Name:                   "lib",
+			Path:                   lib,
+			Replacelower:           !moveReplacedList[moveReplacedIndex],
+			MoveReplaced:           moveReplacedList[moveReplacedIndex],
 			MoveReplacedTargetPath: filepath.Join(base, "replaced"),
 		}
 		s := &Organizer{
@@ -807,10 +814,16 @@ func TestOrganizeBookReplacesOldFile(t *testing.T) {
 			got,
 			[]string{"Dune.epub"},
 		) {
-			t.Errorf("move=%t: library = %v, want only the new book", moveReplacedList[moveReplacedIndex], got)
+			t.Errorf(
+				"move=%t: library = %v, want only the new book",
+				moveReplacedList[moveReplacedIndex],
+				got,
+			)
 		}
 
-		if moveReplacedList[moveReplacedIndex] != exists(filepath.Join(base, "replaced", "Dune", "Dune.pdf")) {
+		if moveReplacedList[moveReplacedIndex] != exists(
+			filepath.Join(base, "replaced", "Dune", "Dune.pdf"),
+		) {
 			t.Errorf("move=%t: replaced folder state wrong", moveReplacedList[moveReplacedIndex])
 		}
 
@@ -1493,7 +1506,13 @@ func TestOrganizeBookEndToEnd(t *testing.T) {
 }
 
 func TestOrganizeRejectsMissingIDs(t *testing.T) {
-	mtList := []uint{config.MediaTypeMovie, config.MediaTypeSeries, config.MediaTypeBook, config.MediaTypeAudiobook, config.MediaTypeMusic}
+	mtList := []uint{
+		config.MediaTypeMovie,
+		config.MediaTypeSeries,
+		config.MediaTypeBook,
+		config.MediaTypeAudiobook,
+		config.MediaTypeMusic,
+	}
 	for mtIndex := range mtList {
 		s := &Organizer{
 			Cfgp:          &config.MediaTypeConfig{IsType: mtList[mtIndex]},
@@ -1624,6 +1643,31 @@ func TestRuntimeMismatch(t *testing.T) {
 		t.Errorf("missing expected runtime was rejected: %v", err)
 	}
 
+	// An episode without its own runtime is compared with the series' 30
+	// minute slot: 21 minutes fit, 15 don't, and longer stays strict.
+	s.Cfgp.IsType = config.MediaTypeSeries
+	s.checks.maxRuntimeDifference = 5
+	ep := &database.ParseInfo{Runtime: 21*60 + 20, RuntimeFromSerie: true}
+
+	if _, _, wrong := s.runtimeMismatch(ep, 30, true); wrong {
+		t.Error("21 min episode of a 30 min series slot was rejected")
+	}
+
+	ep.Runtime = 15 * 60
+	if _, _, wrong := s.runtimeMismatch(ep, 30, true); !wrong {
+		t.Error("15 min episode of a 30 min series slot was accepted")
+	}
+
+	ep.Runtime = 42 * 60
+	if _, _, wrong := s.runtimeMismatch(ep, 30, true); !wrong {
+		t.Error("42 min episode of a 30 min series slot was accepted")
+	}
+
+	ep.Runtime, ep.RuntimeFromSerie = 21*60, false
+	if _, _, wrong := s.runtimeMismatch(ep, 30, true); !wrong {
+		t.Error("21 min against an episode's own 30 min runtime was accepted")
+	}
+
 	if err := s.validateRuntime(&database.ParseInfo{}, 149, true, &Organizerdata{}); err != nil {
 		t.Errorf("missing probed runtime was rejected: %v", err)
 	}
@@ -1661,19 +1705,41 @@ func TestSeriesRuntimeMetadata(t *testing.T) {
 	for tcIndex := range tcs {
 		tc := tcs[tcIndex]
 		t.Run(tc.name, func(t *testing.T) {
-			if err := database.ExecNErr("update dbserie_episodes set runtime = ? where id = 1", tc.episode); err != nil {
+			if err := database.ExecNErr(
+				"update dbserie_episodes set runtime = ? where id = 1",
+				tc.episode,
+			); err != nil {
 				t.Fatal(err)
 			}
-			if err := database.ExecNErr("update dbseries set runtime = ? where id = 1", tc.series); err != nil {
+			if err := database.ExecNErr(
+				"update dbseries set runtime = ? where id = 1",
+				tc.series,
+			); err != nil {
 				t.Fatal(err)
 			}
 
 			episode := database.ParseInfo{
-				DbserieID: 1, SerieID: 1, DbserieEpisodeID: 1, SerieEpisodeID: 1, Identifier: "S01E01",
+				DbserieID:        1,
+				SerieID:          1,
+				DbserieEpisodeID: 1,
+				SerieEpisodeID:   1,
+				Identifier:       "S01E01",
 			}
 			m := episode
 			// A missing list stops at ParseFileAdditional, after the series checks.
-			err := s.Organize(t.Context(), &Organizerdata{Listid: -1}, &m, quality, false, true)
+			file := filepath.Join(t.TempDir(), "Show.S01E01.mkv")
+			if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			err := s.Organize(
+				t.Context(),
+				&Organizerdata{Listid: -1, MediaFile: file},
+				&m,
+				quality,
+				false,
+				true,
+			)
 			if !errors.Is(err, logger.ErrListnameTemplateEmpty) {
 				t.Fatalf("organize stopped before probing: %v", err)
 			}
@@ -1844,7 +1910,14 @@ func TestTranslateNamingData(t *testing.T) {
 		}
 	}
 
-	database.SetTranslation(new("dbmovie"), new(uint(1)), new("title"), new("de"), new("Das Boot: 1/2"), "The Boat")
+	database.SetTranslation(
+		new("dbmovie"),
+		new(uint(1)),
+		new("title"),
+		new("de"),
+		new("Das Boot: 1/2"),
+		"The Boat",
+	)
 	database.SetTranslation(
 		new("dbserie"),
 		new(uint(1)),
@@ -1892,7 +1965,14 @@ func TestWrapLooseBookFiles(t *testing.T) {
 	dir := t.TempDir()
 	old := time.Now().Add(-time.Hour)
 
-	names := []string{"30 Cupcakes.epub", "30 Cupcakes.pdf", "30 Cupcakes.jpg", "readme.nfo", ".hidden.epub", "fresh.epub"}
+	names := []string{
+		"30 Cupcakes.epub",
+		"30 Cupcakes.pdf",
+		"30 Cupcakes.jpg",
+		"readme.nfo",
+		".hidden.epub",
+		"fresh.epub",
+	}
 	for nameIndex := range names {
 		name := names[nameIndex]
 		p := filepath.Join(dir, name)
@@ -1950,9 +2030,9 @@ func TestSortBookFilesBestFirst(t *testing.T) {
 	if want := []string{
 		"/b/x.epub",
 		"/b/x.azw3",
+		"/b/x.fb2",
 		"/b/x.mobi",
 		"/b/x.pdf",
-		"/b/x.fb2",
 		"/b/x.jpg",
 	}; !slices.Equal(
 		files,
@@ -1977,7 +2057,13 @@ func TestSkipDisallowedAlbum(t *testing.T) {
 		"Artist - Live SAMPLE",
 	)
 	items := []string{
-		filepath.Join(clean, "01.flac"), filepath.Join(bad, "01.flac"), filepath.Join(bad, "promo.sample.txt"), filepath.Join(named, "01.flac"),
+		filepath.Join(
+			clean,
+			"01.flac",
+		),
+		filepath.Join(bad, "01.flac"),
+		filepath.Join(bad, "promo.sample.txt"),
+		filepath.Join(named, "01.flac"),
 	}
 	for itemIndex := range items {
 		f := items[itemIndex]
@@ -2030,8 +2116,47 @@ func TestLanguageAllowed(t *testing.T) {
 
 	for i := range tests {
 		s := &Organizer{checks: pathChecks{allowedLanguages: tests[i].allowed}}
-		if got := s.languageAllowed(&database.ParseInfo{Languages: tests[i].languages}); got != tests[i].want {
+		if got := s.languageAllowed(
+			&database.ParseInfo{Languages: tests[i].languages},
+		); got != tests[i].want {
 			t.Errorf("allowed %q, languages %q: %v", tests[i].allowed, tests[i].languages, got)
 		}
+	}
+}
+
+// TestMoveMediaFileRollsBackTracks: when a track cannot be moved, the tracks
+// already moved go back to the download folder instead of staying in the
+// library without database rows.
+func TestMoveMediaFileRollsBackTracks(t *testing.T) {
+	useTestDB(t)
+
+	base := t.TempDir()
+	lib, dl := filepath.Join(base, "Music"), filepath.Join(base, "dl")
+	rel := filepath.Join(dl, "Artist-Album-WEB-FLAC")
+	first := filepath.Join(rel, "01-one.flac")
+	writeFiles(t, first)
+
+	s := albumOrganizer(lib, dl, false, false)
+	o := &Organizerdata{
+		Folder:     rel,
+		MediaFiles: []string{first, filepath.Join(rel, "02-missing.flac")},
+		Filenames:  []string{"01 - One", "02 - Missing"},
+		Foldername: filepath.Join("A", "Artist", "Album"),
+	}
+
+	if _, err := s.moveMediaFile(o); err == nil {
+		t.Fatal("moveMediaFile succeeded with a missing track")
+	}
+
+	if !exists(first) {
+		t.Error("the first track did not go back to the download folder")
+	}
+
+	if exists(filepath.Join(lib, "A", "Artist", "Album", "01 - One.flac")) {
+		t.Error("the first track stayed in the library")
+	}
+
+	if len(o.RenamedFiles) != 0 {
+		t.Errorf("RenamedFiles = %v after the rollback", o.RenamedFiles)
 	}
 }

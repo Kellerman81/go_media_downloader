@@ -38,7 +38,14 @@ func NameConvertedVideo(
 		return "", nil, errors.New("the media group has no data or data_import path")
 	}
 
-	s := NewStructure(cfgp, cfgp.DataImport[0].TemplatePath, cfgp.Data[0].TemplatePath, false, false, 0)
+	s := NewStructure(
+		cfgp,
+		cfgp.DataImport[0].TemplatePath,
+		cfgp.Data[0].TemplatePath,
+		false,
+		false,
+		0,
+	)
 	if s == nil {
 		return "", nil, errors.New("the media group's paths can't organize")
 	}

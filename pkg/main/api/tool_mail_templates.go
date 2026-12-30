@@ -114,7 +114,11 @@ func adminPageMailTemplates(c *gin.Context) {
 		notes = append(notes, ghtml.Div(
 			ghtml.Class("alert alert-info"),
 			gomponents.Text(
-				logger.JoinStrings("Links in mails use the address the web interface was last reached at (", addr, "). Behind a reverse proxy, set "),
+				logger.JoinStrings(
+					"Links in mails use the address the web interface was last reached at (",
+					addr,
+					"). Behind a reverse proxy, set ",
+				),
 			),
 			ghtml.A(ghtml.Href("/admin/config/general"), gomponents.Text("public_url")),
 			gomponents.Text(" (General) to the address people use."),
@@ -149,7 +153,11 @@ func adminPageMailTemplates(c *gin.Context) {
 				ghtml.Class("form-select form-select-sm w-auto"),
 				gomponents.Attr(
 					"onchange",
-					logger.JoinStrings("location.href='/admin/mail-templates?kind=", kind.Name, "&lang='+this.value"),
+					logger.JoinStrings(
+						"location.href='/admin/mail-templates?kind=",
+						kind.Name,
+						"&lang='+this.value",
+					),
 				),
 				gomponents.Group(mailLangOptions(langs, lang)),
 			),
@@ -173,9 +181,12 @@ func adminPageMailTemplates(c *gin.Context) {
 				ghtml.Class("form-select w-auto"),
 				gomponents.Attr(
 					"onchange",
-					logger.JoinStrings("location.href='/admin/mail-templates?kind='+this.value+'&lang='+", jsString(
-						lang,
-					)),
+					logger.JoinStrings(
+						"location.href='/admin/mail-templates?kind='+this.value+'&lang='+",
+						jsString(
+							lang,
+						),
+					),
 				),
 				gomponents.Group(mailKindOptions(kind.Name, lang)),
 			),
@@ -186,31 +197,57 @@ func adminPageMailTemplates(c *gin.Context) {
 			ghtml.Input(ghtml.Type("hidden"), ghtml.Name("lang"), ghtml.Value(lang)),
 			ghtml.Input(ghtml.Type("hidden"), ghtml.Name("csrf_token"), ghtml.Value(csrf)),
 			ghtml.Input(ghtml.Type("hidden"), ghtml.Name("mode"), ghtml.Value(mode)),
-			ghtml.Input(ghtml.Type("hidden"), ghtml.Name("visual"), ghtml.Value(string(visualJSON))),
+			ghtml.Input(
+				ghtml.Type("hidden"),
+				ghtml.Name("visual"),
+				ghtml.Value(string(visualJSON)),
+			),
 			ghtml.P(
 				ghtml.Class("small text-muted mb-2"),
 				gomponents.If(
 					custom,
 					gomponents.Text(
-						logger.JoinStrings("This template is changed (config/mail/", mailTplFile(kind.Name, lang), ")."),
+						logger.JoinStrings(
+							"This template is changed (config/mail/",
+							mailTplFile(kind.Name, lang),
+							").",
+						),
 					),
 				),
 				gomponents.If(
 					!custom,
-					gomponents.Text(logger.JoinStrings("Not changed: this is the template the language uses now (", map[bool]string{true: "the program's or the default", false: "the program's"}[lang != ""], "); saving makes it config/mail/", mailTplFile(kind.Name, lang), ".")),
+					gomponents.Text(
+						logger.JoinStrings(
+							"Not changed: this is the template the language uses now (",
+							map[bool]string{true: "the program's or the default", false: "the program's"}[lang != ""],
+							"); saving makes it config/mail/",
+							mailTplFile(kind.Name, lang),
+							".",
+						),
+					),
 				),
 			),
 			gomponents.If(canVisual, ghtml.Ul(
 				ghtml.Class("nav nav-tabs mb-3"),
 				ghtml.Li(ghtml.Class("nav-item"), ghtml.Button(
-					ghtml.Type("button"), ghtml.ID("mailTabVisual"),
-					ghtml.Class(map[bool]string{true: "nav-link active", false: "nav-link"}[mode == "visual"]),
-					ghtml.I(ghtml.Class("fa-solid fa-pen-ruler me-1")), gomponents.Text("Visual editor"),
+					ghtml.Type("button"),
+					ghtml.ID("mailTabVisual"),
+					ghtml.Class(
+						map[bool]string{true: "nav-link active", false: "nav-link"}[mode == "visual"],
+					),
+					ghtml.I(
+						ghtml.Class("fa-solid fa-pen-ruler me-1"),
+					),
+					gomponents.Text("Visual editor"),
 				)),
 				ghtml.Li(ghtml.Class("nav-item"), ghtml.Button(
-					ghtml.Type("button"), ghtml.ID("mailTabCode"),
-					ghtml.Class(map[bool]string{true: "nav-link active", false: "nav-link"}[mode == "code"]),
-					ghtml.I(ghtml.Class("fa-solid fa-code me-1")), gomponents.Text("Template code"),
+					ghtml.Type("button"),
+					ghtml.ID("mailTabCode"),
+					ghtml.Class(
+						map[bool]string{true: "nav-link active", false: "nav-link"}[mode == "code"],
+					),
+					ghtml.I(ghtml.Class("fa-solid fa-code me-1")),
+					gomponents.Text("Template code"),
 				)),
 			)),
 			gomponents.If(canVisual, ghtml.Div(
@@ -221,12 +258,19 @@ func adminPageMailTemplates(c *gin.Context) {
 				ghtml.ID("mailCodePane"),
 				gomponents.If(mode != "code", ghtml.Style("display:none")),
 				gomponents.If(visualErr != "", ghtml.Div(
-					ghtml.Class("alert alert-secondary small d-flex flex-wrap align-items-center gap-2"),
-					gomponents.Text("This template uses things the visual editor doesn't have (own functions, other HTML), so it can only be changed as code here."),
+					ghtml.Class(
+						"alert alert-secondary small d-flex flex-wrap align-items-center gap-2",
+					),
+					gomponents.Text(
+						"This template uses things the visual editor doesn't have (own functions, other HTML), so it can only be changed as code here.",
+					),
 					ghtml.Button(
-						ghtml.Type("button"), ghtml.ID("mailVisFromDefault"),
+						ghtml.Type("button"),
+						ghtml.ID("mailVisFromDefault"),
 						ghtml.Class("btn btn-sm btn-outline-primary ms-auto"),
-						gomponents.Text("Start over in the visual editor from the program's template"),
+						gomponents.Text(
+							"Start over in the visual editor from the program's template",
+						),
 					),
 				)),
 				gomponents.If(hasSubject, gomponents.Group([]gomponents.Node{
@@ -254,7 +298,12 @@ func adminPageMailTemplates(c *gin.Context) {
 				ghtml.P(
 					ghtml.Class("small text-muted mb-1"),
 					gomponents.Text(
-						logger.JoinStrings("Fields: ", kind.Fields, map[bool]string{true: "", false: " and those of the layout"}[kind.Name == providers.MailLayout], ". "),
+						logger.JoinStrings(
+							"Fields: ",
+							kind.Fields,
+							map[bool]string{true: "", false: " and those of the layout"}[kind.Name == providers.MailLayout],
+							". ",
+						),
 					),
 				),
 				ghtml.Textarea(
@@ -321,7 +370,9 @@ func adminPageMailTemplates(c *gin.Context) {
 							ghtml.Type("text"),
 							ghtml.Class("form-control"),
 							ghtml.Name("push_to"),
-							ghtml.Placeholder(logger.JoinStrings("Push a test to (", pushOption, ") ...")),
+							ghtml.Placeholder(
+								logger.JoinStrings("Push a test to (", pushOption, ") ..."),
+							),
 						),
 						mailTplButton(
 							"btn-outline-secondary",
@@ -338,7 +389,11 @@ func adminPageMailTemplates(c *gin.Context) {
 		ghtml.Div(ghtml.ID("mailTplStatus")),
 		ghtml.Div(ghtml.ID("mailTplResult")),
 		gomponents.If(canVisual, gomponents.Group([]gomponents.Node{
-			ghtml.Script(ghtml.Type("application/json"), ghtml.ID("mailVisData"), gomponents.Raw(string(editorData))),
+			ghtml.Script(
+				ghtml.Type("application/json"),
+				ghtml.ID("mailVisData"),
+				gomponents.Raw(string(editorData)),
+			),
 			ghtml.StyleEl(gomponents.Raw(mailVisualCSS)),
 			ghtml.Script(gomponents.Raw(mailVisualJS)),
 		})),
@@ -399,6 +454,7 @@ func mailLangOptions(langs []string, cur string) []gomponents.Node {
 	for langIndex := range langs {
 		l := langs[langIndex]
 		label := "English (default)"
+
 		if l != "" {
 			label = logger.JoinStrings(cmp.Or(languageNames[l], l), " (", l, ")")
 		}
@@ -502,6 +558,7 @@ func mailVisualModel(kind, src string) (any, error) {
 func mailVisualPosted(kind, visual string) (string, error) {
 	if kind == providers.MailLayout {
 		var m mailLayoutVisual
+
 		if err := json.Unmarshal([]byte(visual), &m); err != nil {
 			return "", err
 		}
@@ -510,6 +567,7 @@ func mailVisualPosted(kind, visual string) (string, error) {
 	}
 
 	var m mailVisual
+
 	if err := json.Unmarshal([]byte(visual), &m); err != nil {
 		return "", err
 	}
@@ -546,7 +604,11 @@ func HandleMailVisualImport(c *gin.Context) {
 		}
 
 		var err error
-		if src, err = providers.DefaultMailTemplate(c.PostForm("kind"), c.PostForm("lang")); err != nil {
+
+		if src, err = providers.DefaultMailTemplate(
+			c.PostForm("kind"),
+			c.PostForm("lang"),
+		); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 
 			return
@@ -557,7 +619,15 @@ func HandleMailVisualImport(c *gin.Context) {
 
 	m, err := mailVisualModel(c.PostForm("kind"), src)
 	if err != nil {
-		c.JSON(http.StatusOK, gin.H{"error": logger.JoinStrings("The visual editor can't show this template: ", err.Error())})
+		c.JSON(
+			http.StatusOK,
+			gin.H{
+				"error": logger.JoinStrings(
+					"The visual editor can't show this template: ",
+					err.Error(),
+				),
+			},
+		)
 
 		return
 	}
@@ -577,6 +647,7 @@ func mailKindOptions(cur, lang string) []gomponents.Node {
 	for itemIndex := range items {
 		k := items[itemIndex]
 		g, label := 1, k.Label
+
 		if k.Name == providers.MailLayout {
 			g = 0
 		} else if l, ok := strings.CutSuffix(label, " (to the admins)"); ok {
@@ -597,6 +668,7 @@ func mailKindOptions(cur, lang string) []gomponents.Node {
 	out := make([]gomponents.Node, 0, len(groups))
 	for groupIndex := range groups {
 		g := groups[groupIndex]
+
 		out = append(
 			out,
 			gomponents.El("optgroup", gomponents.Attr("label", g.label), gomponents.Group(g.kinds)),
@@ -687,7 +759,11 @@ func HandleMailTemplatePushTest(c *gin.Context) {
 		return
 	}
 
-	mailTplAlert(c, logger.JoinStrings("Pushed to ", to, " (the saved template, with example values)."), "success")
+	mailTplAlert(
+		c,
+		logger.JoinStrings("Pushed to ", to, " (the saved template, with example values)."),
+		"success",
+	)
 }
 
 // HandleMailTemplateTest mails an example (/admin/mail-templates/test:
@@ -706,5 +782,9 @@ func HandleMailTemplateTest(c *gin.Context) {
 		return
 	}
 
-	mailTplAlert(c, logger.JoinStrings("Sent to ", to, " (the saved template, with example values)."), "success")
+	mailTplAlert(
+		c,
+		logger.JoinStrings("Sent to ", to, " (the saved template, with example values)."),
+		"success",
+	)
 }

@@ -141,7 +141,11 @@ func trackLabel(t playTrack, n int, audio bool) string {
 	if audio && t.Codec != "" {
 		codec := strings.ToUpper(t.Codec)
 		if t.Channels > 0 {
-			codec = logger.JoinStrings(codec, " ", map[int]string{1: "mono", 2: "stereo", 6: "5.1", 8: "7.1"}[t.Channels])
+			codec = logger.JoinStrings(
+				codec,
+				" ",
+				map[int]string{1: "mono", 2: "stereo", 6: "5.1", 8: "7.1"}[t.Channels],
+			)
 		}
 
 		parts = append(parts, strings.TrimSpace(codec))
@@ -300,7 +304,10 @@ func externalSubs(video string) []extSub {
 			s.Label = strings.TrimPrefix(ext, ".")
 		}
 
-		toks := strings.FieldsFunc(strings.ToLower(rest), func(r rune) bool { return r == '.' || r == '_' || r == '-' || r == ' ' })
+		toks := strings.FieldsFunc(
+			strings.ToLower(rest),
+			func(r rune) bool { return r == '.' || r == '_' || r == '-' || r == ' ' },
+		)
 		for tokIndex := range toks {
 			tok := toks[tokIndex]
 			switch {
@@ -363,6 +370,7 @@ type playSel struct {
 	// (0: never), audio above the file's bitrate.
 	UpscaleTo  int
 	AudioAbove bool
+	Boost      float64 // of surround mixed down to stereo (0: the server's)
 
 	// Karaoke: music without the vocals (player_karaoke.go); KaraokeVideo
 	// adds a picture with the lyrics (a TV when casting).
@@ -379,9 +387,11 @@ func (s playSel) isDefault() bool { return s.Audio == 0 && s.Burn < 0 && s.BurnS
 // selFromQuery reads a= and burn= and checks them against the file.
 func selFromQuery(c *gin.Context, p playProbe) (playSel, error) {
 	s := defaultSel
-	up := playUpscaleOf(accessOf(c))
+	acc := accessOf(c)
+	up := playUpscaleOf(acc)
 
 	s.UpscaleTo, s.AudioAbove = up.Video, up.Audio
+	s.Boost = downmixBoostOf(new(accName(acc)))
 
 	if v := c.Query("a"); v != "" {
 		n, err := strconv.Atoi(v)
@@ -650,7 +660,14 @@ func convertSubs(
 
 	args = append(args, "-i", src)
 	for streamIndex := range streams {
-		args = append(args, "-map", streams[streamIndex], "-f", "srt", filepath.Join(tmp, logger.JoinStrings(strconv.Itoa(streamIndex), ".srt")))
+		args = append(
+			args,
+			"-map",
+			streams[streamIndex],
+			"-f",
+			"srt",
+			filepath.Join(tmp, logger.JoinStrings(strconv.Itoa(streamIndex), ".srt")),
+		)
 	}
 
 	// Not bound to the request: a closed player keeps the result for next time.
@@ -662,7 +679,9 @@ func convertSubs(
 	}
 
 	for streamIndex2 := range streams {
-		b, err := os.ReadFile(filepath.Join(tmp, logger.JoinStrings(strconv.Itoa(streamIndex2), ".srt")))
+		b, err := os.ReadFile(
+			filepath.Join(tmp, logger.JoinStrings(strconv.Itoa(streamIndex2), ".srt")),
+		)
 		if err != nil {
 			return err
 		}

@@ -2461,9 +2461,21 @@ window.SWAGGER_SPEC = {
                 ],
                 "responses": {
                     "200": {
-                        "description": "Removed files: covers, subtitles, temp and bytes",
+                        "description": "Removed files per kind (aged: past their folder's cache_keep_days) and the bytes freed",
                         "schema": {
-                            "type": "object"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/api.Jsondata"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/api.cacheCleanupResult"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     },
                     "401": {
@@ -2649,7 +2661,7 @@ window.SWAGGER_SPEC = {
         },
         "/api/comics": {
             "get": {
-                "description": "The comics of the database (dbcomics), paged.",
+                "description": "Returns the comics of the dbcomics table (metadata independent of lists), paginated, with the total count.",
                 "tags": [
                     "comics · data"
                 ],
@@ -2657,19 +2669,19 @@ window.SWAGGER_SPEC = {
                 "parameters": [
                     {
                         "type": "integer",
-                        "description": "Rows per page",
+                        "description": "Rows per page (default 100, max 1000)",
                         "name": "limit",
                         "in": "query"
                     },
                     {
                         "type": "integer",
-                        "description": "Page",
+                        "description": "Page number, starting at 1; only used together with limit",
                         "name": "page",
                         "in": "query"
                     },
                     {
                         "type": "string",
-                        "description": "Order by",
+                        "description": "Sort order: column names with optional asc/desc, e.g. 'id desc' or 'year desc, title'",
                         "name": "order",
                         "in": "query"
                     },
@@ -2683,9 +2695,24 @@ window.SWAGGER_SPEC = {
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "One page of rows and the total row count",
                         "schema": {
-                            "type": "object"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/api.Jsondatarows"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/database.Dbcomic"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     },
                     "401": {
@@ -2699,14 +2726,15 @@ window.SWAGGER_SPEC = {
         },
         "/api/comics/job/{job}": {
             "get": {
+                "description": "Queues the given job for every comic media group (list jobs like feeds once per enabled list) and returns how many were started. Returns immediately; the work runs in the job queue.",
                 "tags": [
                     "comics · jobs"
                 ],
-                "summary": "Run a job for all comic groups",
+                "summary": "Start a job for all comic groups",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Job",
+                        "description": "Job to start, one of: rss, data, datafull, checkmissing, checkmissingflag, checkreachedflag, structure, searchmissingfull, searchmissinginc, searchupgradefull, searchupgradeinc, searchmissingfulltitle, searchmissinginctitle, searchupgradefulltitle, searchupgradeinctitle, clearhistory, feeds, refresh, refreshinc",
                         "name": "job",
                         "in": "path",
                         "required": true
@@ -2721,15 +2749,39 @@ window.SWAGGER_SPEC = {
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "'Job \u003cjob\u003e started', or 'Nothing Done'",
                         "schema": {
-                            "type": "object"
+                            "$ref": "#/definitions/api.Jsonjobstarted"
+                        }
+                    },
+                    "400": {
+                        "description": "Job is not allowed for this media type",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonbadrequest"
                         }
                     },
                     "401": {
                         "description": "Missing or wrong apikey",
                         "schema": {
                             "$ref": "#/definitions/api.Jsonunauthorized"
+                        }
+                    },
+                    "404": {
+                        "description": "No configuration of this media type",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonnotfound"
+                        }
+                    },
+                    "409": {
+                        "description": "The job is already queued",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonconflict"
+                        }
+                    },
+                    "500": {
+                        "description": "The job could not be queued",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonservererror"
                         }
                     }
                 }
@@ -2737,21 +2789,22 @@ window.SWAGGER_SPEC = {
         },
         "/api/comics/job/{job}/{name}": {
             "get": {
+                "description": "Queues the given job for one comic media group and returns how many were started. Returns immediately; the work runs in the job queue.",
                 "tags": [
                     "comics · jobs"
                 ],
-                "summary": "Run a job for a comic group",
+                "summary": "Start a job for one comic group",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Job",
+                        "description": "Job to start, one of: rss, data, datafull, checkmissing, checkmissingflag, checkreachedflag, structure, searchmissingfull, searchmissinginc, searchupgradefull, searchupgradeinc, searchmissingfulltitle, searchmissinginctitle, searchupgradefulltitle, searchupgradeinctitle, clearhistory, feeds, refresh, refreshinc",
                         "name": "job",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "Media group name",
+                        "description": "Media group name without type prefix, e.g. EN",
                         "name": "name",
                         "in": "path",
                         "required": true
@@ -2766,9 +2819,15 @@ window.SWAGGER_SPEC = {
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "'Job \u003cjob\u003e started', or 'Nothing Done'",
                         "schema": {
-                            "type": "object"
+                            "$ref": "#/definitions/api.Jsonjobstarted"
+                        }
+                    },
+                    "400": {
+                        "description": "Job is not allowed for this media type",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonbadrequest"
                         }
                     },
                     "401": {
@@ -2776,13 +2835,31 @@ window.SWAGGER_SPEC = {
                         "schema": {
                             "$ref": "#/definitions/api.Jsonunauthorized"
                         }
+                    },
+                    "404": {
+                        "description": "Media group not found",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonnotfound"
+                        }
+                    },
+                    "409": {
+                        "description": "The job is already queued",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonconflict"
+                        }
+                    },
+                    "500": {
+                        "description": "The job could not be queued",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonservererror"
+                        }
                     }
                 }
             }
         },
         "/api/comics/list/{name}": {
             "get": {
-                "description": "The list entries (comics) of a list, paged.",
+                "description": "Returns the comic entries of one list, paginated, with the total count.",
                 "tags": [
                     "comics · data"
                 ],
@@ -2790,10 +2867,28 @@ window.SWAGGER_SPEC = {
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "List name",
+                        "description": "Name of the list (case-insensitive), as configured in the media group",
                         "name": "name",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Rows per page; without it all rows are returned",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page number, starting at 1; only used together with limit",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Sort order: column names with optional asc/desc, e.g. 'id desc' or 'year desc, title'",
+                        "name": "order",
+                        "in": "query"
                     },
                     {
                         "type": "string",
@@ -2805,9 +2900,24 @@ window.SWAGGER_SPEC = {
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "One page of rows and the total row count",
                         "schema": {
-                            "type": "object"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/api.Jsondatarows"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/database.Comic"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     },
                     "401": {
@@ -2821,15 +2931,15 @@ window.SWAGGER_SPEC = {
         },
         "/api/comics/refresh/{id}": {
             "get": {
-                "description": "Looks the series of a comic (dbcomic id) up again on Comic Vine and AniList.",
+                "description": "Queues a metadata refresh of one comic series (Comic Vine, AniList). Returns immediately; the work runs in the job queue.",
                 "tags": [
                     "comics · jobs"
                 ],
-                "summary": "Refresh a comic",
+                "summary": "Refresh the metadata of one comic",
                 "parameters": [
                     {
                         "type": "integer",
-                        "description": "dbcomic id",
+                        "description": "ID of the comic in the dbcomics table",
                         "name": "id",
                         "in": "path",
                         "required": true
@@ -2844,9 +2954,15 @@ window.SWAGGER_SPEC = {
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "Queued as a background job",
                         "schema": {
-                            "type": "object"
+                            "$ref": "#/definitions/api.Jsonstarted"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid id",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonbadrequest"
                         }
                     },
                     "401": {
@@ -2854,12 +2970,31 @@ window.SWAGGER_SPEC = {
                         "schema": {
                             "$ref": "#/definitions/api.Jsonunauthorized"
                         }
+                    },
+                    "404": {
+                        "description": "No media group has this entry",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonnotfound"
+                        }
+                    },
+                    "409": {
+                        "description": "The job is already queued",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonconflict"
+                        }
+                    },
+                    "500": {
+                        "description": "The job could not be queued",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonservererror"
+                        }
                     }
                 }
             }
         },
         "/api/comics/rss/search/list/{group}": {
             "get": {
+                "description": "Reads the indexers' RSS feeds for one comic group and returns the accepted and denied releases. Nothing is downloaded.",
                 "tags": [
                     "comics · search"
                 ],
@@ -2867,7 +3002,7 @@ window.SWAGGER_SPEC = {
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Media group name",
+                        "description": "Media group name without type prefix, e.g. EN",
                         "name": "group",
                         "in": "path",
                         "required": true
@@ -2882,15 +3017,24 @@ window.SWAGGER_SPEC = {
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "Releases the indexers returned, split into accepted and denied with the reason",
                         "schema": {
-                            "type": "object"
+                            "$ref": "#/definitions/api.Jsonresults"
                         }
+                    },
+                    "204": {
+                        "description": "Nothing Done - no media group or nothing to search (no body)"
                     },
                     "401": {
                         "description": "Missing or wrong apikey",
                         "schema": {
                             "$ref": "#/definitions/api.Jsonunauthorized"
+                        }
+                    },
+                    "404": {
+                        "description": "failed with \u003csearch error\u003e (plain JSON string)",
+                        "schema": {
+                            "type": "string"
                         }
                     }
                 }
@@ -2898,14 +3042,15 @@ window.SWAGGER_SPEC = {
         },
         "/api/comics/search/history/clear/{name}": {
             "get": {
+                "description": "Queues deleting the comic download history of a comic media group (or of one of its lists). Returns immediately; the work runs in the job queue.",
                 "tags": [
                     "comics · search"
                 ],
-                "summary": "Clear the download history of a comic group",
+                "summary": "Clear the download history of a group or list",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Media group or list name",
+                        "description": "Media group name, or the name of one of its lists (the whole group is processed)",
                         "name": "name",
                         "in": "path",
                         "required": true
@@ -2920,15 +3065,33 @@ window.SWAGGER_SPEC = {
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "Queued as a background job",
                         "schema": {
-                            "type": "object"
+                            "$ref": "#/definitions/api.Jsonstarted"
                         }
                     },
                     "401": {
                         "description": "Missing or wrong apikey",
                         "schema": {
                             "$ref": "#/definitions/api.Jsonunauthorized"
+                        }
+                    },
+                    "404": {
+                        "description": "Media group or list not found",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonnotfound"
+                        }
+                    },
+                    "409": {
+                        "description": "The job is already queued",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonconflict"
+                        }
+                    },
+                    "500": {
+                        "description": "The job could not be queued",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonservererror"
                         }
                     }
                 }
@@ -2936,14 +3099,15 @@ window.SWAGGER_SPEC = {
         },
         "/api/comics/search/history/clearid/{id}": {
             "get": {
+                "description": "Deletes all download history rows of one comic list entry, so its releases can be downloaded again. Returns the number of deleted rows.",
                 "tags": [
                     "comics · search"
                 ],
-                "summary": "Clear the download history of a comic entry",
+                "summary": "Clear the download history of a comic",
                 "parameters": [
                     {
                         "type": "integer",
-                        "description": "Comic entry id",
+                        "description": "comics (list entry) ID",
                         "name": "id",
                         "in": "path",
                         "required": true
@@ -2958,15 +3122,21 @@ window.SWAGGER_SPEC = {
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "Number of deleted history rows",
                         "schema": {
-                            "type": "object"
+                            "$ref": "#/definitions/api.Jsoncount"
                         }
                     },
                     "401": {
                         "description": "Missing or wrong apikey",
                         "schema": {
                             "$ref": "#/definitions/api.Jsonunauthorized"
+                        }
+                    },
+                    "403": {
+                        "description": "Database error",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonforbidden"
                         }
                     }
                 }
@@ -2974,6 +3144,7 @@ window.SWAGGER_SPEC = {
         },
         "/api/comics/search/list/{id}": {
             "get": {
+                "description": "Searches the indexers for one comic list entry and waits for the result: returns the accepted and denied releases with the reasons. download=true also downloads the best accepted release.",
                 "tags": [
                     "comics · search"
                 ],
@@ -2981,10 +3152,22 @@ window.SWAGGER_SPEC = {
                 "parameters": [
                     {
                         "type": "integer",
-                        "description": "Comic entry id",
+                        "description": "comics (list entry) ID",
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "true: also search by title",
+                        "name": "searchByTitle",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "true: download the best accepted release",
+                        "name": "download",
+                        "in": "query"
                     },
                     {
                         "type": "string",
@@ -2996,9 +3179,18 @@ window.SWAGGER_SPEC = {
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "Releases the indexers returned, split into accepted and denied with the reason",
                         "schema": {
-                            "type": "object"
+                            "$ref": "#/definitions/api.Jsonresults"
+                        }
+                    },
+                    "204": {
+                        "description": "Nothing Done - no media group or nothing to search (no body)"
+                    },
+                    "400": {
+                        "description": "Invalid id",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonbadrequest"
                         }
                     },
                     "401": {
@@ -3006,20 +3198,27 @@ window.SWAGGER_SPEC = {
                         "schema": {
                             "$ref": "#/definitions/api.Jsonunauthorized"
                         }
+                    },
+                    "404": {
+                        "description": "failed with \u003csearch error\u003e (plain JSON string)",
+                        "schema": {
+                            "type": "string"
+                        }
                     }
                 }
             }
         },
         "/api/comics/search/missing/{name}": {
             "get": {
+                "description": "Queues an incremental search for the missing comics of a comic group; accepted releases are downloaded. Returns immediately; the work runs in the job queue.",
                 "tags": [
                     "comics · search"
                 ],
-                "summary": "Search the missing comics of a group",
+                "summary": "Search missing comics of a group",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Media group or list name",
+                        "description": "Media group name, or the name of one of its lists (the whole group is processed)",
                         "name": "name",
                         "in": "path",
                         "required": true
@@ -3034,9 +3233,9 @@ window.SWAGGER_SPEC = {
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "Search queued; the text names the list",
                         "schema": {
-                            "type": "object"
+                            "$ref": "#/definitions/api.Jsonsearchstarted"
                         }
                     },
                     "401": {
@@ -3044,21 +3243,39 @@ window.SWAGGER_SPEC = {
                         "schema": {
                             "$ref": "#/definitions/api.Jsonunauthorized"
                         }
+                    },
+                    "404": {
+                        "description": "Media group or list not found",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonnotfound"
+                        }
+                    },
+                    "409": {
+                        "description": "The job is already queued",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonconflict"
+                        }
+                    },
+                    "500": {
+                        "description": "The job could not be queued",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonservererror"
+                        }
                     }
                 }
             }
         },
         "/api/comics/{id}": {
             "delete": {
-                "description": "Removes a list entry (comic) and its file rows; the files stay on disk.",
+                "description": "Deletes one comic list entry and its file rows. Files on disk are not touched.",
                 "tags": [
                     "comics · data"
                 ],
-                "summary": "Delete a comic entry",
+                "summary": "Remove a comic from a list",
                 "parameters": [
                     {
                         "type": "integer",
-                        "description": "Comic entry id",
+                        "description": "comics (list entry) ID",
                         "name": "id",
                         "in": "path",
                         "required": true
@@ -3073,15 +3290,21 @@ window.SWAGGER_SPEC = {
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "Deleted",
                         "schema": {
-                            "type": "object"
+                            "$ref": "#/definitions/api.Jsonsuccess"
                         }
                     },
                     "401": {
                         "description": "Missing or wrong apikey",
                         "schema": {
                             "$ref": "#/definitions/api.Jsonunauthorized"
+                        }
+                    },
+                    "500": {
+                        "description": "Deleting the files or the row failed",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonerror"
                         }
                     }
                 }
@@ -3492,8 +3715,7 @@ window.SWAGGER_SPEC = {
                                         "data": {
                                             "type": "object",
                                             "additionalProperties": {
-                                                "type": "integer",
-                                                "format": "int64"
+                                                "type": "integer"
                                             }
                                         }
                                     }
@@ -4391,10 +4613,22 @@ window.SWAGGER_SPEC = {
                             ]
                         }
                     },
+                    "400": {
+                        "description": "Unknown provider",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonbadrequest"
+                        }
+                    },
                     "401": {
                         "description": "Missing or wrong apikey",
                         "schema": {
                             "$ref": "#/definitions/api.Jsonunauthorized"
+                        }
+                    },
+                    "404": {
+                        "description": "update=1 and no metadata found",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonnotfound"
                         }
                     }
                 }
@@ -6347,6 +6581,12 @@ window.SWAGGER_SPEC = {
                             ]
                         }
                     },
+                    "400": {
+                        "description": "Media group not found",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonbadrequest"
+                        }
+                    },
                     "401": {
                         "description": "Missing or wrong apikey",
                         "schema": {
@@ -6398,6 +6638,12 @@ window.SWAGGER_SPEC = {
                                     }
                                 }
                             ]
+                        }
+                    },
+                    "400": {
+                        "description": "Media group not found",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonbadrequest"
                         }
                     },
                     "401": {
@@ -8290,7 +8536,7 @@ window.SWAGGER_SPEC = {
                         }
                     },
                     "400": {
-                        "description": "invalid tvdb id",
+                        "description": "invalid tvdb id or unknown provider",
                         "schema": {
                             "$ref": "#/definitions/api.Jsonbadrequest"
                         }
@@ -8299,6 +8545,12 @@ window.SWAGGER_SPEC = {
                         "description": "Missing or wrong apikey",
                         "schema": {
                             "$ref": "#/definitions/api.Jsonunauthorized"
+                        }
+                    },
+                    "404": {
+                        "description": "update=1 and no metadata found",
+                        "schema": {
+                            "$ref": "#/definitions/api.Jsonnotfound"
                         }
                     }
                 }
@@ -8858,7 +9110,7 @@ window.SWAGGER_SPEC = {
                         }
                     },
                     "204": {
-                        "description": "Nothing Done - no media group or nothing to search (no body)"
+                        "description": "Nothing Done - no media group or nothing found (no body)"
                     },
                     "401": {
                         "description": "Missing or wrong apikey",
@@ -8867,7 +9119,7 @@ window.SWAGGER_SPEC = {
                         }
                     },
                     "404": {
-                        "description": "Series not found",
+                        "description": "Series not found, or the search failed",
                         "schema": {
                             "$ref": "#/definitions/api.Jsonnotfound"
                         }
@@ -10291,6 +10543,27 @@ window.SWAGGER_SPEC = {
                 }
             }
         },
+        "api.cacheCleanupResult": {
+            "type": "object",
+            "properties": {
+                "aged": {
+                    "description": "files past their folder's cache_keep_days",
+                    "type": "integer"
+                },
+                "bytes": {
+                    "type": "integer"
+                },
+                "covers": {
+                    "type": "integer"
+                },
+                "subtitles": {
+                    "type": "integer"
+                },
+                "temp": {
+                    "type": "integer"
+                }
+            }
+        },
         "apiexternal_v2.Nzb": {
             "type": "object",
             "properties": {
@@ -10892,6 +11165,14 @@ window.SWAGGER_SPEC = {
                         "type": "string"
                     }
                 },
+                "MusicAnalysis": {
+                    "description": "MusicAnalysis has the job Analyze Music listen to the songs - default: false",
+                    "type": "boolean"
+                },
+                "MusicAnalysisWorkers": {
+                    "description": "MusicAnalysisWorkers is how many songs are analysed at once - default: 2",
+                    "type": "integer"
+                },
                 "MusicBrainzLimiterCalls": {
                     "description": "MusicBrainzLimiterCalls defines calls limit for MusicBrainz API in defined seconds - default: 1",
                     "type": "integer"
@@ -10904,8 +11185,7 @@ window.SWAGGER_SPEC = {
                     "description": "MusicMetaSourcePenalties adds a fixed distance penalty for candidates from specific\nmetadata providers. Keys are provider names (e.g. \"discogs\", \"lastfm\"), values are\npenalty amounts added to albumDistanceWithTracks before recommendation is evaluated.\nA positive value makes a provider's candidates harder to match; use 0.0 to disable.\nExample: {\"discogs\": 0.1} adds 0.10 to every Discogs candidate's distance score.",
                     "type": "object",
                     "additionalProperties": {
-                        "type": "number",
-                        "format": "float64"
+                        "type": "number"
                     }
                 },
                 "MusicMetaSourcePriority": {
@@ -13416,6 +13696,10 @@ window.SWAGGER_SPEC = {
                     "description": "CronMovieCollections is the cron schedule for the monitored collections check",
                     "type": "string"
                 },
+                "CronMusicAnalysis": {
+                    "description": "CronMusicAnalysis is the cron schedule of the Analyze Music job",
+                    "type": "string"
+                },
                 "CronPhotoScan": {
                     "description": "CronPhotoScan is the cron schedule of the Scan Photos job",
                     "type": "string"
@@ -13604,6 +13888,10 @@ window.SWAGGER_SPEC = {
                     "description": "IntervalMovieCollections is the interval for adding new movies of monitored collections",
                     "type": "string"
                 },
+                "IntervalMusicAnalysis": {
+                    "description": "IntervalMusicAnalysis is the interval of the Analyze Music job",
+                    "type": "string"
+                },
                 "IntervalPhotoScan": {
                     "description": "IntervalPhotoScan is the interval of the Scan Photos job",
                     "type": "string"
@@ -13759,6 +14047,50 @@ window.SWAGGER_SPEC = {
                     "type": "string"
                 },
                 "DbbookID": {
+                    "type": "integer"
+                },
+                "DontSearch": {
+                    "type": "boolean"
+                },
+                "DontUpgrade": {
+                    "type": "boolean"
+                },
+                "ID": {
+                    "type": "integer"
+                },
+                "Lastscan": {
+                    "type": "string"
+                },
+                "Listname": {
+                    "type": "string"
+                },
+                "Missing": {
+                    "type": "boolean"
+                },
+                "QualityProfile": {
+                    "type": "string"
+                },
+                "QualityReached": {
+                    "type": "boolean"
+                },
+                "Rootpath": {
+                    "type": "string"
+                },
+                "UpdatedAt": {
+                    "type": "string"
+                }
+            }
+        },
+        "database.Comic": {
+            "type": "object",
+            "properties": {
+                "Blacklisted": {
+                    "type": "boolean"
+                },
+                "CreatedAt": {
+                    "type": "string"
+                },
+                "DbcomicID": {
                     "type": "integer"
                 },
                 "DontSearch": {
@@ -14055,6 +14387,80 @@ window.SWAGGER_SPEC = {
                     "type": "string"
                 },
                 "Title": {
+                    "type": "string"
+                },
+                "UpdatedAt": {
+                    "type": "string"
+                },
+                "Year": {
+                    "type": "integer"
+                },
+                "publish_date": {
+                    "type": "string"
+                }
+            }
+        },
+        "database.Dbcomic": {
+            "type": "object",
+            "properties": {
+                "AgeMin": {
+                    "type": "integer"
+                },
+                "AnilistID": {
+                    "type": "string"
+                },
+                "AverageRating": {
+                    "type": "number"
+                },
+                "ComicvineID": {
+                    "type": "string"
+                },
+                "ComicvineVolumeID": {
+                    "type": "string"
+                },
+                "CoverURL": {
+                    "type": "string"
+                },
+                "CreatedAt": {
+                    "type": "string"
+                },
+                "Description": {
+                    "type": "string"
+                },
+                "Genres": {
+                    "type": "string"
+                },
+                "ID": {
+                    "type": "integer"
+                },
+                "Kind": {
+                    "type": "string"
+                },
+                "Language": {
+                    "type": "string"
+                },
+                "Number": {
+                    "type": "string"
+                },
+                "OriginalTitle": {
+                    "type": "string"
+                },
+                "PageCount": {
+                    "type": "integer"
+                },
+                "Publisher": {
+                    "type": "string"
+                },
+                "SeriesName": {
+                    "type": "string"
+                },
+                "Slug": {
+                    "type": "string"
+                },
+                "Title": {
+                    "type": "string"
+                },
+                "Unit": {
                     "type": "string"
                 },
                 "UpdatedAt": {
@@ -15258,8 +15664,7 @@ window.SWAGGER_SPEC = {
                     "type": "string"
                 },
                 "ID": {
-                    "type": "integer",
-                    "format": "int32"
+                    "type": "integer"
                 },
                 "Name": {
                     "type": "string"
@@ -15268,8 +15673,7 @@ window.SWAGGER_SPEC = {
                     "type": "string"
                 },
                 "SchedulerID": {
-                    "type": "integer",
-                    "format": "int32"
+                    "type": "integer"
                 },
                 "Started": {
                     "type": "string"
@@ -15289,8 +15693,7 @@ window.SWAGGER_SPEC = {
                     "type": "string"
                 },
                 "ID": {
-                    "type": "integer",
-                    "format": "int32"
+                    "type": "integer"
                 },
                 "Interval": {
                     "type": "string"
@@ -15303,8 +15706,7 @@ window.SWAGGER_SPEC = {
                     "type": "string"
                 },
                 "JobID": {
-                    "type": "integer",
-                    "format": "int32"
+                    "type": "integer"
                 },
                 "JobName": {
                     "type": "string"

@@ -314,7 +314,11 @@ func TestPictureGameSchedules(t *testing.T) {
 	for itemIndex := range items {
 		if items[itemIndex].jobname == "PrecacheMediaFiles" &&
 			(items[itemIndex].interval != "" || items[itemIndex].cron != "0 3 * * *") {
-			t.Errorf("PrecacheMediaFiles: interval %q cron %q, want the cron", items[itemIndex].interval, items[itemIndex].cron)
+			t.Errorf(
+				"PrecacheMediaFiles: interval %q cron %q, want the cron",
+				items[itemIndex].interval,
+				items[itemIndex].cron,
+			)
 		}
 	}
 }

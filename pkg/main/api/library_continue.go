@@ -43,10 +43,16 @@ func libWatchedMark(kind string, fileID uint, watched map[uint]float64) gomponen
 		html.Type("button"),
 		html.Class("btn btn-sm btn-outline-secondary py-0 me-1"),
 		html.Title(mark),
-		gomponents.Attr("onclick", logger.JoinStrings("libWatched(", jsString(kind), ", ", id, ", true, this)")),
+		gomponents.Attr(
+			"onclick",
+			logger.JoinStrings("libWatched(", jsString(kind), ", ", id, ", true, this)"),
+		),
 		gomponents.If(
 			c > 0.02,
-			html.Span(html.Class("small"), gomponents.Text(logger.JoinStrings(strconv.Itoa(int(c*100)), "%"))),
+			html.Span(
+				html.Class("small"),
+				gomponents.Text(logger.JoinStrings(strconv.Itoa(int(c*100)), "%")),
+			),
 		),
 		gomponents.If(c <= 0.02, html.I(html.Class("fa-regular fa-eye"))),
 	)
@@ -116,6 +122,7 @@ func HandleLibraryWatched(c *gin.Context) {
 	for idIndex := range ids {
 		s := ids[idIndex]
 		id, err := strconv.ParseUint(s, 10, 64)
+
 		if err != nil || !accessOf(c).allowsFile(k, &id) {
 			c.JSON(http.StatusNotFound, gin.H{"error": t("file not found")})
 
@@ -241,20 +248,41 @@ func libContinueRow(user *string, g *libGroup) gomponents.Node {
 			html.Title(label),
 			gomponents.Attr(
 				"onclick",
-				logger.JoinStrings("libContinue(", jsString(kind), ", ", strconv.FormatUint(uint64(it.FileID), 10), ", ", strconv.FormatUint(
-					uint64(it.EntryID),
-					10,
-				), ", ", jsString(label), ", ", jsString(it.Title), ", ", jsString(cover), ")"),
+				logger.JoinStrings(
+					"libContinue(",
+					jsString(kind),
+					", ",
+					strconv.FormatUint(uint64(it.FileID), 10),
+					", ",
+					strconv.FormatUint(
+						uint64(it.EntryID),
+						10,
+					),
+					", ",
+					jsString(label),
+					", ",
+					jsString(it.Title),
+					", ",
+					jsString(cover),
+					")",
+				),
 			),
 			html.Div(
 				html.Class(
-					logger.JoinStrings("lib-cover", map[bool]string{true: " lib-continue-square"}[g.Kind.Square]),
+					logger.JoinStrings(
+						"lib-cover",
+						map[bool]string{true: " lib-continue-square"}[g.Kind.Square],
+					),
 				),
 				html.Img(html.Src(cover), html.Alt(""), gomponents.Attr("loading", "lazy")),
 				libContinueDrop("continue", g.Kind.Type, uint64(it.EntryID), t("Don’t continue")),
 				html.Div(
 					html.Class("lib-continue-bar"),
-					html.Div(html.Style(logger.JoinStrings("width:", strconv.Itoa(int(it.Progress*100)), "%"))),
+					html.Div(
+						html.Style(
+							logger.JoinStrings("width:", strconv.Itoa(int(it.Progress*100)), "%"),
+						),
+					),
 				),
 			),
 			html.Div(html.Class("lib-title text-truncate"), gomponents.Text(it.Title)),
@@ -296,7 +324,15 @@ func libContinueDrop(row, typ string, entryID uint64, title string) gomponents.N
 		html.Aria("label", title),
 		gomponents.Attr(
 			"onclick",
-			logger.JoinStrings("event.stopPropagation(); libContinueDrop(this, ", jsString(row), ", ", jsString(typ), ", ", strconv.FormatUint(entryID, 10), ")"),
+			logger.JoinStrings(
+				"event.stopPropagation(); libContinueDrop(this, ",
+				jsString(row),
+				", ",
+				jsString(typ),
+				", ",
+				strconv.FormatUint(entryID, 10),
+				")",
+			),
 		),
 		html.I(html.Class("fa-solid fa-xmark")),
 	)
@@ -370,10 +406,14 @@ func nextEpisodes(
 	for sidIndex := range series {
 		rows, _ := jfRows(k, jfQuery{
 			Groups: groups,
-			Cond: logger.JoinStrings(" AND x.parent_id = ? AND x.pidx > 0 AND (x.pidx * 10000 + x.idx) > COALESCE((SELECT max(CAST(de.season AS INTEGER) * 10000 + "+
-				"CAST(de.episode AS INTEGER)) FROM play_history h INNER JOIN serie_episode_files f ON f.id = h.file_id "+
-				"INNER JOIN dbserie_episodes de ON de.id = f.dbserie_episode_id WHERE h.username = ? AND h.kind = 'episode' "+
-				"AND h.completion >= ", w, " AND f.serie_id = ? AND CAST(de.season AS INTEGER) > 0), 0)"),
+			Cond: logger.JoinStrings(
+				" AND x.parent_id = ? AND x.pidx > 0 AND (x.pidx * 10000 + x.idx) > COALESCE((SELECT max(CAST(de.season AS INTEGER) * 10000 + "+
+					"CAST(de.episode AS INTEGER)) FROM play_history h INNER JOIN serie_episode_files f ON f.id = h.file_id "+
+					"INNER JOIN dbserie_episodes de ON de.id = f.dbserie_episode_id WHERE h.username = ? AND h.kind = 'episode' "+
+					"AND h.completion >= ",
+				w,
+				" AND f.serie_id = ? AND CAST(de.season AS INTEGER) > 0), 0)",
+			),
 			Args:    []any{series[sidIndex], *user, series[sidIndex]},
 			Order:   "x.pidx, x.idx",
 			Limit:   1,
@@ -420,10 +460,22 @@ func libNextUpRow(user *string, lang string, g *libGroup) gomponents.Node {
 			html.Title(label),
 			gomponents.Attr(
 				"onclick",
-				logger.JoinStrings("libContinue('episode', ", strconv.FormatUint(r.FileID, 10), ", ", strconv.FormatUint(
-					r.ParentID,
-					10,
-				), ", ", jsString(label), ", ", jsString(it.SeriesName), ", ", jsString(cover), ")"),
+				logger.JoinStrings(
+					"libContinue('episode', ",
+					strconv.FormatUint(r.FileID, 10),
+					", ",
+					strconv.FormatUint(
+						r.ParentID,
+						10,
+					),
+					", ",
+					jsString(label),
+					", ",
+					jsString(it.SeriesName),
+					", ",
+					jsString(cover),
+					")",
+				),
 			),
 			html.Div(html.Class("lib-cover"),
 				html.Img(html.Src(cover), html.Alt(""), gomponents.Attr("loading", "lazy")),

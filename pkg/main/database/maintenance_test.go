@@ -163,7 +163,13 @@ func TestRunConsistencyCheck(t *testing.T) {
 			}
 
 			if !maps.Equal(res.Counts, want[c.Key]) {
-				t.Errorf("%s repair=%v: counts %v, want %v", c.Key, repairList[repairIndex], res.Counts, want[c.Key])
+				t.Errorf(
+					"%s repair=%v: counts %v, want %v",
+					c.Key,
+					repairList[repairIndex],
+					res.Counts,
+					want[c.Key],
+				)
 			}
 
 			if !repairList[repairIndex] && res.Total() > 0 && len(res.Samples) == 0 {

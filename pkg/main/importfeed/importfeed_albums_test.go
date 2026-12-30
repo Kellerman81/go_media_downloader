@@ -456,7 +456,8 @@ func TestImportAlbumsByArtistThroughMock(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.Title != "Placeholder Sessions" || got.Group != "77000000-0000-4000-8000-000000000003" ||
+		if got.Title != "Placeholder Sessions" ||
+			got.Group != "77000000-0000-4000-8000-000000000003" ||
 			got.Tracks != 3 ||
 			got.Runtime != 645000 ||
 			got.Year != 2019 {

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"runtime"
 	"runtime/debug"
+	"strconv"
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
@@ -152,7 +153,7 @@ func HandleDebugStats(c *gin.Context) {
 			html.P(
 				html.Class("card-text text-muted mb-3"),
 				gomponents.Text(
-					fmt.Sprintf("Generated at: %s", time.Now().Format("2006-01-02 15:04:05")),
+					"Generated at: "+time.Now().Format("2006-01-02 15:04:05"),
 				),
 			),
 
@@ -184,11 +185,11 @@ func HandleDebugStats(c *gin.Context) {
 							),
 							html.Tr(
 								html.Td(html.Strong(gomponents.Text("CPU Count:"))),
-								html.Td(gomponents.Text(fmt.Sprintf("%d", runtime.NumCPU()))),
+								html.Td(gomponents.Text(strconv.Itoa(runtime.NumCPU()))),
 							),
 							html.Tr(
 								html.Td(html.Strong(gomponents.Text("Goroutines:"))),
-								html.Td(gomponents.Text(fmt.Sprintf("%d", runtime.NumGoroutine()))),
+								html.Td(gomponents.Text(strconv.Itoa(runtime.NumGoroutine()))),
 							),
 							html.Tr(
 								html.Td(html.Strong(gomponents.Text("Go Version:"))),
@@ -231,15 +232,15 @@ func HandleDebugStats(c *gin.Context) {
 							),
 							html.Tr(
 								html.Td(html.Strong(gomponents.Text("Lookups:"))),
-								html.Td(gomponents.Text(fmt.Sprintf("%d", mem.Lookups))),
+								html.Td(gomponents.Text(strconv.FormatUint(mem.Lookups, 10))),
 							),
 							html.Tr(
 								html.Td(html.Strong(gomponents.Text("Malloc Count:"))),
-								html.Td(gomponents.Text(fmt.Sprintf("%d", mem.Mallocs))),
+								html.Td(gomponents.Text(strconv.FormatUint(mem.Mallocs, 10))),
 							),
 							html.Tr(
 								html.Td(html.Strong(gomponents.Text("Free Count:"))),
-								html.Td(gomponents.Text(fmt.Sprintf("%d", mem.Frees))),
+								html.Td(gomponents.Text(strconv.FormatUint(mem.Frees, 10))),
 							),
 							html.Tr(
 								html.Td(html.Strong(gomponents.Text("Heap Allocated:"))),
@@ -251,7 +252,7 @@ func HandleDebugStats(c *gin.Context) {
 							),
 							html.Tr(
 								html.Td(html.Strong(gomponents.Text("Heap Objects:"))),
-								html.Td(gomponents.Text(fmt.Sprintf("%d", mem.HeapObjects))),
+								html.Td(gomponents.Text(strconv.FormatUint(mem.HeapObjects, 10))),
 							),
 						),
 					),
@@ -278,7 +279,7 @@ func HandleDebugStats(c *gin.Context) {
 						html.TBody(
 							html.Tr(
 								html.Td(html.Strong(gomponents.Text("GC Cycles:"))),
-								html.Td(gomponents.Text(fmt.Sprintf("%d", gc.NumGC))),
+								html.Td(gomponents.Text(strconv.FormatInt(gc.NumGC, 10))),
 							),
 							html.Tr(
 								html.Td(html.Strong(gomponents.Text("Last GC:"))),
@@ -402,7 +403,7 @@ func formatBytes(bytes uint64) string {
 // workerStatsRow renders one table row of worker-pool statistics.
 func workerStatsRow(label string, w worker.StatsDetail) gomponents.Node {
 	cell := func(v uint64) gomponents.Node {
-		return html.Td(gomponents.Text(fmt.Sprintf("%d", v)))
+		return html.Td(gomponents.Text(strconv.FormatUint(v, 10)))
 	}
 
 	return html.Tr(

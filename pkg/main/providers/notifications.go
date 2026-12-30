@@ -403,6 +403,7 @@ func CheckNotificationFields(cfg *config.NotificationConfig) error {
 
 	required := t.required(cfg)
 	fields := slices.Sorted(maps.Keys(required))
+
 	for fieldIndex := range fields {
 		field := fields[fieldIndex]
 		if required[field] == "" {
@@ -491,7 +492,11 @@ func SendNotification(cfg *config.NotificationConfig, message, title string) err
 	return sendNotification(cfg, message, title, nil)
 }
 
-func sendNotification(cfg *config.NotificationConfig, message, title string, options map[string]string) error {
+func sendNotification(
+	cfg *config.NotificationConfig,
+	message, title string,
+	options map[string]string,
+) error {
 	if !IsSentNotification(cfg.NotificationType) {
 		return fmt.Errorf(
 			"notification type %q: %w",

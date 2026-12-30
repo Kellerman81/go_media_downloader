@@ -58,7 +58,7 @@ func AddShareLink(s *ShareLink) error {
 		&s.Selection,
 	)
 	if err == nil {
-		s.ID = uint(id) //nolint:gosec // row ids are positive
+		s.ID = uint(id) // row ids are positive
 	}
 
 	return err

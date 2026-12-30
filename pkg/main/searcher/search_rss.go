@@ -392,9 +392,13 @@ func rssAiredBefore(cfgp *config.MediaTypeConfig) string {
 		return ""
 	}
 
-	return logger.JoinStrings(" and (dbserie_episodes.first_aired < date('now','localtime','", strconv.Itoa(
-		cfgp.Data[0].CfgPath.MissingScanReleaseDatePre,
-	), " days') or dbserie_episodes.first_aired is null)")
+	return logger.JoinStrings(
+		" and (dbserie_episodes.first_aired < date('now','localtime','",
+		strconv.Itoa(
+			cfgp.Data[0].CfgPath.MissingScanReleaseDatePre,
+		),
+		" days') or dbserie_episodes.first_aired is null)",
+	)
 }
 
 // SearchSeriesRSSSeasons searches the RSS feeds for the seasons with missing

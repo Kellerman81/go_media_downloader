@@ -134,3 +134,34 @@ func TestScanConvertsUploads(t *testing.T) {
 		t.Error("converted file not stored")
 	}
 }
+
+// TestConvertImageKeepsDamaged: a damaged picture isn't replaced by its small
+// EXIF preview.
+func TestConvertImageKeepsDamaged(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("no ffmpeg")
+	}
+
+	preview, err := os.ReadFile("testdata/sample.jpg")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(preview) > 60000 {
+		t.Fatal("sample too big for an EXIF preview")
+	}
+
+	path := filepath.Join(t.TempDir(), "bad.jpg")
+	if err := os.WriteFile(path, damagedJPEG(t, preview), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	tpl := &convert.Template{Name: "webp", Kind: convert.KindImage, Ext: ".webp", Args: []string{"-c:v", "libwebp"}}
+	if out, err := ConvertImage(context.Background(), path, tpl, ""); err == nil {
+		t.Errorf("converted to %s", out)
+	}
+
+	if !Made(path) {
+		t.Error("the original is gone")
+	}
+}

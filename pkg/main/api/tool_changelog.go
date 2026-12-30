@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -94,8 +95,18 @@ func fetchChangelog(ctx context.Context, page int) ([]ghCommit, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
-		logger.JoinStrings(changelogURL, "?per_page=", strconv.Itoa(changelogPerPage), "&page=", strconv.Itoa(page)), nil)
+	req, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodGet,
+		logger.JoinStrings(
+			changelogURL,
+			"?per_page=",
+			strconv.Itoa(changelogPerPage),
+			"&page=",
+			strconv.Itoa(page),
+		),
+		nil,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -352,7 +363,7 @@ func renderCommitList(
 	)
 
 	flush := func() {
-		if len(items) <= 0 {
+		if len(items) == 0 {
 			return
 		}
 
@@ -389,7 +400,12 @@ func renderCommitList(
 		items = append(
 			items,
 			html.Li(
-				html.Class(logger.JoinStrings("list-group-item", map[bool]string{false: " bg-body-tertiary"}[included])),
+				html.Class(
+					logger.JoinStrings(
+						"list-group-item",
+						map[bool]string{false: " bg-body-tertiary"}[included],
+					),
+				),
 				html.Div(
 					html.Class("d-flex flex-wrap align-items-baseline gap-2"),
 					html.A(
@@ -400,7 +416,12 @@ func renderCommitList(
 						gomponents.Text(short),
 					),
 					html.Span(
-						html.Class(logger.JoinStrings("fw-semibold", map[bool]string{false: " text-muted"}[included])),
+						html.Class(
+							logger.JoinStrings(
+								"fw-semibold",
+								map[bool]string{false: " text-muted"}[included],
+							),
+						),
 						gomponents.Text(title),
 					),
 					gomponents.If(
@@ -417,8 +438,12 @@ func renderCommitList(
 					html.Span(
 						html.Class("ms-auto small text-muted"),
 						gomponents.Text(
-							logger.JoinStrings(c.Commit.Author.Name, " · ", c.Commit.Committer.Date.Local().
-								Format("15:04")),
+							logger.JoinStrings(
+								c.Commit.Author.Name,
+								" · ",
+								c.Commit.Committer.Date.Local().
+									Format("15:04"),
+							),
 						),
 					),
 				),
@@ -443,6 +468,7 @@ func renderCommitList(
 
 	hidden := 0
 	nList := sizes[days:]
+
 	for nIndex := range nList {
 		hidden += nList[nIndex]
 	}
@@ -495,7 +521,18 @@ func renderChangelogPager(page, count int) gomponents.Node {
 	)
 }
 
-// buildSummary is the build in one line: version, short commit, date.
+// releaseVersion reports a version that names its commit by itself: a tag
+// (v0.6.3), not one with commits after it (v0.6.1+5) or without a tag.
+func releaseVersion(v string) bool {
+	return len(v) > 1 && v[0] == 'v' && v[1] >= '0' && v[1] <= '9' &&
+		!strings.Contains(v, "+") && !describedRe.MatchString(v)
+}
+
+// describedRe is the end git describe gives a version after its tag.
+var describedRe = regexp.MustCompile(`-\d+-g[0-9a-f]+$`)
+
+// buildSummary is the build in one line: version, short commit (unless the
+// version says it), date.
 func buildSummary() string {
 	parts := make([]string, 0, 3)
 
@@ -504,7 +541,10 @@ func buildSummary() string {
 	}
 
 	if h := strings.TrimSpace(buildHash); knownHash(h) {
-		parts = append(parts, h[:min(len(h), 7)])
+		h = h[:min(len(h), 7)]
+		if v := strings.TrimSpace(buildVersion); !releaseVersion(v) && !strings.Contains(v, h) {
+			parts = append(parts, h)
+		}
 	}
 
 	if d := strings.TrimSpace(buildDate); d != "" {

@@ -12,7 +12,7 @@ import (
 // providerPackageKinds are the provider log kinds of the provider packages
 // (apiexternal_v2/providers/<name>); the rest log as "other" (indexers,
 // media servers, list sources, ...).
-var providerPackageKinds = map[string]string{}
+var providerPackageKinds = make(map[string]string)
 
 func init() {
 	for kind, names := range map[string]string{
@@ -27,6 +27,7 @@ func init() {
 		items := strings.Fields(names)
 		for itemIndex := range items {
 			name := items[itemIndex]
+
 			providerPackageKinds[name] = kind
 		}
 	}

@@ -22,7 +22,9 @@ func TestAdminReset(t *testing.T) {
 
 	key := webPassword()
 	// Later tests sign in with the default password: no key.
-	t.Cleanup(func() { config.GetSettingsGeneral().WebAPIKey = ""; loginLimiter.reset("192.0.2.9") })
+	t.Cleanup(
+		func() { config.GetSettingsGeneral().WebAPIKey = ""; loginLimiter.reset("192.0.2.9") },
+	)
 
 	if _, ok := checkUserPassword(DefaultUsername, key); !ok {
 		t.Fatal("built-in login without an admin account")
@@ -32,7 +34,10 @@ func TestAdminReset(t *testing.T) {
 		t.Fatal("no remember key for the built-in login")
 	}
 
-	if err := database.InsertUser(&database.User{Username: "anna", Role: database.RoleUser, MediaGroups: "movie_EN"}, "Anna-Pass-1234"); err != nil {
+	if err := database.InsertUser(
+		&database.User{Username: "anna", Role: database.RoleUser, MediaGroups: "movie_EN"},
+		"Anna-Pass-1234",
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -54,12 +59,27 @@ func TestAdminReset(t *testing.T) {
 
 	b := &tfClient{t: t, r: r, cookies: map[string]string{}}
 	reset := func(key, name string) *httptestResult {
-		w := b.form("/login/admin-reset", url.Values{"key": {key}, "username": {name}, "password": {"New-Chief-456"}, "confirm": {"New-Chief-456"}})
+		w := b.form(
+			"/login/admin-reset",
+			url.Values{
+				"key":      {key},
+				"username": {name},
+				"password": {"New-Chief-456"},
+				"confirm":  {"New-Chief-456"},
+			},
+		)
 
 		return &httptestResult{code: w.Code, loc: w.Header().Get("Location"), body: w.Body.String()}
 	}
 
-	if w := b.do(http.MethodGet, "/login/admin-reset", "", "", nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `name="key"`) {
+	if w := b.do(
+		http.MethodGet,
+		"/login/admin-reset",
+		"",
+		"",
+		nil,
+	); w.Code != http.StatusOK ||
+		!strings.Contains(w.Body.String(), `name="key"`) {
 		t.Fatalf("page: %d", w.Code)
 	}
 

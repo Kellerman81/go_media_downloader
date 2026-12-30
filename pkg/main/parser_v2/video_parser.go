@@ -119,9 +119,11 @@ const (
 	// Tokens must be whole words (delimited by a separator or string boundary) so
 	// short source tags like "nf"/"ts"/"cam" can't match inside a title word
 	// (for example "nf" inside the word "Unforgettable").
-	reVideoQuality     = `(?i)(?:^|[\s._-])(blu[\s-]?ray|bdrip|brrip|web[\s-]?dl|web[\s-]?rip|webrip|web|hdtv|dvd[\s-]?rip|dvd[\s-]?scr|hdcam|hdrip|hd[\s-]?ts|tele[\s-]?sync|ts|cam|r5|ppv[\s-]?rip|pdtv|dsr|sat[\s-]?rip|vod[\s-]?rip|amazon|amzn|nf|netflix|dsnp|disney\+?|hmax|hulu|atvp|atv\+?|pcok|peacock|hbo[\s-]?max|itunes)(?:[\s._-]|$)`
-	reVideoCodec       = `(?i)(x264|x\.264|h\.?264|avc|x265|x\.265|h\.?265|hevc|xvid|divx|av1|mpeg[\s-]?2|vc[\s-]?1)`
-	reVideoAudio       = `(?i)(dts[\s-]?hd[\s-]?ma|dts[\s-]?hd|dts[\s-]?x|dts|dolby[\s-]?atmos|atmos|truehd|ddp?\+?|dd[\s-]?5\.1|dd|ac[\s-]?3|eac[\s-]?3|aac[\s-]?2\.0|aac|flac|mp3|lpcm|pcm|opus|vorbis)`
+	reVideoQuality = `(?i)(?:^|[\s._-])(blu[\s-]?ray|bdrip|brrip|web[\s-]?dl|web[\s-]?rip|webrip|web|hdtv|dvd[\s-]?rip|dvd[\s-]?scr|hdcam|hdrip|hd[\s-]?ts|tele[\s-]?sync|ts|cam|r5|ppv[\s-]?rip|pdtv|dsr|sat[\s-]?rip|vod[\s-]?rip|amazon|amzn|nf|netflix|dsnp|disney\+?|hmax|hulu|atvp|atv\+?|pcok|peacock|hbo[\s-]?max|itunes)(?:[\s._-]|$)`
+	// Whole tokens like reVideoQuality ("DD" is not taken from "Addams", "AVC"
+	// not from a title word); audio may carry its channels ("DDP5.1").
+	reVideoCodec       = `(?i)(?:^|[\s._\-\[\(])(x264|x\.264|h\.?264|avc|x265|x\.265|h\.?265|hevc|xvid|divx|av1|mpeg[\s-]?2|vc[\s-]?1)(?:[\s._\-\]\)]|$)`
+	reVideoAudio       = `(?i)(?:^|[\s._\-\[\(])(dts[\s-]?hd[\s-]?ma|dts[\s-]?hd|dts[\s-]?x|dts|dolby[\s-]?atmos|atmos|truehd|ddp?\+?|dd[\s-]?5\.1|dd|eac[\s-]?3|ac[\s-]?3|aac[\s-]?2\.0|aac|flac|mp3|lpcm|pcm|opus|vorbis)(?:\d\.\d)?(?:[\s._\-\]\)]|$)`
 	reVideoGroup       = `(?:-|\[)([a-zA-Z0-9]+)(?:\])?$`
 	reVideoExtended    = `(?i)(?:[\[\(\s]|\.)(extended|uncut|unrated|directors?[\s._-]?cut|theatrical)(?:[\]\)\s]|\.)`
 	reVideoProper      = `(?i)(?:[\[\(\s]|\.)(proper|real)(?:[\]\)\s]|\.)`
@@ -430,6 +432,24 @@ func parseAudiobookFileToParseInfo(
 	}
 
 	m.AudioBitrate = result.Bitrate
+	m.AudioSampleRate = result.SampleRate
+
+	// A release name has no extension; its format is a tag ("[M4B]", "MP3").
+	m.AudioFormat = result.Format
+	if m.AudioFormat == "" {
+		m.AudioFormat = audioFormatTag(filename)
+	}
+}
+
+// audioFormatTag returns the first audio format named as a word in name,
+// lower case, or "".
+func audioFormatTag(name string) string {
+	loc := database.GetCachedRegexp(reAudioFormatTag).FindStringSubmatchIndex(name)
+	if len(loc) < 4 {
+		return ""
+	}
+
+	return strings.ToLower(name[loc[2]:loc[3]])
 }
 
 // extractASINFromPath attempts to extract ASIN from an audiobook folder path.
@@ -553,7 +573,7 @@ func parseComicFileToParseInfo(path string, usepath bool, listid int, m *databas
 	m.Title = comics.ComicTitle(n.Title, n.Number, n.Unit)
 
 	if n.Year > 0 {
-		m.Year = uint16(n.Year) //nolint:gosec // a year
+		m.Year = uint16(n.Year) // a year
 	}
 
 	// A file (not a release name) tagged with ComicInfo.xml is what its tags
@@ -564,17 +584,20 @@ func parseComicFileToParseInfo(path string, usepath bool, listid int, m *databas
 
 	// The format: the extension, else a word of the release name.
 	m.Quality = strings.TrimPrefix(strings.ToLower(filepath.Ext(name)), ".")
-	if _, ok := comics.Extensions[logger.JoinStrings(".", m.Quality)]; !ok {
-		m.Quality = ""
 
-		items := []string{"cbz", "cbr", "cb7", "pdf", "epub"}
-		for itemIndex := range items {
-			f := items[itemIndex]
-			if logger.ContainsI(name, f) {
-				m.Quality = f
+	if _, ok := comics.Extensions[logger.JoinStrings(".", m.Quality)]; ok {
+		return
+	}
 
-				break
-			}
+	m.Quality = ""
+
+	items := []string{"cbz", "cbr", "cb7", "pdf", "epub"}
+	for itemIndex := range items {
+		f := items[itemIndex]
+		if logger.ContainsI(name, f) {
+			m.Quality = f
+
+			break
 		}
 	}
 }
@@ -607,7 +630,7 @@ func comicInfoToParseInfo(path string, n comics.Name, m *database.ParseInfo) {
 	m.ComicInfo = true
 
 	if year := cmp.Or(ci.Year, ci.VolumeYear()); year > 0 {
-		m.Year = uint16(year) //nolint:gosec // a year
+		m.Year = uint16(year) // a year
 	}
 
 	if id := database.FindDbcomicByComicvine(new(ci.ComicVineIssueID())); id != 0 {
@@ -681,6 +704,9 @@ func parseMusicFileToParseInfo(
 	m.UPC = result.UPC
 
 	m.AudioBitrate = result.Bitrate
+	m.AudioFormat = result.Format
+	m.AudioBitDepth = result.BitDepth
+	m.AudioSampleRate = result.SampleRate
 }
 
 // parseFileToParseInfo parses a filename and populates a ParseInfo struct.
@@ -782,7 +808,10 @@ func extractEpisodeInfo(vp *VideoParser, name string, m *database.ParseInfo) {
 			m.Episode = parseInt(m.EpisodeStr)
 			m.Identifier = formatIdentifier(m.Season, m.Episode)
 
-			m.Identifier = logger.JoinStrings(m.Identifier, multiEpisodeSuffix(name, loc[5], m.Episode))
+			m.Identifier = logger.JoinStrings(
+				m.Identifier,
+				multiEpisodeSuffix(name, loc[5], m.Episode),
+			)
 		} else if len(loc) > 10 && loc[8] != -1 && loc[10] != -1 {
 			// NxNN format
 			m.SeasonStr = name[loc[8]:loc[9]]
@@ -1055,7 +1084,14 @@ func (vp *VideoParser) detectMediaType(name string, result *VideoParseResult) Me
 
 	// Check for date-based episode
 	if loc := vp.patterns.seasonEpisodeDate.FindStringSubmatchIndex(name); len(loc) > 6 {
-		result.Identifier = logger.JoinStrings(name[loc[2]:loc[3]], "-", name[loc[4]:loc[5]], "-", name[loc[6]:loc[7]])
+		result.Identifier = logger.JoinStrings(
+			name[loc[2]:loc[3]],
+			"-",
+			name[loc[4]:loc[5]],
+			"-",
+			name[loc[6]:loc[7]],
+		)
+
 		return MediaTypeSeries
 	}
 
@@ -1233,6 +1269,7 @@ func (vp *VideoParser) selectYear(name string) (int, int) {
 		vp.patterns.resolution,
 		vp.patterns.codec,
 	}
+
 	for itemIndex := range items {
 		pattern := items[itemIndex]
 		if loc := pattern.FindStringIndex(name); loc != nil && loc[0] < cutoff {

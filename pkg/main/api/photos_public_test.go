@@ -246,7 +246,13 @@ func TestPublicPhotos(t *testing.T) {
 	}{
 		{token, "Eva", "Too fast", "", http.StatusBadRequest},
 		{old, "Bot", "Buy now", "http://spam.example", http.StatusOK},
-		{old, "Eva", "see http://a.example https://b.example www.c.example", "", http.StatusBadRequest},
+		{
+			old,
+			"Eva",
+			"see http://a.example https://b.example www.c.example",
+			"",
+			http.StatusBadRequest,
+		},
 		{old, "", "no name", "", http.StatusBadRequest},
 		{old, "Eva", "Wonderful <b>light</b>", "", http.StatusOK},
 	}

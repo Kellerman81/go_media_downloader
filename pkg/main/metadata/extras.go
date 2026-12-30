@@ -24,8 +24,10 @@ func CastFrom(c *apiexternal_v2.Credits) []database.MediaCast {
 
 	out := make([]database.MediaCast, 0, min(len(c.Cast), database.MaxStoredCast))
 	items := c.Cast[:min(len(c.Cast), database.MaxStoredCast)]
+
 	for itemIndex := range items {
 		m := items[itemIndex]
+
 		out = append(
 			out,
 			database.MediaCast{
@@ -57,6 +59,7 @@ func CompaniesFrom(
 	out := make([]database.MediaCompany, 0, len(production)+len(networks))
 	for productionIndex := range production {
 		c := production[productionIndex]
+
 		out = append(out, database.MediaCompany{
 			Role:      database.CompanyProduction,
 			CompanyID: c.ID,
@@ -68,6 +71,7 @@ func CompaniesFrom(
 
 	for networkIndex := range networks {
 		n := networks[networkIndex]
+
 		out = append(out, database.MediaCompany{
 			Role:      database.CompanyNetwork,
 			CompanyID: n.ID,
@@ -85,6 +89,7 @@ func RelatedMovies(rs []apiexternal_v2.MovieSearchResult) []database.MediaRelate
 	out := make([]database.MediaRelated, 0, len(rs))
 	for resultIndex := range rs {
 		r := rs[resultIndex]
+
 		out = append(
 			out,
 			database.MediaRelated{
@@ -105,6 +110,7 @@ func RelatedSeries(rs []apiexternal_v2.SeriesSearchResult) []database.MediaRelat
 	out := make([]database.MediaRelated, 0, len(rs))
 	for resultIndex := range rs {
 		r := rs[resultIndex]
+
 		out = append(
 			out,
 			database.MediaRelated{
@@ -135,7 +141,10 @@ func SaveMovieExtras(dbmovieID *uint, d *apiexternal_v2.MovieDetails) {
 		RelatedMovies(d.Similar),
 		CompaniesFrom(d.ProductionCompanies, nil),
 	); err != nil {
-		logger.Logtype("warn", 1).Err(err).Uint(logger.StrID, *dbmovieID).Msg("Movie cast not saved")
+		logger.Logtype("warn", 1).
+			Err(err).
+			Uint(logger.StrID, *dbmovieID).
+			Msg("Movie cast not saved")
 	}
 }
 
@@ -161,6 +170,9 @@ func serieSaveTmdbExtras(serie *database.Dbserie, lang string) {
 
 		return
 	}
+
+	// The age rating comes along, as it does for movies.
+	storeAgeRating(true, &serie.ID, d.Certifications)
 
 	if err := database.SaveMediaExtras(
 		new("series"),

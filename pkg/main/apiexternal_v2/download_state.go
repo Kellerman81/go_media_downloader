@@ -19,6 +19,20 @@ type DownloadState struct {
 	State    string  // one of the Download* constants
 	Progress float64 // 0-100
 	Message  string  // the client's error or status text, if any
+	// ID is the id as the client knows it (the map key is normalized): it
+	// is what gets stored and handed to RemoveDownload, since some ids
+	// (SABnzbd's nzo_id, Download Station's dbid_N) are case-sensitive.
+	ID string
+}
+
+// PutState stores st under the normalized id, with st.ID set to the
+// client's id unless the caller set one.
+func PutState(out map[string]DownloadState, id string, st DownloadState) {
+	if st.ID == "" {
+		st.ID = strings.TrimSpace(id)
+	}
+
+	out[NormalizeDownloadID(id)] = st
 }
 
 // DownloadStateLister is implemented by download clients that can report the

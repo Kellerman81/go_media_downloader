@@ -96,5 +96,12 @@ func (p *Provider) SendNotification(
 
 // TestConnection checks the API key and that the sending domain exists.
 func (p *Provider) TestConnection(ctx context.Context) error {
-	return p.MakeRequest(ctx, http.MethodGet, logger.JoinStrings("/domains/", url.PathEscape(p.domain)), nil, nil, nil)
+	return p.MakeRequest(
+		ctx,
+		http.MethodGet,
+		logger.JoinStrings("/domains/", url.PathEscape(p.domain)),
+		nil,
+		nil,
+		nil,
+	)
 }

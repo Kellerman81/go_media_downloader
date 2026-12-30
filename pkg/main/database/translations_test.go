@@ -17,8 +17,22 @@ func TestTranslations(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	SetTranslation(new("dbmovie"), new(uint(1)), new("title"), new("de"), new(" Das Boot "), "The Boat")
-	SetTranslation(new("dbmovie"), new(uint(1)), new("overview"), new("de"), new("A submarine."), "A submarine.")
+	SetTranslation(
+		new("dbmovie"),
+		new(uint(1)),
+		new("title"),
+		new("de"),
+		new(" Das Boot "),
+		"The Boat",
+	)
+	SetTranslation(
+		new("dbmovie"),
+		new(uint(1)),
+		new("overview"),
+		new("de"),
+		new("A submarine."),
+		"A submarine.",
+	)
 	SetTranslation(new("dbmovie"), new(uint(2)), new("title"), new("de"), new("Anderer"), "Other")
 
 	got := TranslationsIn("dbmovie", "de", []uint{1, 2, 3})
@@ -31,14 +45,27 @@ func TestTranslations(t *testing.T) {
 
 	// Edited by hand: a refresh doesn't change or remove it.
 	manualText := " Das Boot (1981) "
-	if err := SetManualTranslation(new("dbmovie"), new(uint(1)), new("title"), new("de"), &manualText); err != nil {
+	if err := SetManualTranslation(
+		new("dbmovie"),
+		new(uint(1)),
+		new("title"),
+		new("de"),
+		&manualText,
+	); err != nil {
 		t.Fatal(err)
 	}
 	if manualText != " Das Boot (1981) " {
 		t.Errorf("translation input changed: %q", manualText)
 	}
 
-	SetTranslation(new("dbmovie"), new(uint(1)), new("title"), new("de"), new("Das Boot"), "The Boat")
+	SetTranslation(
+		new("dbmovie"),
+		new(uint(1)),
+		new("title"),
+		new("de"),
+		new("Das Boot"),
+		"The Boat",
+	)
 	SetTranslation(new("dbmovie"), new(uint(1)), new("title"), new("de"), new(""), "The Boat")
 
 	if tr := GetTranslations(

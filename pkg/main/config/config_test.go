@@ -394,8 +394,17 @@ func TestGetCfgAllAndTemplates(t *testing.T) {
 
 	all := GetCfgAll()
 	keys := []string{
-		"general", "imdb", "movie_EN", "downloader_sab", "indexer_geek", "list_imdb", "notification_push",
-		"path_movies", "quality_SD", "regex_def", "scheduler_daily",
+		"general",
+		"imdb",
+		"movie_EN",
+		"downloader_sab",
+		"indexer_geek",
+		"list_imdb",
+		"notification_push",
+		"path_movies",
+		"quality_SD",
+		"regex_def",
+		"scheduler_daily",
 	}
 	for keyIndex := range keys {
 		key := keys[keyIndex]
@@ -519,7 +528,9 @@ func TestCompactConfig(t *testing.T) {
 			},
 			ServerSettings: ServerSettings{WebPort: "9090", WebAPIKey: "a#b=c"},
 		},
-		Regex: []RegexConfig{{Name: "r", Required: []string{`\b(1080p|[a-z]+)\b`, "x # y"}, Rejected: nil}},
+		Regex: []RegexConfig{
+			{Name: "r", Required: []string{`\b(1080p|[a-z]+)\b`, "x # y"}, Rejected: nil},
+		},
 		Lists: []ListsConfig{{
 			ListBaseSettings: ListBaseSettings{Name: "hallmark", ListType: "tmdbmoviediscover"},
 			ListTmdbSettings: ListTmdbSettings{
@@ -644,8 +655,10 @@ func exampleConfig() *MainConfig {
 			TemplateScheduler: "Default",
 			MetadataLanguage:  "en",
 			Structure:         true,
-			Data:              []MediaDataConfig{{TemplatePath: path, AddFound: true, AddFoundList: name}},
-			Lists:             lists,
+			Data: []MediaDataConfig{
+				{TemplatePath: path, AddFound: true, AddFoundList: name},
+			},
+			Lists: lists,
 			Notification: []MediaNotificationConfig{{
 				MapNotification: "Pushover",
 				Event:           "added_data",
@@ -685,7 +698,13 @@ func exampleConfig() *MainConfig {
 	series.Naming = serieNaming
 	series.SubtitleLanguages = []string{"en"}
 
-	music := group("Music", "Music", "music", "music import", list("Artists", "music config", "Music"))
+	music := group(
+		"Music",
+		"Music",
+		"music",
+		"music import",
+		list("Artists", "music config", "Music"),
+	)
 	books := group("Books", "Books", "books", "books import", list("Books", "book config", "Books"))
 	audiobooks := group("Audiobooks", "Books", "audiobooks", "audiobooks import",
 		list("Audiobooks", "audiobook config", "Books"))
@@ -792,7 +811,10 @@ func exampleConfig() *MainConfig {
 				OmdbLimiterCalls:    1,
 			},
 			LibrarySettings: LibrarySettings{CoverCacheDir: "./cache/covers"},
-			FileHandling:    FileHandling{StorageLowSpacePercent: 10, StorageCriticalSpacePercent: 5},
+			FileHandling: FileHandling{
+				StorageLowSpacePercent:      10,
+				StorageCriticalSpacePercent: 5,
+			},
 		},
 		Imdbindexer: ImdbConfig{
 			Indexedtypes:     []string{"movie", "tvMovie"},
@@ -810,51 +832,182 @@ func exampleConfig() *MainConfig {
 			Games:      []MediaTypeConfig{games},
 		},
 		Downloader: []DownloaderConfig{
-			{Name: "sabnzbd", DlType: "sabnzbd", Hostname: "localhost", Port: 8080, Password: "sabnzbd-api-key", Priority: 0, Enabled: true},
-			{Name: "nzbget", DlType: "nzbget", Hostname: "localhost", Port: 6789, Username: "nzbget", Password: "tegbzn6789", Enabled: true},
-			{Name: "qbittorrent", DlType: "qbittorrent", Hostname: "localhost", Port: 8081, Username: "admin", Password: "adminadmin", Enabled: true},
-			{Name: "transmission", DlType: "transmission", Hostname: "localhost", Port: 9091, Enabled: true},
 			{
-				Name: "deluge", DlType: "deluge", Hostname: "localhost", Port: 58846, Username: "localclient", Password: "deluge",
-				DelugeDlTo: "/downloads/incomplete", DelugeMoveAfter: true, DelugeMoveTo: "/downloads/complete", Enabled: true,
+				Name:     "sabnzbd",
+				DlType:   "sabnzbd",
+				Hostname: "localhost",
+				Port:     8080,
+				Password: "sabnzbd-api-key",
+				Priority: 0,
+				Enabled:  true,
+			},
+			{
+				Name:     "nzbget",
+				DlType:   "nzbget",
+				Hostname: "localhost",
+				Port:     6789,
+				Username: "nzbget",
+				Password: "tegbzn6789",
+				Enabled:  true,
+			},
+			{
+				Name:     "qbittorrent",
+				DlType:   "qbittorrent",
+				Hostname: "localhost",
+				Port:     8081,
+				Username: "admin",
+				Password: "adminadmin",
+				Enabled:  true,
+			},
+			{
+				Name:     "transmission",
+				DlType:   "transmission",
+				Hostname: "localhost",
+				Port:     9091,
+				Enabled:  true,
+			},
+			{
+				Name:            "deluge",
+				DlType:          "deluge",
+				Hostname:        "localhost",
+				Port:            58846,
+				Username:        "localclient",
+				Password:        "deluge",
+				DelugeDlTo:      "/downloads/incomplete",
+				DelugeMoveAfter: true,
+				DelugeMoveTo:    "/downloads/complete",
+				Enabled:         true,
 			},
 			{Name: "drone", DlType: "drone", Enabled: true},
 		},
 		Lists: []ListsConfig{
 			{ListBaseSettings: ListBaseSettings{
-				Name: "imdb watchlist", ListType: "imdbcsv", Enabled: true,
-				IMDBCSVFile: "./config/watchlist.csv", MinVotes: 1000, MinRating: 5, Excludegenre: []string{"Horror"},
+				Name:         "imdb watchlist",
+				ListType:     "imdbcsv",
+				Enabled:      true,
+				IMDBCSVFile:  "./config/watchlist.csv",
+				MinVotes:     1000,
+				MinRating:    5,
+				Excludegenre: []string{"Horror"},
 			}},
 			{
-				ListBaseSettings:  ListBaseSettings{Name: "trakt list", ListType: "traktpublicmovielist", Enabled: true},
-				ListTraktSettings: ListTraktSettings{TraktUsername: "username", TraktListName: "watchlist", TraktListType: "movie"},
-			},
-			{ListBaseSettings: ListBaseSettings{Name: "trakt popular movies", ListType: "traktmoviepopular", Enabled: true, Limit: "20"}},
-			{ListBaseSettings: ListBaseSettings{Name: "trakt trending series", ListType: "traktseriestrending", Enabled: true, Limit: "20"}},
-			{
-				ListBaseSettings: ListBaseSettings{Name: "tmdb hallmark", ListType: "tmdbmoviediscover", Enabled: true},
-				ListTmdbSettings: ListTmdbSettings{
-					TmdbDiscover: []string{"sort_by=primary_release_date.desc&with_companies=97346|140422&with_genres=10749|10751"},
-					TmdbPages:    5,
+				ListBaseSettings: ListBaseSettings{
+					Name:     "trakt list",
+					ListType: "traktpublicmovielist",
+					Enabled:  true,
+				},
+				ListTraktSettings: ListTraktSettings{
+					TraktUsername: "username",
+					TraktListName: "watchlist",
+					TraktListType: "movie",
 				},
 			},
-			{ListBaseSettings: ListBaseSettings{Name: "newznab rss", ListType: "newznabrss", Enabled: true, URL: "https://indexer.example/rss?t=2000&dl=1&r=apikey"}},
-			{ListBaseSettings: ListBaseSettings{Name: "series config", ListType: "seriesconfig", Enabled: true, ManualConfigFile: "./config/series.toml"}},
-			{ListBaseSettings: ListBaseSettings{Name: "music config", ListType: "musicconfig", Enabled: true, ManualConfigFile: "./config/music.toml"}},
-			{ListBaseSettings: ListBaseSettings{Name: "book config", ListType: "bookconfig", Enabled: true, ManualConfigFile: "./config/books.toml"}},
-			{ListBaseSettings: ListBaseSettings{Name: "audiobook config", ListType: "audiobookconfig", Enabled: true, ManualConfigFile: "./config/audiobooks.toml"}},
-			{ListBaseSettings: ListBaseSettings{Name: "comic config", ListType: "comicconfig", Enabled: true, ManualConfigFile: "./config/comics.toml"}},
+			{
+				ListBaseSettings: ListBaseSettings{
+					Name:     "trakt popular movies",
+					ListType: "traktmoviepopular",
+					Enabled:  true,
+					Limit:    "20",
+				},
+			},
+			{
+				ListBaseSettings: ListBaseSettings{
+					Name:     "trakt trending series",
+					ListType: "traktseriestrending",
+					Enabled:  true,
+					Limit:    "20",
+				},
+			},
+			{
+				ListBaseSettings: ListBaseSettings{
+					Name:     "tmdb hallmark",
+					ListType: "tmdbmoviediscover",
+					Enabled:  true,
+				},
+				ListTmdbSettings: ListTmdbSettings{
+					TmdbDiscover: []string{
+						"sort_by=primary_release_date.desc&with_companies=97346|140422&with_genres=10749|10751",
+					},
+					TmdbPages: 5,
+				},
+			},
+			{
+				ListBaseSettings: ListBaseSettings{
+					Name:     "newznab rss",
+					ListType: "newznabrss",
+					Enabled:  true,
+					URL:      "https://indexer.example/rss?t=2000&dl=1&r=apikey",
+				},
+			},
+			{
+				ListBaseSettings: ListBaseSettings{
+					Name:             "series config",
+					ListType:         "seriesconfig",
+					Enabled:          true,
+					ManualConfigFile: "./config/series.toml",
+				},
+			},
+			{
+				ListBaseSettings: ListBaseSettings{
+					Name:             "music config",
+					ListType:         "musicconfig",
+					Enabled:          true,
+					ManualConfigFile: "./config/music.toml",
+				},
+			},
+			{
+				ListBaseSettings: ListBaseSettings{
+					Name:             "book config",
+					ListType:         "bookconfig",
+					Enabled:          true,
+					ManualConfigFile: "./config/books.toml",
+				},
+			},
+			{
+				ListBaseSettings: ListBaseSettings{
+					Name:             "audiobook config",
+					ListType:         "audiobookconfig",
+					Enabled:          true,
+					ManualConfigFile: "./config/audiobooks.toml",
+				},
+			},
+			{
+				ListBaseSettings: ListBaseSettings{
+					Name:             "comic config",
+					ListType:         "comicconfig",
+					Enabled:          true,
+					ManualConfigFile: "./config/comics.toml",
+				},
+			},
 		},
 		Indexers: []IndexersConfig{
 			{
-				Name: "nzbgeek", IndexerType: "newznab", URL: "https://api.nzbgeek.info", Apikey: "indexer-api-key",
-				Enabled: true, Rssenabled: true, MaxEntries: 100, RssEntriesloop: 2, Limitercalls: 5, Limiterseconds: 20,
-				LimitercallsDaily: 5000, MaxAge: 3000, TimeoutSeconds: 30,
+				Name:              "nzbgeek",
+				IndexerType:       "newznab",
+				URL:               "https://api.nzbgeek.info",
+				Apikey:            "indexer-api-key",
+				Enabled:           true,
+				Rssenabled:        true,
+				MaxEntries:        100,
+				RssEntriesloop:    2,
+				Limitercalls:      5,
+				Limiterseconds:    20,
+				LimitercallsDaily: 5000,
+				MaxAge:            3000,
+				TimeoutSeconds:    30,
 			},
 			{
-				Name: "jackett", IndexerType: "torznab", URL: "http://localhost:9117/api/v2.0/indexers/all/results/torznab",
-				Apikey: "jackett-api-key", Enabled: true, Rssenabled: true, MaxEntries: 100, RssEntriesloop: 1,
-				Limitercalls: 1, Limiterseconds: 5, TimeoutSeconds: 60,
+				Name:           "jackett",
+				IndexerType:    "torznab",
+				URL:            "http://localhost:9117/api/v2.0/indexers/all/results/torznab",
+				Apikey:         "jackett-api-key",
+				Enabled:        true,
+				Rssenabled:     true,
+				MaxEntries:     100,
+				RssEntriesloop: 1,
+				Limitercalls:   1,
+				Limiterseconds: 5,
+				TimeoutSeconds: 60,
 			},
 		},
 		Paths: []PathsConfig{
@@ -870,16 +1023,42 @@ func exampleConfig() *MainConfig {
 			plain("audiobooks import", "/downloads/complete/audiobooks", audio),
 			plain("comics", "/media/comics", comic),
 			plain("photos", "/media/photos", func(p *PathsConfig) {
-				p.AllowedOtherExtensions = []string{".jpg", ".jpeg", ".png", ".heic", ".mp4", ".mov"}
+				p.AllowedOtherExtensions = []string{
+					".jpg",
+					".jpeg",
+					".png",
+					".heic",
+					".mp4",
+					".mov",
+				}
 			}),
-			plain("games", "/media/games", func(p *PathsConfig) { p.AllowedOtherExtensions = []string{".zip", ".7z", ".nes", ".sfc", ".gba"} }),
-			plain("games import", "/downloads/complete/games", func(p *PathsConfig) { p.AllowedOtherExtensions = []string{".zip", ".7z"} }),
+			plain(
+				"games",
+				"/media/games",
+				func(p *PathsConfig) { p.AllowedOtherExtensions = []string{".zip", ".7z", ".nes", ".sfc", ".gba"} },
+			),
+			plain(
+				"games import",
+				"/downloads/complete/games",
+				func(p *PathsConfig) { p.AllowedOtherExtensions = []string{".zip", ".7z"} },
+			),
 		},
 		Notification: []NotificationConfig{
-			{Name: "Pushover", NotificationType: "pushover", Apikey: "pushover-app-token", Recipient: "pushover-user-key"},
 			{
-				Name: "Mail", NotificationType: "sendmail", SMTPServer: "smtp.example.com", SMTPPort: "587",
-				SMTPFromEmail: "downloader@example.com", SMTPToEmail: "me@example.com", SMTPUsername: "downloader@example.com", SMTPPassword: "smtp-password",
+				Name:             "Pushover",
+				NotificationType: "pushover",
+				Apikey:           "pushover-app-token",
+				Recipient:        "pushover-user-key",
+			},
+			{
+				Name:             "Mail",
+				NotificationType: "sendmail",
+				SMTPServer:       "smtp.example.com",
+				SMTPPort:         "587",
+				SMTPFromEmail:    "downloader@example.com",
+				SMTPToEmail:      "me@example.com",
+				SMTPUsername:     "downloader@example.com",
+				SMTPPassword:     "smtp-password",
 			},
 			{Name: "Phone", NotificationType: "ntfy", ServerURL: "https://ntfy.sh/my-downloads"},
 			{Name: "Log", NotificationType: "csv", Outputto: "./logs/downloads.csv"},
@@ -911,8 +1090,22 @@ func exampleConfig() *MainConfig {
 					{Name: "webdl", ReorderType: "quality", Newpriority: 60},
 				},
 				Indexer: []QualityIndexerConfig{
-					{TemplateIndexer: "nzbgeek", TemplateDownloader: "sabnzbd", TemplateRegex: "en", TemplatePathNzb: "en movies import", CategoryDownloader: "movies", CategoriesIndexer: "2030,2040,2045"},
-					{TemplateIndexer: "jackett", TemplateDownloader: "qbittorrent", TemplateRegex: "en", TemplatePathNzb: "en movies import", CategoryDownloader: "movies", CategoriesIndexer: "2000"},
+					{
+						TemplateIndexer:    "nzbgeek",
+						TemplateDownloader: "sabnzbd",
+						TemplateRegex:      "en",
+						TemplatePathNzb:    "en movies import",
+						CategoryDownloader: "movies",
+						CategoriesIndexer:  "2030,2040,2045",
+					},
+					{
+						TemplateIndexer:    "jackett",
+						TemplateDownloader: "qbittorrent",
+						TemplateRegex:      "en",
+						TemplatePathNzb:    "en movies import",
+						CategoryDownloader: "movies",
+						CategoriesIndexer:  "2000",
+					},
 				},
 			},
 			{
@@ -922,34 +1115,85 @@ func exampleConfig() *MainConfig {
 				MinAudioBitrate:           256,
 				PreferLossless:            true,
 				Indexer: []QualityIndexerConfig{
-					{TemplateIndexer: "nzbgeek", TemplateDownloader: "sabnzbd", TemplateRegex: "en", TemplatePathNzb: "music import", CategoryDownloader: "music", CategoriesIndexer: "3010,3040"},
+					{
+						TemplateIndexer:    "nzbgeek",
+						TemplateDownloader: "sabnzbd",
+						TemplateRegex:      "en",
+						TemplatePathNzb:    "music import",
+						CategoryDownloader: "music",
+						CategoriesIndexer:  "3010,3040",
+					},
 				},
 			},
 			{
 				Name: "Books",
 				Indexer: []QualityIndexerConfig{
-					{TemplateIndexer: "nzbgeek", TemplateDownloader: "sabnzbd", TemplateRegex: "en", TemplatePathNzb: "books import", CategoryDownloader: "books", CategoriesIndexer: "7020,3030"},
+					{
+						TemplateIndexer:    "nzbgeek",
+						TemplateDownloader: "sabnzbd",
+						TemplateRegex:      "en",
+						TemplatePathNzb:    "books import",
+						CategoryDownloader: "books",
+						CategoriesIndexer:  "7020,3030",
+					},
 				},
 			},
 		},
-		Export: []ExportConfig{{
-			Name: "Favorites to Trakt", Enabled: true, MediaType: "movie", Source: "playlist", SourcePlaylist: "admin/Favorites",
-			Target: "list", TargetList: "trakt list", Mode: "add", Interval: "1d",
-		}},
+		Export: []ExportConfig{
+			{
+				Name:           "Favorites to Trakt",
+				Enabled:        true,
+				MediaType:      "movie",
+				Source:         "playlist",
+				SourcePlaylist: "admin/Favorites",
+				Target:         "list",
+				TargetList:     "trakt list",
+				Mode:           "add",
+				Interval:       "1d",
+			},
+		},
 		Sites: []SiteConfig{
 			{
-				Name: "YouTube", SearchURL: "ytsearch20:{query}", MediaType: "movie", MediaGroup: "EN", MaxResolution: 1080,
-				VideoCodec: "h264", Container: "mp4", AudioTracks: "language", AudioLanguages: []string{"en"},
-				Subtitles: "languages", SubtitleLanguages: []string{"en", "de"},
+				Name:              "YouTube",
+				SearchURL:         "ytsearch20:{query}",
+				MediaType:         "movie",
+				MediaGroup:        "EN",
+				MaxResolution:     1080,
+				VideoCodec:        "h264",
+				Container:         "mp4",
+				AudioTracks:       "language",
+				AudioLanguages:    []string{"en"},
+				Subtitles:         "languages",
+				SubtitleLanguages: []string{"en", "de"},
 			},
-			{Name: "Deezer songs", Metadata: "deezer", AudioSearch: "ytsearch1:{artist} - {title} audio", MediaType: "music", MediaGroup: "Music", AudioFormat: "m4a"},
+			{
+				Name:        "Deezer songs",
+				Metadata:    "deezer",
+				AudioSearch: "ytsearch1:{artist} - {title} audio",
+				MediaType:   "music",
+				MediaGroup:  "Music",
+				AudioFormat: "m4a",
+			},
 		},
-		Conversion: []ConversionTemplateConfig{{
-			Name: "h264_1080p", Kind: "video", Codec: "h264", MaxHeight: 1080, Args: "-c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p",
-		}},
-		Backup: []BackupTargetConfig{{
-			Name: "Cloud", Enabled: true, Remote: "gdrive:media", MediaGroups: []string{"movie_EN"}, CopyAfterDays: 7, BwLimit: "10M",
-		}},
+		Conversion: []ConversionTemplateConfig{
+			{
+				Name:      "h264_1080p",
+				Kind:      "video",
+				Codec:     "h264",
+				MaxHeight: 1080,
+				Args:      "-c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p",
+			},
+		},
+		Backup: []BackupTargetConfig{
+			{
+				Name:          "Cloud",
+				Enabled:       true,
+				Remote:        "gdrive:media",
+				MediaGroups:   []string{"movie_EN"},
+				CopyAfterDays: 7,
+				BwLimit:       "10M",
+			},
+		},
 		Scheduler: []SchedulerConfig{{
 			Name:                           "Default",
 			IntervalImdb:                   "3d",
@@ -1072,7 +1316,10 @@ func TestExampleConfig(t *testing.T) {
 	}
 
 	if !bytes.Equal(got, want) {
-		t.Fatalf("%s is out of date: run GMD_WRITE_EXAMPLES=1 go test ./config -run TestExampleConfig", file)
+		t.Fatalf(
+			"%s is out of date: run GMD_WRITE_EXAMPLES=1 go test ./config -run TestExampleConfig",
+			file,
+		)
 	}
 
 	var decoded MainConfig

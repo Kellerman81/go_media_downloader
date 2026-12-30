@@ -41,6 +41,7 @@ func sortIndexersByHealth(indexers []*config.IndexersConfig) {
 	rates := make(map[*config.IndexersConfig]float64, len(indexers))
 	for indexerIndex := range indexers {
 		ind := indexers[indexerIndex]
+
 		rates[ind] = indexerSuccessRate(ind)
 	}
 

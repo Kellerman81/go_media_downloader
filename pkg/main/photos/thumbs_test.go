@@ -3,6 +3,7 @@ package photos
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"image"
 	"image/jpeg"
@@ -10,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -198,5 +200,175 @@ func TestThumbOfDamagedJPEG(t *testing.T) {
 
 	if _, err := Thumb(context.Background(), p, SizeGrid); !errors.Is(err, ErrThumbFailedBefore) {
 		t.Fatalf("second try: %v", err)
+	}
+}
+
+// TestRemoveStaleThumbsKeepsOtherFolders: only the 00..ff folders of made
+// pictures are cleaned; face crops and live clips next to them stay.
+func TestRemoveStaleThumbsKeepsOtherFolders(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	stale := filepath.Join(CacheDir(), "0a", "10-grid-abc.webp")
+	keep := []string{
+		filepath.Join(CacheDir(), "faces", "5.webp"),
+		filepath.Join(CacheDir(), "live", "7.webp"),
+		filepath.Join(CacheDir(), "0a", "11-grid-abc.part.webp"),
+	}
+
+	all := append([]string{stale}, keep...)
+	for pathIndex := range all {
+		if err := os.MkdirAll(filepath.Dir(all[pathIndex]), 0o755); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := os.WriteFile(all[pathIndex], []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	removeStaleThumbs(nil)
+
+	if _, err := os.Stat(stale); !errors.Is(err, os.ErrNotExist) {
+		t.Error("the stale thumbnail stayed")
+	}
+
+	for keepIndex := range keep {
+		if _, err := os.Stat(keep[keepIndex]); err != nil {
+			t.Errorf("%s removed", keep[keepIndex])
+		}
+	}
+}
+
+// TestScreenFile: a big JPEG is shown from a smaller picture that keeps its
+// size ratio, turn and color profile; other files and zooming in get the
+// file itself.
+func TestScreenFile(t *testing.T) {
+	ffmpeg, err := tags.ResolveFFmpeg()
+	if err != nil {
+		t.Skip("no ffmpeg")
+	}
+
+	dir := t.TempDir()
+	t.Chdir(dir)
+
+	file := filepath.Join(dir, "a.jpg")
+	if out, err := exec.Command(ffmpeg, "-v", "error", "-f", "lavfi", "-i",
+		"nullsrc=s=3000x2000,geq=random(1)*255:128:128", "-frames:v", "1", "-q:v", "2", file).
+		CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+
+	icc := make([]byte, 129)
+	binary.BigEndian.PutUint32(icc, uint32(len(icc)))
+	copy(icc[16:], "RGB ")
+
+	img := must(os.ReadFile(file))
+	seg := append([]byte(iccHeader+"\x01\x01"), icc...)
+	img = slices.Concat(img[:2], jpegSegment(0xE2, seg), img[2:])
+
+	if err := os.WriteFile(file, img, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	p := &database.Picture{ID: 7, Location: file, FileSize: int64(len(img)), Orientation: 6}
+
+	out, err := ScreenFile(t.Context(), p)
+	if err != nil || out != ThumbPath(p, SizeScreen) {
+		t.Fatalf("screen: %q, %v", out, err)
+	}
+
+	made := must(os.ReadFile(out))
+	if !bytes.Contains(made[:300], slices.Concat([]byte("ICCP\x81\x00\x00\x00"), icc)) {
+		t.Error("the color profile is missing")
+	}
+
+	if int(binary.LittleEndian.Uint32(made[4:])) != len(made)-8 || len(made) >= len(img) {
+		t.Errorf("%d bytes from %d, header %d", len(made), len(img), binary.LittleEndian.Uint32(made[4:]))
+	}
+
+	var m Meta
+
+	webpChunks(made, &m)
+
+	if m.Width != 1365 && m.Width != 1366 || m.Height != 2048 {
+		t.Errorf("size %dx%d", m.Width, m.Height)
+	}
+
+	if res, err := exec.Command(ffmpeg, "-v", "error", "-i", out, "-f", "null", "-").CombinedOutput(); err != nil || len(res) > 0 {
+		t.Errorf("not a readable picture: %v %s", err, res)
+	}
+
+	if got, err := ViewFile(t.Context(), p); got != file || err != nil {
+		t.Errorf("zoomed in: %q, %v", got, err)
+	}
+
+	// Broken: the browser gets the file and shows what it can.
+	bad := &database.Picture{ID: 8, Location: filepath.Join(dir, "bad.jpg"), FileSize: screenMin + 1}
+	if err := os.WriteFile(bad.Location, []byte("\xff\xd8 no picture"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, err := ScreenFile(t.Context(), bad); got != bad.Location || err != nil {
+		t.Errorf("damaged: %q, %v", got, err)
+	}
+
+	for _, small := range []*database.Picture{
+		{Location: "a.jpg", FileSize: screenMin},
+		{Location: "a.gif", FileSize: screenMin + 1},
+		{Location: "a.png", FileSize: screenMin + 1},
+	} {
+		if ScreenPicture(small) {
+			t.Errorf("%s (%d) isn't shown as it is", small.Location, small.FileSize)
+		}
+	}
+}
+
+// TestThumbReplacesEmptyFile: an empty made picture is made again.
+func TestThumbReplacesEmptyFile(t *testing.T) {
+	if _, err := tags.ResolveFFmpeg(); err != nil {
+		t.Skip("no ffmpeg")
+	}
+
+	sample, err := filepath.Abs("testdata/sample.jpg")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Chdir(t.TempDir())
+
+	p := &database.Picture{ID: 8, Location: sample, FileMtime: 1}
+
+	out := ThumbPath(p, SizeGrid)
+	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(out, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := Thumb(context.Background(), p, SizeGrid); err != nil || !Made(out) {
+		t.Fatalf("not made again: %v", err)
+	}
+}
+
+// TestRunImageFFmpegWithoutPicture: ffmpeg succeeding without a picture is an
+// error, for a file and for the pipe.
+func TestRunImageFFmpegWithoutPicture(t *testing.T) {
+	if _, err := exec.LookPath("true"); err != nil {
+		t.Skip("no true")
+	}
+
+	file := filepath.Join(t.TempDir(), "out.webp")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	targets := []string{"pipe:1", file, file + ".missing"}
+	for i := range targets {
+		if _, err := runImageFFmpeg(context.Background(), "true", "a.jpg", 0, "null",
+			[]string{targets[i]}); err == nil {
+			t.Errorf("%s: no error", targets[i])
+		}
 	}
 }

@@ -32,10 +32,35 @@ func TestGameRows(t *testing.T) {
 	t.Cleanup(restore)
 
 	items := []database.Game{
-		{MediaGroup: "retro", System: "snes", Location: "/r/ActRaiser (U).sfc", Title: "ActRaiser", Region: "USA"},
-		{MediaGroup: "retro", System: "snes", Location: "/r/ActRaiser (E).sfc", Title: "ActRaiser", Region: "Europe"},
-		{MediaGroup: "retro", System: "snes", Location: "/r/ActRaiser (G) [b1].sfc", Title: "ActRaiser", Region: "Germany", Flags: "bad"},
-		{MediaGroup: "retro", System: "snes", Location: "/r/SMW Hack.sfc", Title: "SMW Hack", Flags: "hack"},
+		{
+			MediaGroup: "retro",
+			System:     "snes",
+			Location:   "/r/ActRaiser (U).sfc",
+			Title:      "ActRaiser",
+			Region:     "USA",
+		},
+		{
+			MediaGroup: "retro",
+			System:     "snes",
+			Location:   "/r/ActRaiser (E).sfc",
+			Title:      "ActRaiser",
+			Region:     "Europe",
+		},
+		{
+			MediaGroup: "retro",
+			System:     "snes",
+			Location:   "/r/ActRaiser (G) [b1].sfc",
+			Title:      "ActRaiser",
+			Region:     "Germany",
+			Flags:      "bad",
+		},
+		{
+			MediaGroup: "retro",
+			System:     "snes",
+			Location:   "/r/SMW Hack.sfc",
+			Title:      "SMW Hack",
+			Flags:      "hack",
+		},
 		{MediaGroup: "retro", System: "nes", Location: "/r/ActRaiser.nes", Title: "ActRaiser"},
 		{MediaGroup: "other", System: "snes", Location: "/o/Zelda.sfc", Title: "Zelda"},
 	}
@@ -590,7 +615,9 @@ func TestGameDeleteMany(t *testing.T) {
 		}
 
 		ids[title] = strconv.FormatUint(
-			uint64(database.Getdatarow[uint](false, "select id from games where title = ?", &title)),
+			uint64(
+				database.Getdatarow[uint](false, "select id from games where title = ?", &title),
+			),
 			10,
 		)
 	}

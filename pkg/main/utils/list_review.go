@@ -53,7 +53,11 @@ func groupListArgs(cfgp *config.MediaTypeConfig) (string, []any) {
 		args = append(args, cfgp.Lists[listIndex].Name)
 	}
 
-	return logger.JoinStrings("listname COLLATE NOCASE IN (?", strings.Repeat(", ?", len(args)-1), ")"), args
+	return logger.JoinStrings(
+		"listname COLLATE NOCASE IN (?",
+		strings.Repeat(", ?", len(args)-1),
+		")",
+	), args
 }
 
 type reviewRow struct {
@@ -94,7 +98,7 @@ func ListReview(
 
 	var out []ListReviewItem
 
-	seen := map[string]bool{}
+	seen := make(map[string]bool)
 
 	imdbs := feed.Movies
 	for imdbIndex := range imdbs {
@@ -105,7 +109,11 @@ func ListReview(
 
 		seen[imdb] = true
 
-		entry, _ := json.Marshal(imdb)
+		entry, err := json.Marshal(imdb)
+		if err != nil {
+			continue
+		}
+
 		it := ListReviewItem{Kind: "movie", ImdbID: imdb, Entry: string(entry), Title: imdb}
 
 		row, _ := database.Structscan[reviewRow](
@@ -139,7 +147,12 @@ func ListReview(
 	items := feed.Series
 	for itemIndex := range items {
 		s := items[itemIndex]
-		entry, _ := json.Marshal(s)
+
+		entry, err := json.Marshal(s)
+		if err != nil {
+			continue
+		}
+
 		it := ListReviewItem{
 			Kind:   "series",
 			Title:  s.Name,
@@ -175,7 +188,12 @@ func ListReview(
 	for kind, entries := range map[string][]config.ManualConfig{"book": feed.Books, "audiobook": feed.Audiobooks, "album": feed.Albums} {
 		for entryIndex := range entries {
 			m := entries[entryIndex]
-			entry, _ := json.Marshal(m)
+
+			entry, err := json.Marshal(m)
+			if err != nil {
+				continue
+			}
+
 			sub := m.AuthorName
 
 			if kind == "album" {
@@ -192,7 +210,11 @@ func ListReview(
 	values := feed.Comics
 	for valueIndex := range values {
 		w := values[valueIndex]
-		entry, _ := json.Marshal(w)
+
+		entry, err := json.Marshal(w)
+		if err != nil {
+			continue
+		}
 
 		out = append(out, ListReviewItem{
 			Kind:  "comic",

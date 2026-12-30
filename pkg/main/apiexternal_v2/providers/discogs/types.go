@@ -591,11 +591,8 @@ func convertReleaseToDetails(release *discogsReleaseResponse) *apiexternal_v2.Re
 
 	// Identifiers (barcode, etc.)
 	for identifierIndex := range release.Identifiers {
-		switch release.Identifiers[identifierIndex].Type {
-		case "Barcode":
-			if details.Barcode == "" {
-				details.Barcode = release.Identifiers[identifierIndex].Value
-			}
+		if release.Identifiers[identifierIndex].Type == "Barcode" && details.Barcode == "" {
+			details.Barcode = release.Identifiers[identifierIndex].Value
 		}
 	}
 

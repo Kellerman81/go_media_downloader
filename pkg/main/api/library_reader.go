@@ -154,7 +154,9 @@ func libReadButton(fileID uint, loc, title string, at float64, small bool) gompo
 			), ")"),
 		),
 		html.I(
-			html.Class(logger.JoinStrings("fa-solid fa-book-open", map[bool]string{false: " me-1"}[small])),
+			html.Class(
+				logger.JoinStrings("fa-solid fa-book-open", map[bool]string{false: " me-1"}[small]),
+			),
 		),
 		gomponents.If(!small, gomponents.Text(t("Read book"))),
 	)

@@ -17,6 +17,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/gin-gonic/gin"
@@ -321,7 +322,11 @@ func writeSub(c *gin.Context, r *subResp) {
 			"callback",
 		); subParam(c, "f") == "jsonp" &&
 			subCallbackRe.MatchString(cb) {
-			c.Data(http.StatusOK, "text/javascript; charset=utf-8", []byte(logger.JoinStrings(cb, "(", string(out), ");")))
+			c.Data(
+				http.StatusOK,
+				"text/javascript; charset=utf-8",
+				[]byte(logger.JoinStrings(cb, "(", string(out), ");")),
+			)
 
 			return
 		}
@@ -361,27 +366,42 @@ func subAuth(c *gin.Context) bool {
 	}
 
 	if tok := subParam(c, "t"); tok != "" {
-		salt := subParam(c, "s")
-		sum := md5.Sum([]byte(logger.JoinStrings(webPassword(), salt))) //nolint:gosec // defined by the protocol
-
-		if user != DefaultUsername || salt == "" ||
-			subtle.ConstantTimeCompare(
-				[]byte(strings.ToLower(tok)),
-				[]byte(hex.EncodeToString(sum[:])),
-			) != 1 {
-			if user != DefaultUsername {
-				subFail(
-					c,
-					subErrTokenLDA,
-					"Token login is not supported for this account, use the password login",
-				)
-			} else {
-				subFail(c, subErrLogin, "Wrong username or password")
-			}
+		if user != DefaultUsername {
+			subFail(
+				c,
+				subErrTokenLDA,
+				"Token login is not supported for this account, use the password login",
+			)
 
 			return false
 		}
 
+		// As every other login: the built-in admin is off once an admin
+		// account exists, and failed attempts count toward the IP's block.
+		ip, now := c.ClientIP(), time.Now()
+		if loginLimiter.blockedFor(ip, now) > 0 || !builtinAdminLoginEnabled() {
+			subFail(c, subErrLogin, "Wrong username or password")
+
+			return false
+		}
+
+		salt := subParam(c, "s")
+		sum := md5.Sum(
+			[]byte(logger.JoinStrings(webPassword(), salt)),
+		)
+
+		if salt == "" ||
+			subtle.ConstantTimeCompare(
+				[]byte(strings.ToLower(tok)),
+				[]byte(hex.EncodeToString(sum[:])),
+			) != 1 {
+			loginLimiter.fail(ip, now)
+			subFail(c, subErrLogin, "Wrong username or password")
+
+			return false
+		}
+
+		loginLimiter.reset(ip)
 		setClientSession(c, adminAccess)
 
 		return true
@@ -502,8 +522,18 @@ func init() {
 		"getNowPlaying":     with(func(r *subResp) { r.NowPlaying = &subEmptyList{} }),
 		"getScanStatus":     with(func(r *subResp) { r.ScanStatus = &subScanStatus{} }),
 		"getTopSongs":       with(func(r *subResp) { r.TopSongs = &subSongs{} }),
-		"getSimilarSongs":   with(func(r *subResp) { r.SimilarSongs = &subSongs{} }),
-		"getSimilarSongs2":  with(func(r *subResp) { r.SimilarSongs2 = &subSongs{} }),
+		"getSimilarSongs": func(c *gin.Context) {
+			r := newSubResp()
+
+			r.SimilarSongs = &subSongs{Songs: subSimilarSongs(c)}
+			writeSub(c, r)
+		},
+		"getSimilarSongs2": func(c *gin.Context) {
+			r := newSubResp()
+
+			r.SimilarSongs2 = &subSongs{Songs: subSimilarSongs(c)}
+			writeSub(c, r)
+		},
 		"getBookmarks":      with(func(r *subResp) { r.Bookmarks = &subEmptyList{} }),
 		"getLyrics":         subGetLyrics,
 		"getLyricsBySongId": subGetLyricsBySongID,
@@ -620,7 +650,12 @@ func subArtists(c *gin.Context, cond string, args []any, start, limit int) []sub
 
 		out = append(
 			out,
-			subArtist{ID: id, Name: items[rowIndex].Name, CoverArt: id, AlbumCount: rows[rowIndex].Children},
+			subArtist{
+				ID:         id,
+				Name:       items[rowIndex].Name,
+				CoverArt:   id,
+				AlbumCount: rows[rowIndex].Children,
+			},
 		)
 	}
 
@@ -1382,6 +1417,7 @@ func subScrobble(c *gin.Context) {
 
 	for idIndex := range ids {
 		s := ids[idIndex]
+
 		n, err := strconv.ParseUint(strings.TrimPrefix(s, "tr"), 10, 64)
 		if err != nil {
 			continue
@@ -1443,7 +1479,12 @@ func subPlayerSID(c *gin.Context) string {
 		return r
 	}, subParam(c, "c"))
 
-	return logger.JoinStrings("subsonic:", strings.ToLower(accessOf(c).Name), ":", app[:min(len(app), 40)])
+	return logger.JoinStrings(
+		"subsonic:",
+		strings.ToLower(accessOf(c).Name),
+		":",
+		apiexternal_v2.TruncateRunes(app, 40),
+	)
 }
 
 // subNowPlaying shows a song an app streams or announces in Now Playing;
@@ -1539,10 +1580,24 @@ func subGetStarred(c *gin.Context, id3 bool) {
 
 	cond, args := favoriteCond(user, "album", "x.id")
 
-	res.Albums = subAlbums(c, logger.JoinStrings(" AND ", cond), args, "x.name COLLATE NOCASE", 0, 0)
+	res.Albums = subAlbums(
+		c,
+		logger.JoinStrings(" AND ", cond),
+		args,
+		"x.name COLLATE NOCASE",
+		0,
+		0,
+	)
 
 	cond, args = favoriteCond(user, "track", "x.id")
-	res.Songs = subSongList(c, logger.JoinStrings(" AND ", cond), args, "x.parent_name, "+subTrackOrder, 0, 0)
+	res.Songs = subSongList(
+		c,
+		logger.JoinStrings(" AND ", cond),
+		args,
+		"x.parent_name, "+subTrackOrder,
+		0,
+		0,
+	)
 
 	r := newSubResp()
 	if id3 {
@@ -1623,6 +1678,7 @@ func subPlaylistOf(c *gin.Context, p *database.Playlist, entries bool) (subPlayl
 
 	for songIndex := range songs {
 		s := songs[songIndex]
+
 		out.Duration += s.Duration
 	}
 
@@ -1661,6 +1717,13 @@ func subGetPlaylists(c *gin.Context) {
 		}
 	}
 
+	mixes := djPlaylists(accessOf(c), requestLanguage(c))
+	djMixAll(accessOf(c), mixes)
+
+	for mixIndex := range mixes {
+		r.Playlists.Playlists = append(r.Playlists.Playlists, subDJPlaylist(c, &mixes[mixIndex], false))
+	}
+
 	writeSub(c, r)
 }
 
@@ -1668,51 +1731,113 @@ func subGetPlaylists(c *gin.Context) {
 // "sv" + its ID) of the songs of the albums it finds; false for other
 // views.
 func subSmartPlaylist(c *gin.Context, v *savedView, entries bool) (subPlaylist, bool) {
-	code, rows := smartRows(accessOf(c), requestLanguage(c), v)
-	if code != jfAlbum {
+	acc := accessOf(c)
+
+	albums, ok := smartAlbums(acc, requestLanguage(c), v)
+	if !ok {
 		return subPlaylist{}, false
 	}
 
-	var songs []subChild
-
-	for rowIndex := range rows {
-		songs = append(
-			songs,
-			subSongList(c, " AND x.parent_id = ?", []any{rows[rowIndex].ID}, subTrackOrder, 0, 0)...)
-		if len(songs) >= libPlayAllMax {
-			break
-		}
-	}
-
 	out := subPlaylist{
-		ID: logger.JoinStrings("sv", strconv.FormatUint(
-			smartID(v),
-			10,
-		)),
-		Name:      v.Name,
-		Owner:     accName(accessOf(c)),
-		SongCount: len(songs),
-		Created:   subTime(""),
-		Changed:   subTime(""),
+		ID:     logger.JoinStrings("sv", strconv.FormatUint(smartID(v), 10)),
+		Name:   v.Name,
+		Owner:  v.Owner,
+		Public: v.Shared,
 	}
 
-	for songIndex := range songs {
-		s := songs[songIndex]
-		out.Duration += s.Duration
-	}
+	var seconds float64
 
-	if len(songs) > 0 {
-		out.CoverArt = songs[0].CoverArt
+	out.SongCount, seconds = smartTotals(albums)
+	out.Duration = int(seconds)
+
+	if len(albums) > 0 {
+		out.CoverArt = subAlbumID(albums[0].ID)
 	}
 
 	if entries {
-		out.Entries = songs
-		if out.Entries == nil {
-			out.Entries = make([]subChild, 0)
-		}
+		out.Entries = subEntries(c, smartSongs(acc, albums))
 	}
 
+	subMadeNow(c, &out)
+
 	return out, true
+}
+
+// subMadeNow fills in the owner and dates of a playlist whose songs are
+// looked up now: apps that keep a copy of unchanged ones load it again.
+func subMadeNow(c *gin.Context, p *subPlaylist) {
+	if p.Owner == "" {
+		p.Owner = accName(accessOf(c))
+	}
+
+	p.Created = time.Now().UTC().Format(time.RFC3339)
+	p.Changed = p.Created
+}
+
+// subEntries are the songs of track rows.
+func subEntries(c *gin.Context, rows []jfRow) []subChild {
+	items := jfItems(jfKinds[jfTrack], rows, "", requestLanguage(c))
+	out := make([]subChild, 0, len(rows))
+
+	for rowIndex := range rows {
+		out = append(out, subSong(&rows[rowIndex], &items[rowIndex]))
+	}
+
+	return out
+}
+
+// subDJPlaylist describes a DJ playlist (ID "dj" + its ID).
+func subDJPlaylist(c *gin.Context, p *djPlaylist, entries bool) subPlaylist {
+	acc := accessOf(c)
+	rows := djTracks(acc, djMix(acc, p.List, p.Style))
+
+	out := subPlaylist{
+		ID:        logger.JoinStrings("dj", strconv.FormatUint(p.ID, 10)),
+		Name:      p.Name,
+		Owner:     p.List.Owner,
+		Public:    p.List.Shared,
+		SongCount: len(rows),
+	}
+
+	var seconds float64
+	for rowIndex := range rows {
+		seconds += rows[rowIndex].Runtime
+	}
+
+	out.Duration = int(seconds)
+
+	if len(rows) > 0 {
+		out.CoverArt = subAlbumID(rows[0].ParentID)
+	}
+
+	if entries {
+		out.Entries = subEntries(c, rows)
+	}
+
+	subMadeNow(c, &out)
+
+	return out
+}
+
+// subSimilarSongs returns songs that sound like a song, an album's or an
+// artist's (one of theirs): getSimilarSongs(2).
+func subSimilarSongs(c *gin.Context) []subChild {
+	acc := accessOf(c)
+	track := uint64(0)
+
+	if n, ok := subID(c, "tr"); ok {
+		track = n
+	} else if n, ok := subID(c, "al"); ok {
+		track = djTrackOf(acc, jfAlbum, n)
+	} else if n, ok := subID(c, "ar"); ok {
+		track = djTrackOf(acc, jfArtist, n)
+	}
+
+	if track == 0 {
+		return nil
+	}
+
+	return subEntries(c, djTracks(acc, djSimilar(c, uint(track), subInt(c, "count", 50))))
 }
 
 // subPlaylistParam is the playlist a parameter names that the account may
@@ -1731,6 +1856,22 @@ func subPlaylistParam(c *gin.Context, name string) (*database.Playlist, bool) {
 }
 
 func subGetPlaylist(c *gin.Context) {
+	if n, ok := subID(c, "dj"); ok {
+		p, ok := djPlaylistByID(accessOf(c), requestLanguage(c), n)
+		if !ok {
+			subFail(c, subErrNotFound, "Playlist not found")
+
+			return
+		}
+
+		r := newSubResp()
+
+		r.Playlist = new(subDJPlaylist(c, p, true))
+		writeSub(c, r)
+
+		return
+	}
+
 	if n, ok := subID(c, "sv"); ok {
 		if v, ok := smartView(accessOf(c), n); ok {
 			if pl, ok := subSmartPlaylist(c, v, true); ok {
@@ -1775,7 +1916,7 @@ func subAddSongs(c *gin.Context, id uint, songIDs []string) error {
 	}
 
 	acc := accessOf(c)
-	_, err := database.AddPlaylistItems(new(accName(acc)), &id, playlistItemsFor(acc, in))
+	_, err := database.AddPlaylistItems(new(accName(acc)), new(id), playlistItemsFor(acc, in))
 
 	return err
 }
@@ -1798,6 +1939,7 @@ func subCreatePlaylist(c *gin.Context) {
 		its := database.GetPlaylistItems(&p.ID)
 		for itIndex := range its {
 			it := its[itIndex]
+
 			_ = database.RemovePlaylistItem(&user, &p.ID, &it.ID)
 		}
 	} else if err := database.SavePlaylist(p); err != nil {
@@ -1856,6 +1998,7 @@ func subUpdatePlaylist(c *gin.Context) {
 		its := database.GetPlaylistItems(&p.ID)
 		for itIndex := range its {
 			it := its[itIndex]
+
 			kinds[it.ID] = it.Kind
 		}
 

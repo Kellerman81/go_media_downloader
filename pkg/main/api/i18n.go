@@ -79,6 +79,7 @@ func loadLanguages(dir string) {
 	for fileIndex := range files {
 		f := files[fileIndex]
 		lang := strings.ToLower(strings.TrimSuffix(filepath.Base(f), ".json"))
+
 		if strings.ContainsAny(lang, " '\"<>") {
 			continue
 		}
@@ -253,6 +254,7 @@ func translateMarks(out []byte, cat map[string]string) []byte {
 
 		top := stack[len(stack)-1]
 		top.Write(out[:i])
+
 		out = out[i:]
 
 		if len(out) < markLen {
@@ -268,6 +270,7 @@ func translateMarks(out []byte, cat map[string]string) []byte {
 			if len(stack) > 1 {
 				top.WriteString(sep)
 			}
+
 		case closeMark:
 			if len(stack) == 1 {
 				break
@@ -277,8 +280,10 @@ func translateMarks(out []byte, cat map[string]string) []byte {
 
 			parts := strings.Split(top.String(), sep)
 			stack[len(stack)-1].WriteString(trFormat(trLookup(cat, parts[0]), parts[1:]))
+
 		default:
 			top.WriteByte(out[0])
+
 			out = out[1:]
 
 			continue
@@ -290,6 +295,7 @@ func translateMarks(out []byte, cat map[string]string) []byte {
 	// Unclosed texts stay as they are, without their separators.
 	for len(stack) > 1 {
 		top := stack[len(stack)-1]
+
 		stack = stack[:len(stack)-1]
 		stack[len(stack)-1].WriteString(strings.ReplaceAll(top.String(), sep, ""))
 	}
@@ -330,7 +336,12 @@ func translateOutput(out []byte, lang string) []byte {
 	jsText(trJSRe, "_t('", "')")
 	jsText(trJSfRe, "_tf('", "'")
 
-	return bytes.Replace(out, []byte(`<html lang="en"`), []byte(logger.JoinStrings(`<html lang="`, lang, `"`)), 1)
+	return bytes.Replace(
+		out,
+		[]byte(`<html lang="en"`),
+		[]byte(logger.JoinStrings(`<html lang="`, lang, `"`)),
+		1,
+	)
 }
 
 // trJS defines _t and _tf for the pages' scripts; the texts are already

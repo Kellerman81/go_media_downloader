@@ -164,6 +164,7 @@ func Templates() []Template {
 	for itemIndex := range items {
 		c := items[itemIndex]
 		t := FromConfig(&c)
+
 		if t.Name == "" || (t.Kind != KindVideo && t.Kind != KindAudio && t.Kind != KindImage) ||
 			len(t.Args) == 0 {
 			continue
@@ -406,6 +407,18 @@ func (r Rules) Needed(path string, info Info) *Template {
 	return t
 }
 
+type probeVStreamsDisposition struct {
+	AttachedPic int `json:"attached_pic"`
+}
+
+type probeVStreams struct {
+	Type        string                   `json:"codec_type"`
+	Codec       string                   `json:"codec_name"`
+	Width       int                      `json:"width"`
+	Height      int                      `json:"height"`
+	Disposition probeVStreamsDisposition `json:"disposition"`
+}
+
 // Probe reads the codec and size of a file's main stream (the first video
 // stream that isn't a cover; audio files: the first audio stream).
 func Probe(ctx context.Context, path string) (Info, error) {
@@ -425,15 +438,7 @@ func Probe(ctx context.Context, path string) (Info, error) {
 	}
 
 	var v struct {
-		Streams []struct {
-			Type        string `json:"codec_type"`
-			Codec       string `json:"codec_name"`
-			Width       int    `json:"width"`
-			Height      int    `json:"height"`
-			Disposition struct {
-				AttachedPic int `json:"attached_pic"`
-			} `json:"disposition"`
-		} `json:"streams"`
+		Streams []probeVStreams `json:"streams"`
 	}
 
 	if err := json.Unmarshal(out, &v); err != nil {
@@ -676,7 +681,9 @@ func File(ctx context.Context, path string, t *Template, opt Options) (string, e
 	var runErr error
 
 	for extraIndex := range attempts {
-		args := append([]string{"-hide_banner", "-loglevel", "error", "-y", "-i", path}, attempts[extraIndex]...)
+		args := append(
+			[]string{"-hide_banner", "-loglevel", "error", "-y", "-i", path},
+			attempts[extraIndex]...)
 
 		args = append(args, t.Args...)
 		if listed {
@@ -749,10 +756,13 @@ func runWithProgress(ctx context.Context, cmd *exec.Cmd, progress bool) error {
 
 	sc := bufio.NewScanner(out)
 	for sc.Scan() {
-		if v, ok := strings.CutPrefix(sc.Text(), "out_time_us="); ok {
-			if us, err := strconv.ParseInt(v, 10, 64); err == nil && us >= 0 {
-				setProgress(ctx, 0, time.Duration(us)*time.Microsecond)
-			}
+		v, ok := strings.CutPrefix(sc.Text(), "out_time_us=")
+		if !ok {
+			continue
+		}
+
+		if us, err := strconv.ParseInt(v, 10, 64); err == nil && us >= 0 {
+			setProgress(ctx, 0, time.Duration(us)*time.Microsecond)
 		}
 	}
 
@@ -788,7 +798,10 @@ func argSets(t *Template, opt Options) [][]string {
 	var scale []string
 
 	if t.MaxHeight > 0 {
-		scale = []string{"-vf", logger.JoinStrings("scale=-2:'min(", strconv.Itoa(t.MaxHeight), ",ih)'")}
+		scale = []string{
+			"-vf",
+			logger.JoinStrings("scale=-2:'min(", strconv.Itoa(t.MaxHeight), ",ih)'"),
+		}
 	}
 
 	switch {
@@ -877,6 +890,7 @@ func Folder(ctx context.Context, folder string, r Rules, minSize int64, skip fun
 	paths := files
 	for pathIndex := range paths {
 		path := paths[pathIndex]
+
 		if ctx.Err() != nil {
 			return
 		}

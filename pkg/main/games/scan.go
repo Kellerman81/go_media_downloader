@@ -70,6 +70,7 @@ var skippedExts = []string{
 	".log",
 	".bak",
 	".tmp",
+	".part",
 	".ds_store",
 }
 
@@ -140,6 +141,12 @@ func ScanAll(ctx context.Context) []ScanStats {
 			Msg("Games: scan")
 	}
 
+	// Also the groups as they are now: one may have been renamed meanwhile.
+	current := config.GetSettingsGameAll()
+	for i := range current {
+		names = append(names, current[i].Name)
+	}
+
 	database.DeleteGameGroupsExcept(names)
 	lastScan.Store(&stats)
 
@@ -195,6 +202,7 @@ func romSystemDirs(root string) map[string]string {
 	for entryIndex := range entries {
 		e := entries[entryIndex]
 		sys := SystemOf(e.Name())
+
 		if !e.IsDir() || sys == nil {
 			continue
 		}
@@ -297,8 +305,10 @@ func ScanGroup(ctx context.Context, g *config.MediaTypeConfig) ScanStats {
 
 	known := make(map[string]database.GameFileState)
 	items := database.GameFileStates(&g.Name)
+
 	for itemIndex := range items {
 		f := items[itemIndex]
+
 		known[f.Location] = f
 	}
 
@@ -480,10 +490,10 @@ func launchBoxCovers(dir string) *coverIndex {
 	platforms, _ := os.ReadDir(images)
 
 	// Worse kinds first, so the better ones overwrite them.
-	for iteration2 := len(coverKinds) - 1; iteration2 >= 0; iteration2-- {
+	for _, coverKind := range slices.Backward(coverKinds) {
 		for platformIndex := range platforms {
 			p := platforms[platformIndex]
-			root := filepath.Join(images, p.Name(), coverKinds[iteration2])
+			root := filepath.Join(images, p.Name(), coverKind)
 
 			_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 				if err != nil || d.IsDir() {

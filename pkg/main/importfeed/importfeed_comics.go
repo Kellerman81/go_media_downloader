@@ -106,7 +106,7 @@ func comicFit(series, name string) int {
 var seriesCache = struct {
 	sync.Mutex
 	m map[string]seriesCached
-}{m: map[string]seriesCached{}}
+}{m: make(map[string]seriesCached)}
 
 type seriesCached struct {
 	s  *ComicSeries
@@ -123,7 +123,13 @@ func LookupComicSeries(
 	year int,
 	manga bool,
 ) (*ComicSeries, error) {
-	key := logger.JoinStrings(comicKey(name), "|", strconv.Itoa(year), "|", strconv.FormatBool(manga))
+	key := logger.JoinStrings(
+		comicKey(name),
+		"|",
+		strconv.Itoa(year),
+		"|",
+		strconv.FormatBool(manga),
+	)
 
 	seriesCache.Lock()
 
@@ -233,8 +239,10 @@ func seriesFromAniList(
 	for foundIndex := range found {
 		sc := 0
 		items := found[foundIndex].Titles
+
 		for itemIndex := range items {
 			t := items[itemIndex]
+
 			sc = max(sc, comicFit(name, t)*10)
 		}
 
@@ -296,17 +304,24 @@ func AddComic(
 
 	slug := logger.StringToSlugCached(name)
 
-	id := database.FindDbcomic(&slug, &number)
-	if id == 0 && name != seriesName {
-		id = database.FindDbcomic(new(logger.StringToSlugCached(seriesName)), &number)
-	}
-
-	var issueID, released string
+	var issueID, released, volumeID string
 
 	if s != nil {
+		volumeID = s.ComicvineVolumeID
+
 		if is, ok := s.Issues[number]; ok {
 			issueID, released = comicIssueFields(is)
 		}
+	}
+
+	id := database.FindDbcomicByComicvine(&issueID)
+	if id == 0 {
+		id = database.FindDbcomicUnit(&slug, &number, &n.Unit, &volumeID)
+	}
+
+	if id == 0 && name != seriesName {
+		id = database.FindDbcomicUnit(
+			new(logger.StringToSlugCached(seriesName)), &number, &n.Unit, &volumeID)
 	}
 
 	if id > 0 {
@@ -325,7 +340,7 @@ func AddComic(
 			Unit:       n.Unit,
 			Slug:       slug,
 			AgeMin:     -1,
-			Year:       uint16(max(n.Year, 0)), //nolint:gosec // a year
+			Year:       uint16(max(n.Year, 0)), // a year
 		}
 
 		if s != nil {
@@ -333,7 +348,7 @@ func AddComic(
 			c.ComicvineVolumeID, c.AnilistID, c.AgeMin = s.ComicvineVolumeID, s.AnilistID, s.AgeMin
 
 			if c.Year == 0 && s.Year > 0 {
-				c.Year = uint16(s.Year) //nolint:gosec // a year
+				c.Year = uint16(s.Year) // a year
 			}
 		}
 
@@ -428,6 +443,8 @@ func RefreshComics(ctx context.Context, ids []uint) error {
 	// The issues of the Comic Vine volumes, once a run.
 	volumes := make(map[string]map[string]comicvine.Issue)
 
+	var lastErr error
+
 	for idIndex := range ids {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -446,10 +463,19 @@ func RefreshComics(ctx context.Context, ids []uint) error {
 			c.Kind == "manga" || c.Unit == "volume" || c.Unit == "chapter",
 		)
 		if err != nil {
-			return err
+			// One failed lookup (rate limit) doesn't end the refresh of the rest.
+			logger.Logtype("warn", 0).Err(err).Uint(logger.StrID, ids[idIndex]).Msg("Refresh comic")
+
+			lastErr = err
+
+			continue
 		}
 
-		if s == nil {
+		// A name lookup can find another volume of the same name ("Batman"
+		// 1940 for the 2011 one); its data isn't this comic's.
+		if s == nil ||
+			(c.ComicvineVolumeID != "" && s.ComicvineVolumeID != "" &&
+				c.ComicvineVolumeID != s.ComicvineVolumeID) {
 			continue
 		}
 
@@ -479,7 +505,7 @@ func RefreshComics(ctx context.Context, ids []uint) error {
 		}
 	}
 
-	return nil
+	return lastErr
 }
 
 // fillComicIssue sets the Comic Vine id and release date of an issue that
@@ -572,6 +598,7 @@ func SearchComicSeries(ctx context.Context, name string) ([]ComicSeriesResult, e
 
 		for volIndex := range vols {
 			v := vols[volIndex]
+
 			out = append(out, ComicSeriesResult{ComicSeries: ComicSeries{
 				Name:              v.Name,
 				Kind:              "comic",
@@ -593,6 +620,7 @@ func SearchComicSeries(ctx context.Context, name string) ([]ComicSeriesResult, e
 	for mangaIndex := range mangas {
 		m := mangas[mangaIndex]
 		age := -1
+
 		if m.Adult {
 			age = 18
 		}
@@ -709,6 +737,7 @@ func ComicWantsFromAniList(ctx context.Context, user string) ([]ComicWant, error
 	for listIndex := range list {
 		m := list[listIndex]
 		last := m.Volumes
+
 		if last <= 0 {
 			last = max(m.ReadVolumes+1, 1)
 		}

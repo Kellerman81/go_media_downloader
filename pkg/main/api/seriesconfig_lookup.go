@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -60,6 +61,7 @@ func seriesLookup(ctx context.Context, kind, q string) ([]seriesLookupHit, error
 		for siteIndex := range sites {
 			s := sites[siteIndex]
 			network := ""
+
 			if s.Network != nil && s.Network.Name != s.Name {
 				network = s.Network.Name
 			}
@@ -73,7 +75,7 @@ func seriesLookup(ctx context.Context, kind, q string) ([]seriesLookupHit, error
 	case "artist":
 		mb := providers.GetMusicBrainz()
 		if mb == nil {
-			return nil, fmt.Errorf("MusicBrainz is not available")
+			return nil, errors.New("MusicBrainz is not available")
 		}
 
 		res, err := mb.SearchArtists(ctx, q, 10)
@@ -83,6 +85,7 @@ func seriesLookup(ctx context.Context, kind, q string) ([]seriesLookupHit, error
 
 		for reIndex := range res {
 			r := res[reIndex]
+
 			out = append(out, seriesLookupHit{
 				Name: r.Name, ID: cmpOr(r.MusicBrainzID, r.ID),
 				Detail: logger.JoinStringsSep(nonEmpty(r.Type, r.Country, r.Disambiguation), " · "),
@@ -92,7 +95,7 @@ func seriesLookup(ctx context.Context, kind, q string) ([]seriesLookupHit, error
 	case "albumseries":
 		mb := providers.GetMusicBrainz()
 		if mb == nil {
-			return nil, fmt.Errorf("MusicBrainz is not available")
+			return nil, errors.New("MusicBrainz is not available")
 		}
 
 		res, err := mb.SearchSeries(ctx, q, 10)
@@ -102,6 +105,7 @@ func seriesLookup(ctx context.Context, kind, q string) ([]seriesLookupHit, error
 
 		for reIndex2 := range res {
 			r := res[reIndex2]
+
 			out = append(
 				out,
 				seriesLookupHit{
@@ -115,7 +119,7 @@ func seriesLookup(ctx context.Context, kind, q string) ([]seriesLookupHit, error
 	case "author":
 		ax := providers.GetAudnex()
 		if ax == nil {
-			return nil, fmt.Errorf("Audnex is not available")
+			return nil, errors.New("Audnex is not available")
 		}
 
 		res, err := ax.SearchAuthorByName(ctx, q)
@@ -125,6 +129,7 @@ func seriesLookup(ctx context.Context, kind, q string) ([]seriesLookupHit, error
 
 		for reIndex3 := range res {
 			r := res[reIndex3]
+
 			out = append(
 				out,
 				seriesLookupHit{Name: r.Name, ID: r.ID, Detail: "Audible author (ASIN)"},
@@ -140,6 +145,7 @@ func seriesLookup(ctx context.Context, kind, q string) ([]seriesLookupHit, error
 
 		for reIndex4 := range res {
 			r := res[reIndex4]
+
 			out = append(out, seriesLookupHit{
 				Name: r.Name, ID: r.Key,
 				Detail: logger.JoinStringsSep(nonEmpty(
@@ -158,7 +164,7 @@ func seriesLookup(ctx context.Context, kind, q string) ([]seriesLookupHit, error
 			return nil, err
 		}
 
-		seen := map[string]bool{}
+		seen := make(map[string]bool)
 
 		for reIndex5 := range res {
 			r := res[reIndex5]
@@ -181,7 +187,7 @@ func seriesLookup(ctx context.Context, kind, q string) ([]seriesLookupHit, error
 	}
 
 	// Sources repeat a result (Audnex: an author once per book).
-	seen := map[string]bool{}
+	seen := make(map[string]bool)
 
 	return slices.DeleteFunc(out, func(h seriesLookupHit) bool {
 		dup := seen[h.ID]
@@ -204,6 +210,7 @@ func seriesTVDBLookup(ctx context.Context, q string) ([]seriesLookupHit, error) 
 	for reIndex := range res {
 		r := res[reIndex]
 		year := ""
+
 		if !r.FirstAirDate.IsZero() {
 			year = strconv.Itoa(r.FirstAirDate.Year())
 		}
@@ -313,6 +320,7 @@ func HandleSeriesConfigLookup(c *gin.Context) {
 
 		for hitIndex := range hits {
 			h := hits[hitIndex]
+
 			rows = append(
 				rows,
 				html.Li(html.Class("list-group-item d-flex align-items-center gap-2 py-1"),
@@ -333,7 +341,10 @@ func HandleSeriesConfigLookup(c *gin.Context) {
 							h.Name,
 						),
 						html.Data("id", h.ID),
-						gomponents.If(fields[0] != "", html.Data("namefield", logger.JoinStrings("serie_", fields[0]))),
+						gomponents.If(
+							fields[0] != "",
+							html.Data("namefield", logger.JoinStrings("serie_", fields[0])),
+						),
 						html.Data(
 							"idfield",
 							logger.JoinStrings("serie_", fields[1]),
@@ -401,10 +412,15 @@ func HandleSeriesConfigDetect(c *gin.Context) {
 		c.String(
 			http.StatusOK,
 			renderComponentToString(html.Span(html.Class("text-warning"), gomponents.Text(
-				logger.JoinStrings("No list of entries found in the page", map[bool]string{true: logger.JoinStrings(" (titled \"", title, "\")")}[title != ""], ". A security check or an age verification page instead of the list means the site doesn't serve its pages to the scraper either. ", map[bool]string{
-					true:  "Otherwise the entries may come from an API: try the Scraper Helper or one of the API scraper types.",
-					false: "Otherwise it may load its entries with JavaScript: set a Headless Chrome URL in the general settings, or try the Scraper Helper or one of the API scraper types.",
-				}[chromeURL != ""]),
+				logger.JoinStrings(
+					"No list of entries found in the page",
+					map[bool]string{true: logger.JoinStrings(" (titled \"", title, "\")")}[title != ""],
+					". A security check or an age verification page instead of the list means the site doesn't serve its pages to the scraper either. ",
+					map[bool]string{
+						true:  "Otherwise the entries may come from an API: try the Scraper Helper or one of the API scraper types.",
+						false: "Otherwise it may load its entries with JavaScript: set a Headless Chrome URL in the general settings, or try the Scraper Helper or one of the API scraper types.",
+					}[chromeURL != ""],
+				),
 			))),
 		)
 
@@ -418,8 +434,10 @@ func HandleSeriesConfigDetect(c *gin.Context) {
 
 		samples := make([]gomponents.Node, 0, len(cand.Samples))
 		values := cand.Samples
+
 		for valueIndex := range values {
 			s := values[valueIndex]
+
 			samples = append(
 				samples,
 				html.Tr(
@@ -434,7 +452,10 @@ func HandleSeriesConfigDetect(c *gin.Context) {
 			items,
 			html.Div(
 				html.Class(
-					logger.JoinStrings("border rounded p-2 mb-2", map[bool]string{true: " border-success"}[candIndex == 0]),
+					logger.JoinStrings(
+						"border rounded p-2 mb-2",
+						map[bool]string{true: " border-success"}[candIndex == 0],
+					),
 				),
 				html.Div(
 					html.Class("d-flex align-items-center gap-2 mb-1"),
@@ -477,10 +498,18 @@ func HandleSeriesConfigDetect(c *gin.Context) {
 					html.Div(gomponents.Text(logger.JoinStrings("Item: ", cand.SceneNodeXPath))),
 					html.Div(
 						gomponents.Text(
-							logger.JoinStrings("Title: ", cand.TitleXPath, " · URL: ", cand.URLXPath, " · Date: ", cmpOr(
-								cand.DateXPath,
-								"-",
-							), map[bool]string{true: logger.JoinStrings(" · Date format: ", cand.DateFormat)}[cand.DateFormat != ""]),
+							logger.JoinStrings(
+								"Title: ",
+								cand.TitleXPath,
+								" · URL: ",
+								cand.URLXPath,
+								" · Date: ",
+								cmpOr(
+									cand.DateXPath,
+									"-",
+								),
+								map[bool]string{true: logger.JoinStrings(" · Date format: ", cand.DateFormat)}[cand.DateFormat != ""],
+							),
 						),
 					),
 				),
@@ -555,7 +584,10 @@ func seriesSearchAddon(kind string) gomponents.Node {
 		html.Title(
 			"Find the name and its ID",
 		),
-		gomponents.Attr("onclick", logger.JoinStrings("scLookup(this, ", string(jsonValue(kind)), ")")),
+		gomponents.Attr(
+			"onclick",
+			logger.JoinStrings("scLookup(this, ", string(jsonValue(kind)), ")"),
+		),
 		html.I(html.Class("fa-solid fa-magnifying-glass me-1")),
 		gomponents.Text("Search"),
 	)
@@ -572,7 +604,13 @@ func seriesIDSearchAddon(kind, from string) gomponents.Node {
 		),
 		gomponents.Attr(
 			"onclick",
-			logger.JoinStrings("scLookup(this, ", string(jsonValue(kind)), ", ", string(jsonValue(logger.JoinStrings("serie_", from))), ")"),
+			logger.JoinStrings(
+				"scLookup(this, ",
+				string(jsonValue(kind)),
+				", ",
+				string(jsonValue(logger.JoinStrings("serie_", from))),
+				")",
+			),
 		),
 		html.I(html.Class("fa-solid fa-magnifying-glass me-1")),
 		gomponents.Text("Search"),

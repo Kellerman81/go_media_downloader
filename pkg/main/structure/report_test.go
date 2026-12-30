@@ -10,7 +10,11 @@ import (
 func TestImportWatch(t *testing.T) {
 	var got []ImportResult
 
-	ctx := WithImportWatch(context.Background(), []string{"/imp/Movie (2026)/", ""}, func(r ImportResult) { got = append(got, r) })
+	ctx := WithImportWatch(
+		context.Background(),
+		[]string{"/imp/Movie (2026)/", ""},
+		func(r ImportResult) { got = append(got, r) },
+	)
 
 	for path, want := range map[string]bool{
 		"/imp/Movie (2026)":               true,
@@ -25,7 +29,10 @@ func TestImportWatch(t *testing.T) {
 		}
 	}
 
-	reportImport(ctx, ImportResult{File: "/imp/Movie (2026)/Movie.mkv", Target: "/lib/Movie (2026)"})
+	reportImport(
+		ctx,
+		ImportResult{File: "/imp/Movie (2026)/Movie.mkv", Target: "/lib/Movie (2026)"},
+	)
 	reportImport(ctx, ImportResult{File: "/imp/Other/Movie.mkv", Target: "/lib/Other"})
 
 	if len(got) != 1 || got[0].Target != "/lib/Movie (2026)" {

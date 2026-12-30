@@ -32,7 +32,7 @@ func traktAuthURL() string {
 		return ""
 	}
 
-	urlv := provider.GetAuthorizationURL("state")
+	urlv := provider.GetAuthorizationURL(traktNewState())
 	logger.Logtype("info", 0).Str("url", urlv).Msg("Visit the URL for the auth dialog")
 
 	return urlv

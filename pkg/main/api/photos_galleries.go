@@ -58,9 +58,9 @@ func renderPhotoGalleries(c *gin.Context, edit *database.PictureGallery, msg str
 	csrf := c.GetString("csrf_token")
 	groups := galleryGroups()
 
-	rows := []gomponents.Node{}
-
 	items := database.PictureGalleries()
+	rows := make([]gomponents.Node, 0, len(items))
+
 	for itemIndex := range items {
 		g := items[itemIndex]
 		id := strconv.FormatUint(uint64(g.ID), 10)
@@ -102,7 +102,10 @@ func renderPhotoGalleries(c *gin.Context, edit *database.PictureGallery, msg str
 				html.Class("d-inline"),
 				gomponents.If(
 					confirm != "",
-					gomponents.Attr("onsubmit", logger.JoinStrings("return confirm(", jsString(confirm), ")")),
+					gomponents.Attr(
+						"onsubmit",
+						logger.JoinStrings("return confirm(", jsString(confirm), ")"),
+					),
 				),
 				html.Input(html.Type("hidden"), html.Name("csrf_token"), html.Value(csrf)),
 				html.Button(
@@ -121,7 +124,10 @@ func renderPhotoGalleries(c *gin.Context, edit *database.PictureGallery, msg str
 				html.Code(html.Class("user-select-all small"), gomponents.Text(link)),
 			),
 			html.Td(html.Class("small"), gomponents.Text(logger.JoinStringsSep(flags, ", "))),
-			html.Td(html.Class("small"), gomponents.Text(logger.JoinStringsSep(g.MemberList(), ", "))),
+			html.Td(
+				html.Class("small"),
+				gomponents.Text(logger.JoinStringsSep(g.MemberList(), ", ")),
+			),
 			html.Td(html.Class("small text-nowrap"), gomponents.Text(expires)),
 			html.Td(
 				html.Class("text-nowrap"),
@@ -243,7 +249,7 @@ func renderPhotoGalleryForm(
 		)
 	}
 
-	expires := []gomponents.Node{}
+	expires := make([]gomponents.Node, 0)
 	if editing {
 		expires = append(
 			expires,
@@ -251,7 +257,14 @@ func renderPhotoGalleryForm(
 		)
 	}
 
-	oList := [][2]string{{"never", t("never")}, {"1d", t("1 day")}, {"7d", t("7 days")}, {"30d", t("30 days")}, {"90d", t("90 days")}, {"1y", t("1 year")}}
+	oList := [][2]string{
+		{"never", t("never")},
+		{"1d", t("1 day")},
+		{"7d", t("7 days")},
+		{"30d", t("30 days")},
+		{"90d", t("90 days")},
+		{"1y", t("1 year")},
+	}
 	for oIndex := range oList {
 		o := &oList[oIndex]
 
@@ -268,6 +281,7 @@ func renderPhotoGalleryForm(
 	groupOpts := make([]gomponents.Node, 0, len(groups))
 	for groupIndex := range groups {
 		name := groups[groupIndex]
+
 		groupOpts = append(
 			groupOpts,
 			html.Option(
@@ -544,7 +558,9 @@ func galleryFolderIsAccount(folder string) bool {
 		return true
 	}
 
-	u, err := database.GetUserByName(&folder)
+	account := folder
+
+	u, err := database.GetUserByName(&account)
 
 	return err == nil && u.ID > 0
 }
@@ -581,6 +597,7 @@ func HandlePhotoGalleryAction(c *gin.Context) {
 			newShareToken(),
 			&g.ID,
 		)
+
 	default:
 		c.AbortWithStatus(http.StatusNotFound)
 

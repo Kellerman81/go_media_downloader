@@ -105,7 +105,10 @@ func HandleLibraryComic(c *gin.Context) {
 	}
 
 	if !comicArchive(f.Location) {
-		c.Redirect(http.StatusFound, logger.JoinStrings("/library/comic/", strconv.FormatUint(id, 10), "/file"))
+		c.Redirect(
+			http.StatusFound,
+			logger.JoinStrings("/library/comic/", strconv.FormatUint(id, 10), "/file"),
+		)
 
 		return
 	}
@@ -172,16 +175,34 @@ func HandleLibraryComic(c *gin.Context) {
 					gomponents.Attr("aria-label", t("Page")),
 				),
 			),
-			html.Script(gomponents.Raw(logger.JoinStrings("var crID = ", strconv.FormatUint(id, 10), ", crCsrf = ", jsString(getCSRFToken(c)), ", crBase = ", jsString(base), ", crBack = ", jsString(back), ", crShared = ", strconv.FormatBool(currentSharePlayback(c) != nil), ", crTexts = ", string(jsonValue(map[string]string{
-				"ltr": t(
-					"Left to right",
+			html.Script(
+				gomponents.Raw(
+					logger.JoinStrings(
+						"var crID = ",
+						strconv.FormatUint(id, 10),
+						", crCsrf = ",
+						jsString(getCSRFToken(c)),
+						", crBase = ",
+						jsString(base),
+						", crBack = ",
+						jsString(back),
+						", crShared = ",
+						strconv.FormatBool(currentSharePlayback(c) != nil),
+						", crTexts = ",
+						string(jsonValue(map[string]string{
+							"ltr": t(
+								"Left to right",
+							),
+							"rtl":    t("Right to left (manga)"),
+							"width":  t("Fit width"),
+							"height": t("Fit height"),
+							"end":    t("The end."),
+							"next":   t("Next"),
+						})),
+						";\n"+comicReaderJS,
+					),
 				),
-				"rtl":    t("Right to left (manga)"),
-				"width":  t("Fit width"),
-				"height": t("Fit height"),
-				"end":    t("The end."),
-				"next":   t("Next"),
-			})), ";\n"+comicReaderJS))),
+			),
 		),
 	)).Render(c.Writer)
 }
@@ -245,14 +266,16 @@ func HandleLibraryComicPages(c *gin.Context) {
 	prev, next := uint(0), uint(0)
 
 	for idIndex := range ids {
-		if uint64(ids[idIndex]) == id {
-			if idIndex > 0 {
-				prev = ids[idIndex-1]
-			}
+		if uint64(ids[idIndex]) != id {
+			continue
+		}
 
-			if idIndex+1 < len(ids) {
-				next = ids[idIndex+1]
-			}
+		if idIndex > 0 {
+			prev = ids[idIndex-1]
+		}
+
+		if idIndex+1 < len(ids) {
+			next = ids[idIndex+1]
 		}
 	}
 

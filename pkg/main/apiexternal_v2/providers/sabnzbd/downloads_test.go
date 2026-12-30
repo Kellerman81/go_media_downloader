@@ -49,3 +49,34 @@ func TestAddNZBURLPaused(t *testing.T) {
 		}
 	}
 }
+
+// TestDownloadStatesBadKey: SABnzbd's HTTP 200 answer to a wrong API key
+// is an error, not an empty queue.
+func TestDownloadStatesBadKey(t *testing.T) {
+	p := newTestProvider(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"status":false,"error":"API Key Incorrect"}`))
+	})
+
+	if states, err := p.DownloadStates(context.Background()); err == nil {
+		t.Errorf("no error, states %v", states)
+	}
+}
+
+// TestRemoveDownloadReachesHistory: the history delete runs even when the
+// queue delete answers status true for an id it doesn't have.
+func TestRemoveDownloadReachesHistory(t *testing.T) {
+	var modes []string
+
+	p := newTestProvider(t, func(w http.ResponseWriter, r *http.Request) {
+		modes = append(modes, r.URL.Query().Get("mode"))
+		_, _ = w.Write([]byte(`{"status":true}`))
+	})
+
+	if err := p.RemoveDownload(context.Background(), "SABnzbd_nzo_x", true); err != nil {
+		t.Fatal(err)
+	}
+
+	if len(modes) != 2 || modes[1] != "history" {
+		t.Errorf("modes %v", modes)
+	}
+}

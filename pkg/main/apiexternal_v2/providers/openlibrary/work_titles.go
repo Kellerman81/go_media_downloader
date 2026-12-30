@@ -63,6 +63,7 @@ func editionTitles(entries []olEditionEntry, languages []string) map[string]stri
 		for itemIndex := range items {
 			l := items[itemIndex]
 			lang := config.LanguageCode(strings.TrimPrefix(l.Key, "/languages/"))
+
 			if !slices.Contains(languages, lang) {
 				continue
 			}
@@ -105,7 +106,9 @@ func editionTitles(entries []olEditionEntry, languages []string) map[string]stri
 
 			for spIndex := range sp {
 				s := sp[spIndex]
+
 				total += s.n
+
 				if s.n > pick.n || (s.n == pick.n && nonASCII(s.title) > nonASCII(pick.title)) {
 					pick = s
 				}

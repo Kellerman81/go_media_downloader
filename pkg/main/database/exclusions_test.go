@@ -18,7 +18,12 @@ func TestImportExclusions(t *testing.T) {
 		}
 	}
 
-	if err := AddImportExclusion(new("movie"), new("movie_DE"), new(uint(1)), new("Old")); err != nil {
+	if err := AddImportExclusion(
+		new("movie"),
+		new("movie_DE"),
+		new(uint(1)),
+		new("Old"),
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -103,11 +108,22 @@ func TestSearchExclusionCandidates(t *testing.T) {
 		}
 	}
 
-	if err := AddImportExclusion(new("movie"), new("movie_EN"), new(uint(2)), new("The Matrix")); err != nil {
+	if err := AddImportExclusion(
+		new("movie"),
+		new("movie_EN"),
+		new(uint(2)),
+		new("The Matrix"),
+	); err != nil {
 		t.Fatal(err)
 	}
 
-	got := SearchExclusionCandidates(new("movie"), new("movie_EN"), []string{"en watch"}, "the matrix", 10)
+	got := SearchExclusionCandidates(
+		new("movie"),
+		new("movie_EN"),
+		[]string{"en watch"},
+		"the matrix",
+		10,
+	)
 	if len(got) != 2 || got[0].DBID != 2 || !got[0].Excluded || got[0].Year != 1999 ||
 		got[0].Listed ||
 		got[1].DBID != 1 ||

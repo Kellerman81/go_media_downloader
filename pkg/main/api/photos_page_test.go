@@ -55,7 +55,7 @@ func TestPhotoHeadOf(t *testing.T) {
 		t.Errorf("by=year accepted: %q", q.By)
 	}
 
-	if f := albumFilter("by=week&person=Anna"); strings.Contains(f, "by=") {
+	if f := albumFilter(adminAccess, "by=week&person=Anna"); strings.Contains(f, "by=") {
 		t.Errorf("album filter keeps the grouping: %s", f)
 	}
 }

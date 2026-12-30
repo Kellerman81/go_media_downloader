@@ -65,7 +65,11 @@ func TestPickTrailer(t *testing.T) {
 		},
 	}
 
-	tcs := []struct{ lang, want string }{{"de", "de-new"}, {"en", "en-trailer"}, {"es", "en-trailer"}}
+	tcs := []struct{ lang, want string }{
+		{"de", "de-new"},
+		{"en", "en-trailer"},
+		{"es", "en-trailer"},
+	}
 	for testCaseIndex := range tcs {
 		tc := tcs[testCaseIndex]
 		got := pickTrailer(videos, tc.lang)

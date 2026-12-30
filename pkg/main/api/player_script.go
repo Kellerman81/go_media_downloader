@@ -121,7 +121,8 @@ body.lp-fullwin-on #toastContainer{z-index:1090!important}
 .lp-vol::-webkit-slider-thumb,.lib-size::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:-5px;border:0;border-radius:50%;background:var(--bs-primary,#3b7ddd);box-shadow:0 0 0 2px var(--bs-body-bg,#fff)}
 .lp-vol::-moz-range-track,.lib-size::-moz-range-track{height:4px;background:transparent}
 .lp-vol::-moz-range-thumb,.lib-size::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:var(--bs-primary,#3b7ddd);box-shadow:0 0 0 2px var(--bs-body-bg,#fff)}
-` + mediaFxCSS
+.lp-grip{cursor:grab;touch-action:none}.lp-list .active .lp-drop{visibility:hidden}.lp-dragging{opacity:.6;outline:2px dashed var(--bs-primary,#3b7ddd)}
+` + playerEqCSS + partyScreenCSS + playerPartyGuestsCSS + playerPartyQuizCSS + mediaFxCSS
 
 const playerJS = `
 // gmdZoom shows a cover big (the original for the Library's covers); a
@@ -283,13 +284,13 @@ function lpReport(state, pos, watched) {
 	var it = lpItem(), m = lp.info.meta || {}, mine = lp, q = lpQ('.lp-quality');
 	var body = new URLSearchParams({ sid: lp.sid, kind: it.kind, id: it.id, state: state,
 		pos: String(Math.floor(pos === undefined ? lpPosition() : pos)), dur: String(Math.floor(lp.info.duration || 0)),
-		title: [m.title || it.label, m.sub || lp.entry].filter(Boolean).join(' · '), quality: q ? q.value : '',
+		title: [m.title || it.label, m.sub || lpEntry()].filter(Boolean).join(' · '), quality: q ? q.value : '',
 		mode: lp.cast ? 'cast' : lpAirPlaying() ? 'airplay' : lp.hlsSid ? 'hls' : (q && q.value !== 'original') ? 'transcode' : (lp.info.mode || '') });
 	fetch(shared ? window.lpShareProgress : '/library/play/progress', { method: 'POST', credentials: 'same-origin', body: body, keepalive: state === 'stop',
 		headers: shared ? {} : { 'X-CSRF-Token': lpCsrf() } })
 		.then(function (r) { return r.ok ? r.json() : null; })
 		.then(function (d) {
-			if (d && d.stop && lp === mine) { lp.sid = ''; lpClose(); lpStoppedNote(d.message); }
+			if (d && d.stop && lp === mine) { lp.sid = ''; lpGuestsEnd(false); lpClose(true); lpStoppedNote(d.message); }
 			if (shared) { return; }
 			if (state === 'end' || watched) { libPlayFinished(it.kind, it.id); }
 			if (state === 'end' || state === 'stop' || watched) { libRefreshContinue(); }
@@ -351,12 +352,16 @@ function lpFmt(t) {
 // always start at the first track.
 function libPlayFirst(list) {
 	var btns = libPlayButtons(list);
-	if (!btns.length) { return; }
-	if (btns[0].dataset.playKind === 'track') { libPlay(btns[0]); return; }
+	if (btns.length) { libPlay(btns[libPlayStart(btns)]); }
+}
+
+// libPlayStart is the index libPlayFirst starts at.
+function libPlayStart(btns) {
+	if (btns[0].dataset.playKind === 'track') { return 0; }
 	var start = -1, last = btns.findIndex(function (b) { return b.dataset.last === '1'; });
 	if (last >= 0) { start = btns[last].dataset.watched === '1' ? last + 1 : last; }
 	if (start < 0 || start >= btns.length) { start = btns.findIndex(function (b) { return b.dataset.watched !== '1'; }); }
-	libPlay(btns[Math.max(start, 0)]);
+	return Math.max(start, 0);
 }
 
 // libContinue plays on from the Continue row: an audiobook with all its
@@ -477,6 +482,11 @@ function libPlayButtons(list) {
 		.sort(function (a, b) { return a.dataset.playOrder - b.dataset.playOrder; });
 }
 
+// libRowPlays is what a row's play button plays, as a list.
+function libRowPlays(btns) {
+	return btns.map(function (b) { return { kind: b.dataset.playKind, id: b.dataset.playId, label: b.dataset.playLabel }; });
+}
+
 function lpBtn(cls, icon, title) {
 	return '<button type="button" class="btn btn-sm btn-outline-secondary ' + cls + '" title="' + title + '" aria-label="' + title + '"><i class="fa-solid ' + icon + '"></i></button>';
 }
@@ -493,11 +503,13 @@ function libPlay(btn) {
 // lpPlayList plays a list of files ({kind, id, label}) from index idx in the
 // bottom bar; entry and cover describe what the list belongs to.
 function lpPlayList(list, idx, entry, cover) {
+	// Locked, nothing replaces what plays: the choice waits for its turn.
+	if (lp && lpPin) { lpEnqueue('end', idx > 0 ? list.slice(idx) : list, entry, cover); return; }
 	lpStop();
 	// Shuffle and repeat are for music; speed and sleep timer for audiobooks.
 	var music = !window.lpShareRoot && list.length > 0 && list[0].kind === 'track';
 	var book = list.length > 0 && list[0].kind === 'audiobook';
-	lp = { list: list, idx: idx < 0 ? 0 : idx, offset: 0, music: music, isBook: book, hist: [], played: {},
+	lp = { list: list, idx: idx < 0 ? 0 : idx, offset: 0, music: music, isBook: book, bookParts: book ? list.length : 0, hist: [], played: {},
 		shuffle: music && lpStore('lp-shuffle') === '1', repeat: music ? (lpStore('lp-repeat') || 'off') : 'off' };
 	// The entry the playlist belongs to, for the bar and the media keys.
 	lp.entry = entry || '';
@@ -505,15 +517,17 @@ function lpPlayList(list, idx, entry, cover) {
 	lp.sid = (Date.now().toString(36) + Math.random().toString(36).slice(2, 10)).replace(/[^a-z0-9]/g, '').slice(0, 24);
 	var box = document.getElementById('libPlayer');
 	box.classList.remove('d-none', 'lp-expanded');
-	var rates = [0.75, 1, 1.25, 1.5, 1.75, 2];
+	var rates = [0.75, 1, 1.25, 1.5, 1.75, 2], jump = lpJumpSecs(book);
+	var eq = music && lpEqCan(), fxTitle = music ? _t('Equalizer') : _t('Filters and transforms of the picture');
+	if (eq) { lpEqWake(); }
 	box.innerHTML =
 		'<div class="lp-panel">' +
 		'<div class="lp-lyrics d-none" aria-live="polite"></div>' +
 		'<div class="lp-chapters d-flex flex-wrap gap-1 mb-2 d-none"></div>' +
 		'<div class="lp-list list-group mb-2 d-none" style="max-height:30vh;overflow-y:auto;position:relative"></div></div>' +
-		'<div class="lp-fx d-none" data-bs-theme="dark" role="dialog" aria-label="' + _t('Filters and transforms of the picture') + '">' +
+		'<div class="lp-fx d-none" data-bs-theme="dark" role="dialog" aria-label="' + fxTitle + '">' +
 		'<div class="lp-fx-head" title="' + _t('Drag to move') + '"><i class="fa-solid fa-grip-vertical opacity-50"></i>' +
-		'<span class="fw-semibold flex-grow-1">' + _t('Filters and transforms of the picture') + '</span>' +
+		'<span class="fw-semibold flex-grow-1 lp-fx-title">' + fxTitle + '</span>' +
 		'<button type="button" class="btn-close btn-close-white" aria-label="' + _t('Close') + '"></button></div>' +
 		'<div class="lp-fx-body"></div></div>' +
 		'<div class="lp-bar">' +
@@ -530,12 +544,13 @@ function lpPlayList(list, idx, entry, cover) {
 		'<div class="lp-tl-hover d-none"></div><div class="lp-tl-knob"></div><div class="lp-tl-prev d-none"></div><div class="lp-tl-tip d-none"></div></div>' +
 		'<span class="small lp-dur">0:00</span></div>' +
 		'<div class="d-flex flex-wrap align-items-center gap-1 lp-controls">' +
-		lpBtn('lp-prev', 'fa-backward-step', _t('Previous (P)')) + lpBtn('lp-back', 'fa-rotate-left', _t('Back 10 seconds (←)')) +
+		lpBtn('lp-prev', 'fa-backward-step', _t('Previous (P)')) + lpBtn('lp-back', 'fa-rotate-left', _tf('Back %d seconds (←)', jump)) +
 		'<button type="button" class="btn btn-sm btn-primary lp-play" title="' + _t('Play or pause (Space)') + '" aria-label="' + _t('Play or pause') + '"><i class="fa-solid fa-play"></i></button>' +
-		lpBtn('lp-fwd', 'fa-rotate-right', _t('Forward 10 seconds (→)')) + lpBtn('lp-next', 'fa-forward-step', _t('Next (N)')) +
+		lpBtn('lp-fwd', 'fa-rotate-right', _tf('Forward %d seconds (→)', jump)) + lpBtn('lp-next', 'fa-forward-step', _t('Next (N)')) +
 		(music ? lpBtn('lp-shuffle', 'fa-shuffle', _t('Shuffle')) + lpBtn('lp-repeat', 'fa-repeat', _t('Repeat')) +
 			lpBtn('lp-lyricsbtn', 'fa-align-center', _t('Lyrics')) +
 			lpBtn('lp-karaoke', 'fa-microphone-lines', _t('Karaoke: without vocals, with the lyrics')) +
+			(eq ? lpBtn('lp-eqbtn', 'fa-sliders', _t('Equalizer')) + lpBtn('lp-partybtn', 'fa-champagne-glasses', _t('Party')) : '') +
 			lpBtn('lp-kfull d-none', 'fa-expand', _t('Karaoke in full screen (Esc ends it)')) : '') +
 		(book ? '<select class="form-select form-select-sm w-auto lp-rate" title="' + _t('Speed') + '" aria-label="' + _t('Speed') + '">' +
 			rates.map(function (r) { return '<option value="' + r + '">' + r + '×</option>'; }).join('') + '</select>' +
@@ -563,10 +578,16 @@ function lpPlayList(list, idx, entry, cover) {
 		'</div></div></div>';
 	lpQ('.lp-entry').textContent = lp.entry && lp.entry !== list[lp.idx].label ? '· ' + lp.entry : '';
 	lpQ('.lp-about').addEventListener('click', function () { lpAbout(); });
-	if (lpQ('.lp-fxbtn')) {
-		lpQ('.lp-fxbtn').addEventListener('click', function () { lpFx(); });
+	if (lpQ('.lp-partybtn')) { lpQ('.lp-partybtn').addEventListener('click', function () { lpFx(undefined, true); }); }
+	if (lpFxBtn()) {
+		lpFxBtn().addEventListener('click', function () { lpFx(); });
 		lpQ('.lp-fx .btn-close').addEventListener('click', function () { lpFx(false); });
+		// The keys of the player rest while a slider or list has the focus.
+		lpQ('.lp-fx').addEventListener('keydown', function (e) {
+			if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); var b = lp.fxParty ? lpQ('.lp-partybtn') : lpFxBtn(); lpFx(false); b.focus(); }
+		});
 		lpFxDrag();
+		lpEqShow();
 	}
 	lpQ('.lp-cast').addEventListener('click', lpCastToggle);
 	lpQ('.lp-castinfo').addEventListener('click', lpCastInfo);
@@ -619,23 +640,27 @@ function lpPlayList(list, idx, entry, cover) {
 	lpTimeline();
 	lpQ('.lp-play').addEventListener('click', lpToggle);
 	lpQ('.lp-mute').addEventListener('click', function () { if (lp.el) { lp.el.muted = !lp.el.muted; } });
-	lpQ('.lp-vol').addEventListener('input', function () { lpVolShow(+this.value); if (lp.el) { lp.el.muted = false; lp.el.volume = +this.value; } });
+	lpQ('.lp-vol').addEventListener('input', function () { lpVolShow(+this.value); if (lp.el) { lp.el.muted = false; lpVolume(+this.value); } });
 	lpQ('.lp-full').addEventListener('click', lpFullscreen);
 	lpQ('.lp-prev').addEventListener('click', function () { lpStep(-1, false); });
-	lpQ('.lp-back').addEventListener('click', function () { lpJump(-10); });
-	lpQ('.lp-fwd').addEventListener('click', function () { lpJump(10); });
+	lpQ('.lp-back').addEventListener('click', function () { lpJump(-lpJumpSecs()); });
+	lpQ('.lp-fwd').addEventListener('click', function () { lpJump(lpJumpSecs()); });
 	lpQ('.lp-next').addEventListener('click', function () { lpStep(1, false); });
-	lpQ('.lp-close').addEventListener('click', lpClose);
+	lpQ('.lp-close').addEventListener('click', function () { lpClose(); });
 	if (music) {
 		lpQ('.lp-shuffle').addEventListener('click', function () {
+			if (lpLocked()) { return; }
 			lp.shuffle = !lp.shuffle; lp.played = {}; lp.played[lp.idx] = true;
 			lpStore('lp-shuffle', lp.shuffle ? '1' : '0'); lpDiscardPre(); lpShowModes();
 		});
 		lpQ('.lp-repeat').addEventListener('click', function () {
+			if (lpLocked()) { return; }
 			lp.repeat = { off: 'all', all: 'one', one: 'off' }[lp.repeat] || 'off';
 			lpStore('lp-repeat', lp.repeat); lpDiscardPre(); lpShowModes();
 		});
 		lpShowModes();
+		lpGuestsResume();
+		lpGuestsShow();
 		lpQ('.lp-karaoke').addEventListener('click', lpKaraokeToggle);
 		lpQ('.lp-lyricsbtn').addEventListener('click', lpLyricsToggle);
 	}
@@ -646,16 +671,7 @@ function lpPlayList(list, idx, entry, cover) {
 		rate.addEventListener('change', function () { lpStore('lp-rate', this.value); lpApplyRate(lp.el); });
 		lpQ('.lp-sleep').addEventListener('change', function () { lpSetSleep(this.value); });
 	}
-	if (list.length > 1) {
-		lpQ('.lp-list').innerHTML = list.map(function (x, i) {
-			return '<button type="button" class="list-group-item list-group-item-action py-1 small" data-i="' + i + '"></button>';
-		}).join('');
-		box.querySelectorAll('.lp-list [data-i]').forEach(function (b) {
-			b.textContent = list[+b.dataset.i].label;
-			b.addEventListener('click', function () { lpLoad(+b.dataset.i); });
-		});
-		lpQ('.lp-show-list').classList.remove('d-none');
-	}
+	lpShowList();
 	lpDockSpace();
 	lpSessionHandlers();
 	// iOS starts media only from a tap, or on elements a tap started once:
@@ -765,10 +781,17 @@ function lpPosKey() { var it = lpItem(); return 'lp-pos:' + it.kind + ':' + it.i
 // lpPosition is the position in the current file.
 function lpPosition() { return lp.el ? lp.offset + (lp.el.currentTime || 0) : 0; }
 // On a book's timeline, the current part starts at lpPartStart.
-function lpPartStart() { return lp.book && lp.book.parts[lp.idx] ? lp.book.parts[lp.idx].start : 0; }
+function lpPartStart() { return lpBook() ? lp.book.parts[lp.idx].start : 0; }
+// lpBook is the timeline of the audiobook that plays, or null: files queued
+// behind the book aren't on it.
+function lpBook() { return lp.book && lp.book.parts[lp.idx] ? lp.book : null; }
+// lpEntry and lpCover describe what the current file belongs to: a queued
+// file brings its own.
+function lpEntry() { var it = lpItem(); return it.entry === undefined ? lp.entry : it.entry; }
+function lpCover() { var it = lpItem(); return it.cover === undefined ? lp.cover : it.cover; }
 function lpAbs() { return lpPartStart() + lpPosition(); }
-function lpTotal() { return lp.book ? lp.book.duration : (lp.info && lp.info.duration) || 0; }
-function lpChapters() { return lp.book ? lp.book.chapters : (lp.info && lp.info.chapters) || []; }
+function lpTotal() { return lpBook() ? lpBook().duration : (lp.info && lp.info.duration) || 0; }
+function lpChapters() { return lpBook() ? lpBook().chapters : (lp.info && lp.info.chapters) || []; }
 
 // lpUnlock starts an element without a source during a tap (it fails, but
 // iOS allows the element to play from then on).
@@ -790,17 +813,17 @@ function lpMakeEl(audio) {
 	var el = document.createElement(audio ? 'audio' : 'video');
 	if (!audio) { el.className = 'rounded bg-black'; el.setAttribute('playsinline', ''); }
 	el.preload = 'auto';
-	var vol = parseFloat(lpStore('lp-vol'));
-	if (vol >= 0 && vol <= 1) { el.volume = vol; }
+	lpLevel(el);
 	function mine(fn) { return function (e) { if (lp && lp.el === el) { fn(e); } }; }
 	el.addEventListener('timeupdate', mine(lpTick));
 	el.addEventListener('ended', mine(lpEnded));
 	el.addEventListener('play', mine(function () { lp.userPaused = false; lp.buffering = null; lpShowInfo(); lpShowState(); }));
-	el.addEventListener('pause', mine(function () { if (!lp.buffering) { lp.userPaused = true; lp.pausedAt = Date.now(); lpReport('pause'); } lpShowState(); }));
+	el.addEventListener('pause', mine(function () { if (!lp.buffering) { lpFadeEnd(); lp.userPaused = true; lp.pausedAt = Date.now(); lpReport('pause'); } lpShowState(); }));
 	el.addEventListener('waiting', mine(function () { if (!lp.userPaused && !lp.buffering && !el.ended) { lpBuffer(true); lpStallStep(); } }));
 	el.addEventListener('progress', mine(lpShowBuffered));
 	el.addEventListener('volumechange', mine(lpShowState));
-	el.addEventListener('playing', mine(function () { if (el.tagName === 'VIDEO') { lpWake(true); } }));
+	el.addEventListener('play', mine(function () { lpEqWire(el); }));
+	el.addEventListener('playing', mine(function () { if (el.tagName === 'VIDEO' || lp.screen) { lpWake(true); } }));
 	el.addEventListener('pause', mine(function () { lpWake(false); }));
 	el.addEventListener('ended', mine(function () { lpWake(false); }));
 	el.addEventListener('loadedmetadata', mine(function () {
@@ -843,7 +866,7 @@ function lpWake(on) {
 	}).catch(function () {});
 }
 document.addEventListener('visibilitychange', function () {
-	if (document.visibilityState === 'visible' && lp && lp.el && lp.el.tagName === 'VIDEO' && !lp.el.paused) { lpWake(true); }
+	if (document.visibilityState === 'visible' && lp && lp.el && (lp.el.tagName === 'VIDEO' || lp.screen) && !lp.el.paused) { lpWake(true); }
 });
 
 // lpConvertFallback plays the best converted quality when the browser
@@ -866,26 +889,32 @@ function lpConvertFallback(why) {
 
 function lpApplyRate(el) {
 	if (!el || !lp || !lp.isBook) { return; }
-	var r = parseFloat(lpStore('lp-rate')) || 1;
+	// Music or a video queued behind the book plays at its normal speed.
+	var r = lpItem().kind === 'audiobook' ? parseFloat(lpStore('lp-rate')) || 1 : 1;
 	el.defaultPlaybackRate = r;
 	el.playbackRate = r;
 }
+
+function lpDropEl(el) { lpEqUnwire(el); lpUnfeed(el); el.pause(); el.removeAttribute('src'); el.load(); el.remove(); }
 
 // lpPlaceEl puts el into the bar (audio next to the cover).
 function lpPlaceEl(el) {
 	var media = lpQ('.lp-media');
 	var old = lp.el;
-	if (old && old !== el) { lpUnfeed(old); old.pause(); old.removeAttribute('src'); old.load(); old.remove(); }
+	// During a crossfade the old song plays on until it has faded out.
+	if (old && old !== el && !(lp.fade && lp.fade.el === old)) { lpDropEl(old); }
 	media.appendChild(el);
 	lp.el = el;
 	lpFxApply();
+	lpEqWire(el);
+	lpEqShow();
 	lpAirPlayShowButton();
 }
 
 // lpCoverSrc is the playing file's cover (info.meta.cover), else the one of
 // the entry the playlist was started from.
 function lpCoverSrc() {
-	return (lp.info && lp.info.meta && lp.info.meta.cover) || lp.cover || '';
+	return (lp.info && lp.info.meta && lp.info.meta.cover) || lpCover() || '';
 }
 
 // lpShowCover shows the cover left of the controls: for audio it is the
@@ -906,17 +935,222 @@ function lpShowCover() {
 	if (img.getAttribute('src') !== src) { img.src = src; }
 }
 
+// lpShowList fills the player's playlist.
+function lpShowList() {
+	var box = lpQ('.lp-list'), top = box.scrollTop, btn = lpQ('.lp-show-list'), many = lp.list.length > 1;
+	btn.classList.toggle('d-none', !many);
+	box.innerHTML = '';
+	if (!many) { box.classList.add('d-none'); btn.classList.remove('active'); return; }
+	lp.list.forEach(function (x, i) {
+		var row = document.createElement('div'), b = document.createElement('button');
+		row.className = 'list-group-item list-group-item-action py-0 px-1 small d-flex align-items-center' + (i === lp.idx ? ' active' : '');
+		row.dataset.i = i;
+		b.type = 'button';
+		b.className = 'btn btn-sm border-0 text-reset text-start text-truncate flex-grow-1 py-1 small';
+		var name = document.createElement('span');
+		name.className = 'lp-name';
+		b.appendChild(name);
+		if (x.auto) { b.insertAdjacentHTML('afterbegin', '<i class="fa-solid fa-infinity me-2 opacity-50" title="' + _t('Chosen by the auto-DJ') + '"></i>'); }
+		b.addEventListener('click', function () { if (!lpLocked()) { lp.autoRun = 0; lpLoad(+row.dataset.i); } });
+		if (lpCanMove(i)) {
+			var grip = document.createElement('button');
+			grip.type = 'button';
+			grip.className = 'btn btn-sm border-0 text-reset opacity-50 py-1 px-2 lp-grip';
+			grip.title = _t('Drag to move, or ↑ and ↓');
+			grip.setAttribute('aria-label', _t('Drag to move, or ↑ and ↓'));
+			grip.innerHTML = '<i class="fa-solid fa-grip-vertical"></i>';
+			lpListDrag(grip, row);
+			row.appendChild(grip);
+		}
+		row.appendChild(b);
+		if (lpCanMove(i)) {
+			var del = document.createElement('button');
+			del.type = 'button';
+			del.className = 'btn btn-sm border-0 text-reset opacity-50 py-1 px-2 lp-drop';
+			del.title = _t('Remove from the playlist');
+			del.setAttribute('aria-label', _t('Remove from the playlist') + ': ' + lpSongName(x));
+			del.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+			del.addEventListener('click', function () { lpRemove(+row.dataset.i); });
+			row.appendChild(del);
+		}
+		box.appendChild(row);
+	});
+	box.scrollTop = top;
+	lpListNames();
+	lpListWatch(box);
+	lpScreenShow();
+}
+
+// lpListNames writes the names into the rows of the playlist.
+function lpListNames() {
+	if (!lp) { return; }
+	lpQ('.lp-list').querySelectorAll('[data-i]').forEach(function (row) {
+		var x = lp.list[+row.dataset.i], e = row.querySelector('.lp-name'), text = x && lpSongName(x);
+		if (x && e.textContent !== text) { e.textContent = text; e.parentNode.title = text; }
+	});
+}
+
+// lpListWatch loads the names of the rows that come into view: a playlist
+// can have thousands of songs.
+function lpListWatch(box) {
+	if (lp.seen) { lp.seen.disconnect(); }
+	if (!window.IntersectionObserver || window.lpShareRoot) { return; }
+	var want = [], timer = null, mine = lp;
+	lp.seen = new IntersectionObserver(function (rows) {
+		rows.forEach(function (r) { if (r.isIntersecting && lp === mine && lp.list[+r.target.dataset.i]) { want.push(lp.list[+r.target.dataset.i]); } });
+		clearTimeout(timer);
+		timer = setTimeout(function () { while (want.length) { lpLoadNames(want.splice(0, 50)); } }, 100);
+	}, { root: box, rootMargin: '200px' });
+	box.querySelectorAll('[data-i]').forEach(function (row) { lp.seen.observe(row); });
+}
+
+// lpCanMove says whether entry i can be moved or removed: not on a share
+// page, and not the parts of an audiobook (they are one timeline).
+function lpCanMove(i) { return !window.lpShareRoot && !window.lpShareFileRoot && i >= (lp.bookParts || 0); }
+
+// lpReorder puts another order of the entries (some may be gone) in place;
+// what is remembered by index follows its entry.
+function lpReorder(list) {
+	var old = lp.list, to = function (i) { return list.indexOf(old[i]); };
+	var stays = function (i) { return i >= 0; };
+	lpDiscardPre();
+	var played = {};
+	Object.keys(lp.played).map(function (i) { return to(+i); }).filter(stays).forEach(function (i) { played[i] = true; });
+	lp.played = played;
+	lp.hist = lp.hist.map(to).filter(stays);
+	if (lp.watchedIdx !== undefined) { lp.watchedIdx = to(lp.watchedIdx); }
+	lp.idx = to(lp.idx);
+	lp.list = list;
+	lpShowList();
+	lpSessionSteps();
+}
+
+function lpRemove(i) {
+	if (!lp || i === lp.idx || !lpCanMove(i) || lpLocked()) { return; }
+	if (lp.list[i].req && lpGuests) { lpGuests.removed.push(lp.list[i].req); }
+	lpReorder(lp.list.filter(function (x, j) { return j !== i; }));
+}
+
+function lpMove(from, to) {
+	to = Math.min(Math.max(to, lp.bookParts || 0), lp.list.length - 1);
+	if (from === to || !lpCanMove(from)) { return; }
+	if (lpLocked()) { lpShowList(); return; }
+	var list = lp.list.slice();
+	list.splice(to, 0, list.splice(from, 1)[0]);
+	lpReorder(list);
+}
+
+// lpListDrag moves a row by its grip: with the mouse or a finger, or with
+// the arrow keys. The entry moves when it is let go.
+function lpListDrag(grip, row) {
+	var box = lpQ('.lp-list'), dragging = false, y = 0, timer = null;
+	var place = function () {
+		var r = box.getBoundingClientRect();
+		if (y < r.top + 24) { box.scrollTop -= 8; } else if (y > r.bottom - 24) { box.scrollTop += 8; }
+		var rows = [].slice.call(box.children), before = null;
+		for (var i = lp.bookParts || 0; i < rows.length && !before; i++) {
+			var q = rows[i].getBoundingClientRect();
+			if (rows[i] !== row && y < q.top + q.height / 2) { before = rows[i]; }
+		}
+		if (row.nextElementSibling !== before) { box.insertBefore(row, before); }
+	};
+	var end = function (keep) {
+		if (!dragging) { return; }
+		dragging = false;
+		clearInterval(timer);
+		row.classList.remove('lp-dragging');
+		document.removeEventListener('pointermove', move);
+		document.removeEventListener('pointerup', up);
+		document.removeEventListener('pointercancel', cancel);
+		// The player may have closed or its list changed meanwhile.
+		if (!lp || row.parentNode !== lpQ('.lp-list')) { return; }
+		var to = [].indexOf.call(box.children, row), from = +row.dataset.i;
+		if (keep && to !== from) { lpMove(from, to); } else { lpShowList(); }
+	};
+	var move = function (e) { y = e.clientY; };
+	var up = function () { place(); end(true); };
+	var cancel = function () { end(false); };
+	grip.addEventListener('pointerdown', function (e) {
+		if (e.button !== 0) { return; }
+		e.preventDefault();
+		dragging = true;
+		y = e.clientY;
+		row.classList.add('lp-dragging');
+		document.addEventListener('pointermove', move);
+		document.addEventListener('pointerup', up);
+		document.addEventListener('pointercancel', cancel);
+		timer = setInterval(function () { if (row.parentNode === box) { place(); } else { end(false); } }, 40);
+	});
+	grip.addEventListener('keydown', function (e) {
+		if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') { return; }
+		e.preventDefault(); e.stopPropagation();
+		var to = +row.dataset.i + (e.key === 'ArrowUp' ? -1 : 1);
+		if (to < (lp.bookParts || 0) || to >= lp.list.length) { return; }
+		lpMove(+row.dataset.i, to);
+		var g = lpQ('.lp-list [data-i="' + to + '"] .lp-grip');
+		if (g) { g.focus(); }
+	});
+}
+
+// lpPlayOr plays a list right away, or queues it in the running playlist
+// when how is 'next' (behind the current file), 'end' or 'at' (at a time
+// that is asked for).
+function lpPlayOr(how, list, entry, cover) {
+	if (how) { lpEnqueue(how, list, entry, cover); } else { lpPlayList(list, 0, entry, cover); }
+}
+
+// lpEnqueue adds files to the running playlist; with nothing playing they
+// start.
+function lpEnqueue(how, list, entry, cover) {
+	if (!list.length) { return; }
+	if (how === 'at') { if (!lpLocked()) { lpTimedAdd(list, entry, cover); } return; }
+	if (!lp) { lpPlayList(list, 0, entry, cover); return; }
+	var add = lpQueued(list, entry, cover, how === 'next');
+	var at = lp.list.length;
+	if (how === 'next') {
+		// Behind all parts of a running audiobook, not between them.
+		at = lp.idx + 1;
+		if (lp.bookParts > at) { at = lp.bookParts; }
+	}
+	lpInsert(at, add);
+	var what = add.length === 1 ? add[0].label : entry || _tf('%d files', add.length);
+	libNotify('success', how === 'next' ? _tf('Plays next: %s', what) : _tf('Added to the current playlist: %s', what));
+}
+
+// lpQueued makes playlist entries that know what they belong to.
+function lpQueued(list, entry, cover, next) {
+	return list.map(function (x) {
+		return { kind: x.kind, id: x.id, label: x.label, entry: entry || '', cover: cover || '', next: next };
+	});
+}
+
+// lpInsert puts new entries before entry at. A playlist that had played to
+// its end plays on with them.
+function lpInsert(at, add) {
+	var done = !lp.cast && lp.el && lp.el.ended && lpNextIndex(true) < 0;
+	lpReorder(lp.list.slice(0, at).concat(add, lp.list.slice(at)));
+	if (done) { lpStep(1, true); }
+}
+
 // lpLoad plays entry i, at startAt seconds into it when given (else where
 // it was left). A preloaded entry starts right away.
 function lpLoad(i, startAt) {
 	if (lp.introEnd) { lp.introEnd(true); }
 	if (window.lpShareFileRoot && lp.idx !== i) { lpStopHLS(); }
+	if (lp.fade && !lp.fade.start) { lpFadeEnd(); }
+	lpKaraokeWaitEnd();
+	// Counts the loads: an answer that belongs to an earlier one is dropped
+	// (the index can't tell, it moves when the playlist is edited).
+	var no = lp.loadNo = (lp.loadNo || 0) + 1;
 	lp.idx = i;
 	lp.retries = 0;
 	lp.played[i] = true;
+	lp.list[i].next = false;
+	lpGuestsLoaded();
 	if (lp.hist[lp.hist.length - 1] !== i) { lp.hist.push(i); }
 	var box = document.getElementById('libPlayer');
 	lpQ('.lp-title').textContent = lpItem().label;
+	lpQ('.lp-entry').textContent = lpEntry() && lpEntry() !== lpItem().label ? '· ' + lpEntry() : '';
 	var listBox = box.querySelector('.lp-list');
 	box.querySelectorAll('.lp-list [data-i]').forEach(function (b) {
 		b.classList.toggle('active', +b.dataset.i === i);
@@ -928,14 +1162,17 @@ function lpLoad(i, startAt) {
 	var pre = lp.pre;
 	lp.pre = null;
 	if (pre && pre.idx === i && pre.info && pre.el && startAt === undefined) {
-		lpIntro(pre.info, 0, i, function () { lpApply(pre.info, pre.el, 0); });
+		lpIntro(pre.info, 0, no, function () { lpApply(pre.info, pre.el, 0); });
 		return;
 	}
 	if (pre) { lpDiscard(pre); }
 	var mine = lp;
 	fetch(lpBase() + '/info', { credentials: 'same-origin' })
 		.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
-		.then(function (info) { if (lp === mine && lp.idx === i) { lpIntro(info, startAt, i, function () { lpApply(info, null, startAt); }); } })
+		.then(function (info) {
+			if (lp !== mine || lp.loadNo !== no) { return; }
+			lpKaraokeReady(function () { lpIntro(info, startAt, no, function () { lpApply(info, null, startAt); }); });
+		})
 		.catch(function (e) { libNotify('error', _t('Can\'t play: ') + e.message); });
 }
 
@@ -943,7 +1180,7 @@ function lpLoad(i, startAt) {
 // another) before a video that starts from its beginning, in an element of
 // its own over the player (Skip ends them all), then go(); not for music,
 // when resuming, casting or over AirPlay.
-function lpIntro(info, startAt, i, go) {
+function lpIntro(info, startAt, no, go) {
 	var intros = info.intros || [];
 	if (info.audio || !intros.length || lp.cast || lpAirPlaying() || (startAt || 0) > 1 || info.resume > 1 ||
 		(window.gmdSettings || {}).skip_intro === '1') { go(); return; }
@@ -966,7 +1203,7 @@ function lpIntro(info, startAt, i, go) {
 		if (mine.introEnd === end) { mine.introEnd = null; }
 		v.pause(); v.removeAttribute('src'); v.load(); v.remove(); skip.remove();
 		media.classList.remove('lp-introing');
-		if (cancel !== true && lp === mine && lp.idx === i) { go(); }
+		if (cancel !== true && lp === mine && lp.loadNo === no) { go(); }
 	}
 	lp.introEnd = end;
 	// The next intro video, or the file after the last.
@@ -992,10 +1229,11 @@ function lpIntro(info, startAt, i, go) {
 // and episode (info.meta); before that, the playlist's label.
 function lpShowMeta() {
 	var m = (lp.info && lp.info.meta) || {}, label = lpItem().label;
-	lpQ('.lp-title').textContent = m.title || label;
+	lpQ('.lp-title').textContent = (lpItem().sing ? _tf('%s sings:', lpItem().from) + ' ' : '') + (m.title || label);
 	lpQ('.lp-title').title = label;
-	var sub = m.sub || (lp.entry && lp.entry !== label ? lp.entry : '');
+	var sub = m.sub || (lpEntry() && lpEntry() !== label ? lpEntry() : '');
 	lpQ('.lp-entry').textContent = sub ? '· ' + sub : '';
+	lpScreenShow();
 }
 
 function lpApply(info, preEl, startAt) {
@@ -1014,6 +1252,7 @@ function lpApply(info, preEl, startAt) {
 		lpPlaceEl(lpTake(info.audio));
 	}
 	lpShowCover();
+	if (!preEl) { lpEvenLoad(lp.el, lpItem()); }
 	lpFxApply();
 	lpFxPanel();
 	lpOverlaySync();
@@ -1056,7 +1295,7 @@ function lpApply(info, preEl, startAt) {
 	var t = startAt;
 	if (t === undefined) {
 		// Movies, episodes and audiobooks resume where they stopped; tracks start over.
-		var resume = lp.music ? 0 : +(info.resume || lpLocal(lpPosKey()) || 0);
+		var resume = !window.lpShareRoot && lpItem().kind === 'track' ? 0 : +(info.resume || lpLocal(lpPosKey()) || 0);
 		t = resume > 10 && resume < (info.duration || 0) - 30 ? resume : 0;
 	}
 	lp.reported = Date.now();
@@ -1258,13 +1497,13 @@ function lpSetSub(id, user) {
 }
 
 function lpLoadCues(s) {
-	var mine = lp, idx = lp.idx;
+	var mine = lp, no = lp.loadNo;
 	lp.subNote = _t('Loading subtitles…');
 	lpShowInfo();
 	fetch(lpBase() + '/sub/' + encodeURIComponent(s.id), { credentials: 'same-origin' })
 		.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
 		.then(function (d) {
-			if (lp !== mine || lp.idx !== idx || lp.sel.sub !== s.id) { return; }
+			if (lp !== mine || lp.loadNo !== no || lp.sel.sub !== s.id) { return; }
 			lp.subNote = '';
 			lp.cues = d.cues || [];
 			lpApplySubs();
@@ -1530,9 +1769,19 @@ function lpStart(t) {
 // ---- Loading the next entry ahead ----
 // lpNextIndex is the entry after the current one, or -1 at the end of the
 // list (auto: the step at the end of a file, which only wraps when repeating).
+// lpHold: the account lets only so many videos play in a row
+// (autoplay_stop); what it queued with "Play next" still plays.
+function lpHold() {
+	var most = +(window.gmdSettings || {}).autoplay_stop || 0, next = lp.list[(lp.idx + 1) % lp.list.length];
+	return !lp.audio && most > 0 && (lp.autoRun || 0) + 1 >= most && !(next && next.next);
+}
+
 function lpNextIndex(auto) {
+	if (auto && lpHold()) { return -1; }
 	var n = lp.list.length;
 	if (lp.shuffle && n > 1) {
+		// "Play next" goes before the random choice.
+		for (var q = 1; q < n; q++) { if (lp.list[(lp.idx + q) % n].next) { return (lp.idx + q) % n; } }
 		var left = [];
 		for (var j = 0; j < n; j++) { if (!lp.played[j]) { left.push(j); } }
 		if (!left.length) {
@@ -1555,7 +1804,7 @@ function lpPreload() {
 	// Video over HLS starts its own session when it plays.
 	if (!lp.audio && lpUseHLS()) { return; }
 	var left = (lp.info.duration || 0) - lpPosition();
-	if (!(lp.info.duration > 0) || left > 15) { return; }
+	if (!(lp.info.duration > 0) || left > 15 + lpFadeSecs()) { return; }
 	var i = lpNextIndex(true);
 	if (i < 0) { lp.pre = { idx: -1 }; return; }
 	var pre = { idx: i };
@@ -1576,6 +1825,7 @@ function lpPreload() {
 			}
 			pre.info = info;
 			pre.el = el;
+			lpEvenLoad(el, it);
 		})
 		.catch(function () {});
 }
@@ -1675,6 +1925,29 @@ function lpShowInfo() {
 	lpQ('.lp-info').textContent = text;
 }
 
+// lpVolume returns or sets the volume (0..1). The element may play quieter:
+// evened to the other songs, or fading (lpLevel).
+function lpVolume(v) {
+	if (v === undefined) {
+		if (lp && lp.cast) { return lp.el.volume; }
+		v = parseFloat(lpStore('lp-vol'));
+		return v >= 0 && v <= 1 ? v : 1;
+	}
+	// The TV's volume isn't this browser's.
+	if (lp.cast) { lp.el.volume = v; return; }
+	lpStore('lp-vol', String(v));
+	lpLevel(lp.el);
+	if (lp.fade) { lpLevel(lp.fade.el); }
+	lpShowState();
+}
+
+// lpLevel sets what an element plays at: the volume, evened (lpEven) and
+// faded (lpFaded).
+function lpLevel(el) {
+	var v = parseFloat(lpStore('lp-vol')), part = function (x) { return x === undefined ? 1 : x; };
+	el.volume = Math.min(1, Math.max(0, (v >= 0 && v <= 1 ? v : 1) * part(el.lpEven) * part(el.lpFaded)));
+}
+
 // lpVolShow fills the volume line up to v (0..1).
 function lpVolShow(v) { var r = lpQ('.lp-vol'); if (r) { r.style.setProperty('--v', Math.round(v * 100) + '%'); } }
 
@@ -1682,16 +1955,16 @@ function lpShowState() {
 	if (!lp || !lp.el) { return; }
 	// While buffering, playback is on its way: the button pauses.
 	lpQ('.lp-play').innerHTML = '<i class="fa-solid ' + (lp.el.paused && !lp.buffering ? 'fa-play' : 'fa-pause') + '"></i>';
-	lpQ('.lp-mute').innerHTML = '<i class="fa-solid ' + (lp.el.muted || lp.el.volume === 0 ? 'fa-volume-xmark' : 'fa-volume-high') + '"></i>';
-	lpQ('.lp-vol').value = lp.el.muted ? 0 : lp.el.volume;
-	lpVolShow(lp.el.muted ? 0 : lp.el.volume);
-	// The TV's volume isn't this browser's.
-	if (!lp.cast) { lpStore('lp-vol', String(lp.el.volume)); }
+	lpQ('.lp-mute').innerHTML = '<i class="fa-solid ' + (lp.el.muted || lpVolume() === 0 ? 'fa-volume-xmark' : 'fa-volume-high') + '"></i>';
+	lpQ('.lp-vol').value = lp.el.muted ? 0 : lpVolume();
+	lpVolShow(lp.el.muted ? 0 : lpVolume());
 	if ('mediaSession' in navigator) { navigator.mediaSession.playbackState = lp.el.paused && !lp.buffering ? 'paused' : 'playing'; }
+	lpScreenTick();
 }
 
 function lpToggle() {
-	if (!lp || !lp.el) { return; }
+	if (!lp || !lp.el || lpQuiz || lp.kWait && !lp.kWait.keep) { return; }
+	if ((!lp.el.paused || lp.buffering) && lpLocked()) { return; }
 	if (lp.cast) { if (lp.el.paused) { lp.el.play(); } else { lp.el.pause(); } return; }
 	if (lp.buffering) { lp.buffering = null; lp.userPaused = true; lpShowInfo(); lpShowState(); return; }
 	if (lp.el.paused) {
@@ -1842,15 +2115,22 @@ function lpSeekAhead(t) {
 // lpSeekAbs jumps on the timeline: across the parts of a book, else within
 // the file.
 function lpSeekAbs(t) {
-	if (!lp) { return; }
-	if (!lp.book) { lpSeek(t); return; }
-	t = Math.max(0, Math.min(t, lp.book.duration - 1));
-	var parts = lp.book.parts, i = 0;
+	if (!lp || lpLocked()) { return; }
+	if (!lpBook()) { lpSeek(t); return; }
+	t = Math.max(0, Math.min(t, lpBook().duration - 1));
+	var parts = lpBook().parts, i = 0;
 	while (i < parts.length - 1 && t >= parts[i + 1].start) { i++; }
 	if (i === lp.idx) { lpSeek(t - parts[i].start); } else { lpDiscardPre(); lpLoad(i, t - parts[i].start); }
 }
 
 // Several presses while a jump waits for the stream add up.
+// lpJumpSecs is how far the buttons and arrow keys jump (My Account).
+function lpJumpSecs(book) {
+	var s = window.gmdSettings || {};
+	if (book === undefined) { book = lpItem().kind === 'audiobook'; }
+	return +(book ? s.jump_book_seconds : s.jump_seconds) || 10;
+}
+
 function lpJump(d) {
 	if (!lp || !lp.el) { return; }
 	var waiting = lp.buffering && lp.buffering.target !== undefined;
@@ -1898,7 +2178,7 @@ function lpParseTime(s) {
 // asked for on the first hover, again every 10 s while the server makes it.
 // cb gets the sprite URL once it is there.
 function lpSprite(cb) {
-	if (!lp || !lp.el || lp.el.tagName !== 'VIDEO' || lp.book || lp.cast) { return; }
+	if (!lp || !lp.el || lp.el.tagName !== 'VIDEO' || lpBook() || lp.cast) { return; }
 	var base = lpBase();
 	if (!lp.sprite || lp.sprite.base !== base) {
 		if (lp.sprite && lp.sprite.url) { URL.revokeObjectURL(lp.sprite.url); }
@@ -1972,7 +2252,7 @@ function lpTimeline() {
 	}
 	tl.addEventListener('pointerup', function (e) { end(e, true); });
 	tl.addEventListener('pointercancel', function (e) { end(e, false); });
-	// Arrows jump 10 s (the player's keys); Page Up/Down a minute.
+	// Arrows jump lpJumpSecs (the player's keys); Page Up/Down a minute.
 	tl.addEventListener('keydown', function (e) {
 		var d = { PageUp: 60, PageDown: -60 }[e.key];
 		if (d) { e.preventDefault(); e.stopPropagation(); lpJump(d); }
@@ -2007,9 +2287,9 @@ function lpTick() {
 	lpQ('.lp-pos').textContent = lpFmt(abs);
 	lpShowBuffered();
 	var now = Date.now();
-	// At the watched mark (95%) the file counts as watched: tell the server
+	// At the watched mark (95%, or the account's) the file counts as watched: tell the server
 	// now and show it in the Library behind the player.
-	var reached = lp.info && lp.info.duration > 0 && lp.watchedIdx !== lp.idx && abs >= lp.info.duration * 0.95;
+	var reached = lp.info && lp.info.duration > 0 && lp.watchedIdx !== lp.idx && abs >= lp.info.duration * (!lp.audio && +(window.gmdSettings || {}).watched_from || 95) / 100;
 	if (reached) { lp.watchedIdx = lp.idx; lp.reported = now; lpReport('play', abs, true); } else
 	if (!lp.el.paused && (!lp.reported || now - lp.reported > 10000)) { lp.reported = now; lpReport('play'); }
 	// The chapter being played is highlighted.
@@ -2018,8 +2298,12 @@ function lpTick() {
 	lpQ('.lp-chapters').querySelectorAll('[data-start]').forEach(function (b) { b.classList.toggle('active', b === cur); });
 	if (lp.el.lpFeed && lp.el.lpFeed.broken && !lp.el.paused && lpAhead() < 5) { lpRestartBroken(); return; }
 	lpSleepTick(abs);
+	lpScreenTick();
 	lpKaraokeTick();
+	lpAutoDJ();
+	lpEveningTick();
 	lpPreload();
+	if (lpFadeNext()) { return; }
 	lpSessionPosition();
 }
 
@@ -2035,16 +2319,17 @@ function lpEnded() {
 // lpStep goes to the next (d=1) or previous (d=-1) entry; auto is the step
 // at the end of a file, which stops at the end of the list unless repeating.
 function lpStep(d, auto) {
-	if (!lp) { return; }
+	if (!lp || !auto && (lpLocked() || lpQuiz)) { return; }
 	if (d > 0) {
 		// The preloaded entry is the one lpNextIndex picked.
-		if (lp.pre && lp.pre.idx >= 0) { lpLoad(lp.pre.idx); return; }
+		var run = auto ? (lp.autoRun || 0) + 1 : 0;
+		if (lp.pre && lp.pre.idx >= 0) { lp.autoRun = run; lpLoad(lp.pre.idx); return; }
 		var next = lpNextIndex(auto);
 		if (next < 0 && !auto && lp.shuffle) { next = lpNextIndex(false); }
-		if (next >= 0) { lpLoad(next); return; }
+		if (next >= 0) { lp.autoRun = run; lpLoad(next); return; }
 		// A video that played to the end with nothing after it closes the
 		// player (music stays, to play on).
-		if (auto && !lp.audio) { lpClose(); }
+		if (auto && !lp.audio) { lpClose(true); }
 		return;
 	}
 	lpDiscardPre();
@@ -2104,8 +2389,8 @@ function lpSessionHandlers() {
 	set('play', function () { if (lp && lp.el && lp.el.paused) { lpToggle(); } });
 	set('pause', function () { if (lp && lp.el && !lp.el.paused) { lpToggle(); } });
 	set('stop', function () { lpClose(); });
-	set('seekbackward', function (d) { lpJump(-((d && d.seekOffset) || 10)); });
-	set('seekforward', function (d) { lpJump((d && d.seekOffset) || 10); });
+	set('seekbackward', function (d) { lpJump(-((d && d.seekOffset) || lpJumpSecs())); });
+	set('seekforward', function (d) { lpJump((d && d.seekOffset) || lpJumpSecs()); });
 	set('seekto', function (d) { if (d && d.seekTime !== undefined) { lpSeekAbs(d.seekTime); } });
 	lpSessionSteps();
 }
@@ -2128,8 +2413,8 @@ function lpSessionMeta() {
 	var src = lpCoverSrc();
 	var art = src ? [{ src: new URL(src, location.href).href, sizes: '512x512' }] : [];
 	var m = (lp.info && lp.info.meta) || {};
-	navigator.mediaSession.metadata = new MediaMetadata({ title: m.title || lpItem().label, artist: m.artist || lp.entry || '',
-		album: m.album || lp.entry || '', artwork: art });
+	navigator.mediaSession.metadata = new MediaMetadata({ title: m.title || lpItem().label, artist: m.artist || lpEntry() || '',
+		album: m.album || lpEntry() || '', artwork: art });
 	lpSessionSteps();
 }
 
@@ -2154,10 +2439,67 @@ function lpSessionClear() {
 // instrumental once it is there) and the lyrics: timed ones highlight the
 // line being sung and keep it in the middle; a click on a line jumps there.
 function lpKaraokeToggle() {
+	var w = lp.kWait;
 	lp.karaoke = !lp.karaoke;
 	lpKaraokeShow();
 	lpDiscardPre();
-	if (lp.info) { lpStart(lpPosition()); lpKaraokeLoad(); }
+	if (w && !lp.karaoke) {
+		// Not waiting any longer: the song plays as it is.
+		if (!w.keep) { w.go(false); return; }
+		lpKaraokeWaitEnd();
+		lpKaraokeLoad();
+		return;
+	}
+	if (!lp.info) { return; }
+	lpKaraokeReady(function () { lpStart(lpPosition()); lpKaraokeLoad(); }, true);
+}
+
+// lpKaraokeReady calls go once the song can be sung: the vocals removed by
+// the separation service (when there is one) and the lyrics there. That can
+// take minutes, so the server also prepares the next songs of the list
+// (lpKaraokePrefetch). keep: the song plays on as it is until then, else
+// the player waits. What can't be had isn't waited for.
+function lpKaraokeReady(go, keep) {
+	lpKaraokeWaitEnd();
+	var it = lpItem(), mine = lp;
+	if (!lp.karaoke || it.kind !== 'track' || it.kOk) { go(); return; }
+	var w = lp.kWait = { keep: !!keep };
+	w.go = function (ok) {
+		if (lp !== mine || lp.kWait !== w) { return; }
+		lpKaraokeWaitEnd();
+		it.kOk = ok;
+		go();
+	};
+	var ask = function () {
+		fetch(lpBaseOf(it) + '/karaoke?ready=1', { credentials: 'same-origin' })
+			.then(function (r) { if (!r.ok) { throw new Error('HTTP ' + r.status); } return r.json(); })
+			.then(function (d) {
+				if (lp !== mine || lp.kWait !== w) { return; }
+				if (d.stem !== 'working' && d.words !== 'working') { w.go(true); return; }
+				if (!keep && lp.el) { lp.el.pause(); }
+				lpKaraokeWaitShow(d, w, it);
+				w.timer = setTimeout(ask, 3000);
+			})
+			.catch(function () { w.go(false); });
+	};
+	ask();
+}
+
+function lpKaraokeWaitEnd() {
+	if (lp && lp.kWait) { clearTimeout(lp.kWait.timer); lp.kWait = null; }
+}
+
+function lpKaraokeWaitShow(d, w, it) {
+	var box = lpQ('.lp-lyrics'), key = d.stem + d.words;
+	if (!box || w.key === key) { return; }
+	w.key = key;
+	box.innerHTML = '<div class="py-3"><span class="spinner-border spinner-border-sm me-2"></span><span class="lp-kwait"></span>' +
+		'<div class="small text-muted mt-2">' + (w.keep ? _t('The song plays on as it is until then.') : _t('It starts by itself.')) + '</div>' +
+		'<button type="button" class="btn btn-sm btn-outline-secondary mt-2">' + _t('Don’t wait') + '</button></div>';
+	box.querySelector('.lp-kwait').textContent = _tf('Karaoke is being prepared: %s', it.label) + ' (' +
+		[d.stem === 'working' ? _t('removing the vocals') : '', d.words === 'working' ? _t('finding the lyrics') : ''].filter(Boolean).join(', ') + ')';
+	box.querySelector('button').addEventListener('click', function () { w.go(false); });
+	lpDockSpace();
 }
 
 // lpLyricsToggle shows the lyrics with the song as it is (the vocals stay):
@@ -2196,13 +2538,13 @@ function lpKaraokeLoad(whisper) {
 	lp.kCur = -1;
 	if (!box) { return; }
 	if (!lpLyricsOn() || lpItem().kind !== 'track') { box.innerHTML = ''; return; }
-	var mine = lp, idx = lp.idx, karaoke = !!lp.karaoke;
+	var mine = lp, no = lp.loadNo, karaoke = !!lp.karaoke;
 	box.innerHTML = '<div class="small text-muted py-3"><span class="spinner-border spinner-border-sm me-2"></span>' +
 		(whisper ? _t('Whisper is recognizing the lyrics… (this can take a few minutes)') : _t('Looking for the lyrics…')) + '</div>';
 	fetch(lpBase() + '/karaoke' + (karaoke ? '' : '?lyrics=1' + (whisper ? '&whisper=1' : '')), { credentials: 'same-origin' })
 		.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
 		.then(function (d) {
-			if (lp !== mine || lp.idx !== idx || !lpLyricsOn() || !!lp.karaoke !== karaoke) { return; }
+			if (lp !== mine || lp.loadNo !== no || !lpLyricsOn() || !!lp.karaoke !== karaoke) { return; }
 			lp.kLines = d.lines || [];
 			lp.kSynced = !!d.synced;
 			lp.kSource = d.source || '';
@@ -2216,16 +2558,22 @@ function lpKaraokeLoad(whisper) {
 		.catch(function (e) { if (lp === mine) { box.textContent = _t('The lyrics can’t be loaded: ') + e.message; } });
 }
 
-// lpKaraokePrefetch has the server get the next track's lyrics and
-// instrumental ready while this one plays (in list order; a shuffle picks
-// the next track only when it comes).
+// lpKaraokePrefetch has the server get the lyrics and instrumentals of the
+// next three tracks ready while this one plays, one after the other (in list
+// order; a shuffle picks the next track only when it comes, except for those
+// queued with "Play next"). Behind a singer at a party the music goes on
+// without karaoke: only the other singers' songs are prepared, by the server.
 function lpKaraokePrefetch() {
-	if (lp.shuffle || lp.repeat === 'one' || lp.list.length < 2) { return; }
-	var i = lp.idx + 1;
-	if (i >= lp.list.length) { if (lp.repeat !== 'all') { return; } i = 0; }
-	var it = lp.list[i];
-	if (!it || it.kind !== 'track') { return; }
-	fetch(lpBaseOf(it) + '/karaoke?prefetch=1', { credentials: 'same-origin' }).catch(function () {});
+	if (lp.repeat === 'one' || lp.stage && !lp.stage.karaoke) { return; }
+	var n = lp.list.length, next = [];
+	for (var k = 1; k < n && next.length < 3; k++) {
+		if (lp.idx + k >= n && lp.repeat !== 'all' && !lp.shuffle) { break; }
+		var it = lp.list[(lp.idx + k) % n];
+		if (it.kind === 'track' && (!lp.shuffle || it.next)) { next.push(it); }
+	}
+	next.reduce(function (before, x) {
+		return before.then(function () { return fetch(lpBaseOf(x) + '/karaoke?prefetch=1', { credentials: 'same-origin' }).catch(function () {}); });
+	}, Promise.resolve());
 }
 
 function lpKaraokeRender() {
@@ -2332,7 +2680,7 @@ function lpKaraokeFull() {
 	var box = document.getElementById('libPlayer');
 	if (box.classList.contains('lp-kfs')) { lpKaraokeFullEnd(); return; }
 	box.classList.add('lp-kfs');
-	box.style.setProperty('--lp-kfs-cover', lp.cover ? 'url("' + lp.cover.replace(/"/g, '%22') + '")' : 'none');
+	box.style.setProperty('--lp-kfs-cover', lpCover() ? 'url("' + lpCover().replace(/"/g, '%22') + '")' : 'none');
 	var f = lpQ('.lp-kfull');
 	if (f) { f.classList.add('active'); f.querySelector('i').className = 'fa-solid fa-compress'; }
 	if (lp.karaoke && box.requestFullscreen) { box.requestFullscreen().catch(function () {}); }
@@ -2362,13 +2710,13 @@ document.addEventListener('fullscreenchange', function () {
 function lpKaraokeWatchStem() {
 	clearTimeout(lp.kTimer);
 	if (lp.kStem !== 'working') { return; }
-	var mine = lp, idx = lp.idx;
+	var mine = lp, no = lp.loadNo;
 	lp.kTimer = setTimeout(function () {
-		if (lp !== mine || lp.idx !== idx || !lp.karaoke) { return; }
+		if (lp !== mine || lp.loadNo !== no || !lp.karaoke) { return; }
 		fetch(lpBase() + '/karaoke?state=1', { credentials: 'same-origin' })
 			.then(function (r) { return r.ok ? r.json() : null; })
 			.then(function (d) {
-				if (!d || lp !== mine || lp.idx !== idx || !lp.karaoke) { return; }
+				if (!d || lp !== mine || lp.loadNo !== no || !lp.karaoke) { return; }
 				lp.kStem = d.stem;
 				lpKaraokeNote();
 				// Near the end the next play gets it.
@@ -2403,6 +2751,7 @@ function lpAirPlayWatch(el, mine) {
 	});
 	el.addEventListener('webkitcurrentplaybacktargetiswirelesschanged', mine(function () {
 		lpAirPlayShowButton();
+		lpEqShow();
 		lpDiscardPre();
 		lpStart(lpPosition());
 	}));
@@ -2504,8 +2853,8 @@ function lpCastInfoShow() {
 	i.classList.toggle('d-none', !(cast && cast.classList.contains('d-none') && air && air.classList.contains('d-none')));
 }
 
-// lpCastInfo says why no device is offered and what helps.
-function lpCastInfo() {
+// lpCastWhy says why no device is offered and what helps.
+function lpCastWhy() {
 	var why;
 	if (!window.isSecureContext) {
 		why = _t('Chromecast needs the page over HTTPS.');
@@ -2518,7 +2867,11 @@ function lpCastInfo() {
 	} else {
 		why = _t('No Chromecast was found in this network.') + (navigator.brave ? ' ' + _t('In Brave, switch on “Media Router” under brave://settings/extensions and restart Brave.') : '');
 	}
-	libNotify('info', why + ' ' + _t('AirPlay works in Safari on Mac, iPhone and iPad. Other TVs: the Jellyfin or DLNA access under My Account → Apps and devices.'));
+	return why;
+}
+
+function lpCastInfo() {
+	libNotify('info', lpCastWhy() + ' ' + _t('AirPlay works in Safari on Mac, iPhone and iPad. Other TVs: the Jellyfin or DLNA access under My Account → Apps and devices.'));
 }
 
 // lpCastToggle opens Chrome's device list, or ends the session.
@@ -2534,6 +2887,7 @@ function lpCastToggle() {
 // lpCastStart moves what plays to the device that just connected.
 function lpCastStart() {
 	if (!lp || lp.cast) { return; }
+	lpTvEnd();
 	var pos = lpPosition();
 	lpDiscardPre();
 	lpStopHLS();
@@ -2665,7 +3019,7 @@ function lpCastPlay(t) {
 			if (lp.info && lp.info.duration) { mi.duration = lp.info.duration - lp.offset; }
 			var md = new chrome.cast.media.GenericMediaMetadata();
 			md.title = m.title || it.label;
-			md.subtitle = m.sub || lp.entry || '';
+			md.subtitle = m.sub || lpEntry() || '';
 			var pre = '/library/cover/';
 			if (cover.indexOf(pre) === 0) { md.images = [new chrome.cast.Image(origin + d.cover + cover.slice(pre.length))]; }
 			mi.metadata = md;
@@ -2702,7 +3056,7 @@ function lpCastPlay(t) {
 }
 
 // ---- Keyboard ----
-// Space play/pause, ←/→ 10 seconds (Shift: 5), ↑/↓ volume, 0-9 to 0-90 %,
+// Space play/pause, ←/→ lpJumpSecs (Shift: 5), ↑/↓ volume, 0-9 to 0-90 %,
 // Home/End start/end, N/P next/previous, M mute, F full screen; not while
 // typing in a field. In TV mode the arrows move the focus instead, except
 // ←/→ while nothing but the player has it.
@@ -2719,8 +3073,8 @@ document.addEventListener('keydown', function (e) {
 	}
 	if (!tv && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
 		e.preventDefault();
-		var v = Math.min(1, Math.max(0, Math.round(((lp.el.muted ? 0 : lp.el.volume) + (e.key === 'ArrowUp' ? 0.1 : -0.1)) * 20) / 20));
-		lp.el.muted = false; lp.el.volume = v;
+		var v = Math.min(1, Math.max(0, Math.round(((lp.el.muted ? 0 : lpVolume()) + (e.key === 'ArrowUp' ? 0.1 : -0.1)) * 20) / 20));
+		lp.el.muted = false; lpVolume(v);
 		return;
 	}
 	switch (e.key) {
@@ -2729,8 +3083,8 @@ document.addEventListener('keydown', function (e) {
 		case ' ': case 'k': case 'K':
 			if (tag === 'BUTTON' && e.key === ' ') { return; }
 			e.preventDefault(); lpToggle(); break;
-		case 'ArrowLeft': e.preventDefault(); lpJump(-10); break;
-		case 'ArrowRight': e.preventDefault(); lpJump(10); break;
+		case 'ArrowLeft': e.preventDefault(); lpJump(-lpJumpSecs()); break;
+		case 'ArrowRight': e.preventDefault(); lpJump(lpJumpSecs()); break;
 		case 'n': case 'N': lpStep(1, false); break;
 		case 'p': case 'P': lpStep(-1, false); break;
 		case 'm': case 'M': lp.el.muted = !lp.el.muted; break;
@@ -2747,15 +3101,23 @@ document.addEventListener('keydown', function (e) {
 // Stopping the media element ends the stream, which stops ffmpeg.
 function lpStop() {
 	if (lp) { lpReport('stop'); lpDiscardPre(); lpStopHLS(); lp.ready = null; }
-	if (lp && lp.el) { lpUnfeed(lp.el); lp.el.pause(); lp.el.removeAttribute('src'); lp.el.load(); }
+	lpFadeEnd();
+	lpScreenClose(true);
+	if (lp && lp.el) { lpEqUnwire(lp.el); lpUnfeed(lp.el); lp.el.pause(); lp.el.removeAttribute('src'); lp.el.load(); }
 	if (document.fullscreenElement) { document.exitFullscreen().catch(function () {}); }
 	lpFullWindow(false);
 	lp = null;
 }
 
-function lpClose() {
+// lpClose ends the player; force: also when it is locked.
+function lpClose(force) {
+	if (!force && lpLocked()) { return; }
+	lpPin = '';
+	if (!force) { lpGuestsEnd(false); }
 	if (lp && lp.introEnd) { lp.introEnd(true); }
+	lpTvEnd();
 	lpStop();
+	if (lpEqCtx) { lpEqCtx.suspend().catch(function () {}); }
 	lpWake(false);
 	lpSessionClear();
 	var box = document.getElementById('libPlayer');
@@ -2788,11 +3150,11 @@ function lpAbout(refresh) {
 		box.appendChild(el);
 		lpQ('.lp-about').classList.add('active');
 	}
-	var m = (lp && lp.info && lp.info.meta) || {}, cover = m.cover || lp.cover;
+	var m = (lp && lp.info && lp.info.meta) || {}, cover = m.cover || lpCover();
 	var esc = function (t) { var d = document.createElement('div'); d.textContent = t || ''; return d.innerHTML; };
 	// An episode's heading is the series already; music shows its artist.
 	var line = [m.year, m.rating ? '★ ' + m.rating : '', m.episodeTitle ? '' : m.artist].filter(Boolean).join(' · ');
-	var head = m.episodeTitle ? (m.artist || lp.entry) : (m.title || lpItem().label);
+	var head = m.episodeTitle ? (m.artist || lpEntry()) : (m.title || lpItem().label);
 	el.innerHTML = '<button type="button" class="btn-close btn-close-white float-end" aria-label="' + _t('Close') + '"></button>' +
 		(cover ? '<img src="' + esc(cover) + '" alt="">' : '') +
 		'<div class="fw-semibold fs-5">' + esc(head) + '</div>' +
@@ -2873,15 +3235,32 @@ function lpFxApply() {
 	if (b) { b.classList.toggle('text-info', !mfxPart(v, 'f') || !mfxPart(v, 't')); }
 }
 
+// lpFxBtn is the button of the floating box: the picture's filters, or the
+// equalizer for music.
+function lpFxBtn() { return lpQ('.lp-fxbtn') || lpQ('.lp-eqbtn'); }
+
 // lpFx shows or hides (on: true/false, else toggles) the floating filters
-// box over the player.
-function lpFx(on) {
+// box over the player; for music it has the equalizer or (party) the party
+// settings.
+function lpFx(on, party) {
 	var box = lpQ('.lp-fx');
 	if (!box) { return; }
-	if (on === undefined) { on = box.classList.contains('d-none'); }
+	party = !!party;
+	if (on === undefined) { on = box.classList.contains('d-none') || !!lp.fxParty !== party; }
+	if (on && party && lpLocked()) { return; }
 	box.classList.toggle('d-none', !on);
-	lpQ('.lp-fxbtn').classList.toggle('active', on);
+	lp.fxParty = on && party;
+	lpFxBtn().classList.toggle('active', on && !party);
+	if (lpQ('.lp-partybtn')) { lpQ('.lp-partybtn').classList.toggle('active', on && party); }
 	if (!on) { return; }
+	if (lp.music) {
+		var title = party ? _t('Party') : _t('Equalizer');
+		lpQ('.lp-fx-title').textContent = title;
+		box.setAttribute('aria-label', title);
+		if (party) { lpPartyPanel(); } else { lpEqPanel(); }
+		lpFxClamp();
+		return;
+	}
 	if (lpSize() === 'mini') { lp.sized = true; lpSetSize('expanded'); }
 	lpFxPanel();
 	lpFxClamp();
@@ -2933,7 +3312,7 @@ function lpFxClamp() {
 // lpFxPanel shows the filters of the playing video in the box.
 function lpFxPanel() {
 	var box = lpQ('.lp-fx .lp-fx-body');
-	if (!box || lpQ('.lp-fx').classList.contains('d-none')) { return; }
+	if (!box || lp.music || lpQ('.lp-fx').classList.contains('d-none')) { return; }
 	lp.fx = lp.fx || mfxValues(null);
 	if (!lp.fxSave) {
 		lp.fxSave = mfxSaver(function () { return '/library/play/fx'; }, function () { var it = lpItem(); return { kind: it.kind, id: it.id }; });
@@ -2942,4 +3321,4 @@ function lpFxPanel() {
 	box.appendChild(mfxPanel(lp.fx, function (v) { lp.fx = v; lpFxApply(); lp.fxSave(v); },
 		function (r) { return lp.el ? mfxFit(lp.el.clientWidth, lp.el.clientHeight, r) : 100; }));
 }
-` + mediaFxJS
+` + playerEqJS + playerPartyJS + playerPartyGuestsJS + playerPartyQuizJS + playerPartyPlanJS + playerPartyLockJS + partyScreenJS + partyBarsJS + partyTVJS + mediaFxJS

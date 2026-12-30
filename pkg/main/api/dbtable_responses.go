@@ -89,7 +89,7 @@ func createSelect2OptionString(value string, text string) map[string]any {
 
 // getParam retrieves a parameter from either GET query or POST form data.
 func getParam(ctx *gin.Context, key, defaultValue string) string {
-	if ctx.Request.Method == "POST" {
+	if ctx.Request.Method == http.MethodPost {
 		return ctx.DefaultPostForm(key, defaultValue)
 	}
 
@@ -98,7 +98,7 @@ func getParam(ctx *gin.Context, key, defaultValue string) string {
 
 // getParamValue retrieves a parameter from either GET query or POST form data (no default).
 func getParamValue(ctx *gin.Context, key string) string {
-	if ctx.Request.Method == "POST" {
+	if ctx.Request.Method == http.MethodPost {
 		return ctx.PostForm(key)
 	}
 

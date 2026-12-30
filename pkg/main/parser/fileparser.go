@@ -306,11 +306,14 @@ func (s *prioritySnapshot) materialize(wantedOnly bool) []Prioarr {
 			for valueIndex := range values {
 				c := values[valueIndex]
 				entries := p.audioOrder
+
 				for entryIndex := range entries {
 					a := entries[entryIndex]
 					items2 := p.afOrder
+
 					for itemIndex2 := range items2 {
 						f := items2[itemIndex2]
+
 						out = append(out, Prioarr{
 							QualityGroup:  p.name,
 							ResolutionID:  rqKey[0],
@@ -366,6 +369,7 @@ func LoadDBPatterns() {
 
 	capacity := len(globalscanpatterns)
 	vals := database.DBConnect.GetaudiosIn
+
 	for valIndex := range vals {
 		val := vals[valIndex]
 		if val.UseRegex {
@@ -459,7 +463,8 @@ func ReloadQualities() {
 func GenerateCutoffPriorities() {
 	config.RangeSettingsMedia(func(_ string, media *config.MediaTypeConfig) error {
 		for _, lst := range media.ListsMap {
-			if lst.CfgQuality.CutoffPriority != 0 {
+			// A template_quality that names no quality leaves CfgQuality nil.
+			if lst.CfgQuality == nil || lst.CfgQuality.CutoffPriority != 0 {
 				continue
 			}
 
@@ -562,12 +567,9 @@ func ParseVideoFile(
 	return parsemedia(ctx, config.GetSettingsGeneral().UseMediainfo, m, quality)
 }
 
-// parsemedia attempts to parse the metadata of a video file using either ffprobe or MediaInfo.
-// If ffprobe is enabled, it first tries to parse the file using ffprobe. If that fails or ffprobe is
-// not enabled, it falls back to using MediaInfo to parse the file.
-// It takes a boolean indicating whether to use ffprobe, a pointer to a ParseInfo struct to populate
-// with the parsed metadata, and a pointer to a QualityConfig struct.
-// Returns an error if both parsing methods fail.
+// parsemedia reads the metadata of a video file with ffprobe (ffprobe true)
+// or MediaInfo, only the one tool: whether the other one is tried after a
+// failure is use_media_fallback's decision, made by ParseVideoFile.
 func parsemedia(
 	ctx context.Context,
 	ffprobe bool,
@@ -579,9 +581,7 @@ func parsemedia(
 	}
 
 	if ffprobe {
-		if ExecCmdJSON[ffProbeJSON](ctx, m.File, "ffprobe", m, quality) == nil {
-			return nil
-		}
+		return ExecCmdJSON[ffProbeJSON](ctx, m.File, "ffprobe", m, quality)
 	}
 
 	return ExecCmdJSON[mediaInfoJSON](ctx, m.File, "mediainfo", m, quality)
@@ -598,7 +598,12 @@ func parseffprobe(m *database.ParseInfo, quality *config.QualityConfig, result *
 
 	if result.Error.Code != 0 {
 		return errors.New(
-			logger.JoinStrings("ffprobe error code ", strconv.Itoa(result.Error.Code), " ", result.Error.String),
+			logger.JoinStrings(
+				"ffprobe error code ",
+				strconv.Itoa(result.Error.Code),
+				" ",
+				result.Error.String,
+			),
 		)
 	}
 
@@ -627,7 +632,7 @@ func parseffprobe(m *database.ParseInfo, quality *config.QualityConfig, result *
 				(audio.Disposition.Default == 0 && stream.Disposition.Default != 0)) {
 				audio = stream
 			}
-		} else if isVideoStream(stream) {
+		} else if isVideoStream(stream) && stream.Disposition.AttachedPic == 0 {
 			if updateVideo(m, stream) {
 				redetermineprio = true
 			}
@@ -720,21 +725,28 @@ func updateVideo(m *database.ParseInfo, stream *ffProbeStream) bool {
 	return codecChanged || resolutionChanged
 }
 
-// updatePriority determines the priority of a media file based on its resolution, quality, codec, and audio characteristics.
-// It uses the provided QualityConfig to find the appropriate priority index and sets the Priority field accordingly.
-// If no matching priority is found, the priority remains unchanged.
+// updatePriority recomputes the priority after the probe changed the
+// resolution, codec or audio, on the same basis as GetPriorityMapQual with
+// useall (what the file's priority and the cutoff are computed with): codec
+// and audio only where use_for_priority_codec/audio is set, plus the
+// proper/extended/repack bonus. If no matching priority is found, the
+// priority remains unchanged.
 func updatePriority(m *database.ParseInfo, quality *config.QualityConfig) {
-	s := loadPrioSnapshot()
+	var codec, aud uint
 
-	if prio, _, inWanted := s.lookupPriority(
-		quality.Name,
-		m.ResolutionID,
-		m.QualityID,
-		m.CodecID,
-		m.AudioID,
-		m.AudioFormatID,
-	); inWanted {
+	if quality.UseForPriorityCodec {
+		codec = m.CodecID
+	}
+
+	if quality.UseForPriorityAudio {
+		aud = m.AudioID
+	}
+
+	if prio, found := findPriorityValue(
+		m.ResolutionID, m.QualityID, codec, aud, 0, quality, true,
+	); found {
 		m.Priority = prio
+		applyPriorityModifiers(m)
 	}
 }
 
@@ -961,13 +973,14 @@ func GetPriorityMapQual(
 	}
 }
 
-// losslessPriorityBonus is what prefer_lossless adds to a lossless release.
-const losslessPriorityBonus = 50
+// LosslessPriorityBonus is what prefer_lossless adds to a lossless release
+// or file.
+const LosslessPriorityBonus = 50
 
 // losslessBonus is the prefer_lossless bonus of a release.
 func losslessBonus(m *database.ParseInfo, quality *config.QualityConfig) int {
 	if quality.PreferLossless && m.IsLossless() {
-		return losslessPriorityBonus
+		return LosslessPriorityBonus
 	}
 
 	return 0
@@ -1079,6 +1092,8 @@ func calculateBookFormatPriority(format string) int {
 		return 50 // EPUB - most versatile, best reflow
 	case logger.ContainsI(format, "azw3"), logger.ContainsI(format, "azw"):
 		return 45 // AZW3/AZW - Kindle format, good quality
+	case logger.ContainsI(format, "fb2"):
+		return 42 // FB2 - reflowable XML, below the Kindle formats
 	case logger.ContainsI(format, "mobi"):
 		return 40 // MOBI - older Kindle format
 	case logger.ContainsI(format, "pdf"):

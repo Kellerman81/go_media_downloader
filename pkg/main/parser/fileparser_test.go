@@ -824,8 +824,8 @@ func TestLosslessBonus(t *testing.T) {
 		m    database.ParseInfo
 		want int
 	}{
-		{database.ParseInfo{AudioFormat: "flac"}, losslessPriorityBonus},
-		{database.ParseInfo{File: "Artist - Album (2020) [FLAC 24bit]"}, losslessPriorityBonus},
+		{database.ParseInfo{AudioFormat: "flac"}, LosslessPriorityBonus},
+		{database.ParseInfo{File: "Artist - Album (2020) [FLAC 24bit]"}, LosslessPriorityBonus},
 		{database.ParseInfo{File: "Artist - Album (2020) [MP3 320]"}, 0},
 		{database.ParseInfo{AudioFormat: "mp3", File: "Album FLAC rip"}, 0},
 		{database.ParseInfo{File: "Flacky Band - Album"}, 0},
@@ -844,7 +844,7 @@ func TestLosslessBonus(t *testing.T) {
 	// With the seeded format priorities (lossless DSD 85 the lowest, lossy
 	// OPUS 60 the highest) the bonus puts every lossless release above every
 	// lossy one with the best bitrate bonus.
-	if 60+calculateAudioBitratePriority(320, "opus") >= 85+losslessPriorityBonus {
+	if 60+calculateAudioBitratePriority(320, "opus") >= 85+LosslessPriorityBonus {
 		t.Error("a 320 kbps lossy release still outranks the weakest lossless one")
 	}
 }

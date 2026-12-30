@@ -37,7 +37,7 @@ func GetTMDBUserToken() *TMDBUserToken {
 
 // SaveTMDBUserToken stores the authorization (readable by the app only).
 func SaveTMDBUserToken(t *TMDBUserToken) error {
-	b, err := json.Marshal(t)
+	b, err := json.Marshal(t) //nolint:gosec // the token file is written with 0600
 	if err != nil {
 		return err
 	}

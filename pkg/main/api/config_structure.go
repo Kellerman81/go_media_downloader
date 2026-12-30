@@ -431,14 +431,17 @@ func previewFolderOrganization(
 				Reason:     logger.JoinStrings("Would not be organized: ", perr.Error()),
 			})
 
-			return nil //nolint:nilerr // the file is listed as skipped; the walk goes on
+			return nil
 		}
 
 		results.OrganizedFiles++
 
 		results.FileOperations = append(results.FileOperations, FileOperation{
 			SourcePath: fpath,
-			TargetPath: filepath.Join(preview.TargetFolder, logger.JoinStrings(preview.TargetFile, ext)),
+			TargetPath: filepath.Join(
+				preview.TargetFolder,
+				logger.JoinStrings(preview.TargetFile, ext),
+			),
 			Operation:  "move",
 			Reason:     "Preview - would organize this file",
 			MediaTitle: preview.Title,
@@ -507,6 +510,7 @@ func organizeFolderWithResults(
 				defaultTemplate,
 				checkRuntime,
 				deleteWrongLanguage,
+				false,
 				manualID,
 			)
 
@@ -539,7 +543,10 @@ func organizeFolderWithResults(
 // HandleFolderStructure handles folder structure organization requests.
 func HandleFolderStructure(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
-		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"))
+		c.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"),
+		)
 
 		return
 	}
@@ -584,7 +591,10 @@ func HandleFolderStructure(c *gin.Context) {
 
 	// Check if folder exists
 	if _, err := os.Stat(folderPath); os.IsNotExist(err) {
-		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Folder path does not exist: ", folderPath), "danger"))
+		c.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("Folder path does not exist: ", folderPath), "danger"),
+		)
 
 		return
 	}
@@ -629,7 +639,10 @@ func HandleFolderStructure(c *gin.Context) {
 	}
 
 	if err != nil {
-		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Organization failed: ", err.Error()), "danger"))
+		c.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("Organization failed: ", err.Error()), "danger"),
+		)
 
 		return
 	}
@@ -721,17 +734,17 @@ func renderFolderStructureResults(result map[string]any) string {
 				),
 				html.Tr(
 					html.Td(gomponents.Text("Check Runtime:")),
-					html.Td(gomponents.Text(fmt.Sprintf("%t", checkRuntime))),
+					html.Td(gomponents.Text(strconv.FormatBool(checkRuntime))),
 				),
 				html.Tr(
 					html.Td(gomponents.Text("Delete Wrong Language:")),
-					html.Td(gomponents.Text(fmt.Sprintf("%t", deleteWrongLanguage))),
+					html.Td(gomponents.Text(strconv.FormatBool(deleteWrongLanguage))),
 				),
 				html.Tr(
 					html.Td(gomponents.Text("Manual ID:")),
 					html.Td(gomponents.Text(func() string {
 						if manualID > 0 {
-							return fmt.Sprintf("%d", manualID)
+							return strconv.FormatUint(uint64(manualID), 10)
 						}
 
 						return "Auto-detect"
@@ -776,14 +789,14 @@ func renderFolderStructureResults(result map[string]any) string {
 						html.Tr(
 							html.Td(gomponents.Text("Total Files:")),
 							html.Td(
-								gomponents.Text(fmt.Sprintf("%d", organizationResults.TotalFiles)),
+								gomponents.Text(strconv.Itoa(organizationResults.TotalFiles)),
 							),
 						),
 						html.Tr(
 							html.Td(gomponents.Text("Processed Files:")),
 							html.Td(
 								gomponents.Text(
-									fmt.Sprintf("%d", organizationResults.ProcessedFiles),
+									strconv.Itoa(organizationResults.ProcessedFiles),
 								),
 							),
 						),
@@ -791,7 +804,7 @@ func renderFolderStructureResults(result map[string]any) string {
 							html.Td(gomponents.Text("Organized Files:")),
 							html.Td(
 								gomponents.Text(
-									fmt.Sprintf("%d", organizationResults.OrganizedFiles),
+									strconv.Itoa(organizationResults.OrganizedFiles),
 								),
 							),
 						),
@@ -799,14 +812,14 @@ func renderFolderStructureResults(result map[string]any) string {
 							html.Td(gomponents.Text("Skipped Files:")),
 							html.Td(
 								gomponents.Text(
-									fmt.Sprintf("%d", organizationResults.SkippedFiles),
+									strconv.Itoa(organizationResults.SkippedFiles),
 								),
 							),
 						),
 						html.Tr(
 							html.Td(gomponents.Text("Error Files:")),
 							html.Td(
-								gomponents.Text(fmt.Sprintf("%d", organizationResults.ErrorFiles)),
+								gomponents.Text(strconv.Itoa(organizationResults.ErrorFiles)),
 							),
 						),
 						html.Tr(
@@ -854,7 +867,9 @@ func renderFolderStructureResults(result map[string]any) string {
 
 			operationItems = append(operationItems, html.Div(
 				html.Class(operationClass),
-				html.Strong(gomponents.Text(logger.JoinStrings(strings.ToTitle(op.Operation), ": "))),
+				html.Strong(
+					gomponents.Text(logger.JoinStrings(strings.ToTitle(op.Operation), ": ")),
+				),
 				gomponents.Text(op.SourcePath),
 				gomponents.If(op.TargetPath != "" && op.TargetPath != op.SourcePath,
 					gomponents.Text(logger.JoinStrings(" → ", op.TargetPath)),
@@ -921,6 +936,7 @@ func renderFolderStructureResults(result map[string]any) string {
 		errs := organizationResults.Errors
 		for errIndex := range errs {
 			err := errs[errIndex]
+
 			errorItems = append(errorItems, html.Div(
 				html.Class("list-group-item list-group-item-danger"),
 				html.Strong(gomponents.Text("Error: ")),

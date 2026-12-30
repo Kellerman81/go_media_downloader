@@ -126,7 +126,8 @@ func TestGetBookBestsellersAudiobookConfig(t *testing.T) {
 
 		got := append(d.Audiobooks, d.Books...)
 		for wantIndex := range want {
-			if got[wantIndex].Name != want[wantIndex].Name || got[wantIndex].AuthorName != want[wantIndex].AuthorName ||
+			if got[wantIndex].Name != want[wantIndex].Name ||
+				got[wantIndex].AuthorName != want[wantIndex].AuthorName ||
 				!got[wantIndex].SingleTitle {
 				t.Errorf(
 					"type %d entry %d = %+v, want %+v",

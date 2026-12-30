@@ -75,7 +75,12 @@ func TestAccountRequestLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := database.InsertAccountRequest("Jörg", new("x@example.org"), new("X"), new("y")); err == nil {
+	if err := database.InsertAccountRequest(
+		"Jörg",
+		new("x@example.org"),
+		new("X"),
+		new("y"),
+	); err == nil {
 		t.Error("a taken name was accepted")
 	}
 

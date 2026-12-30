@@ -264,11 +264,15 @@ func writeMatchReportFile(targetFolder string, report *importfeed.MatchReport) {
 		buf.WriteString("Candidate ")
 		buf.WriteInt(candidateIndex + 1)
 		buf.WriteString("  (album dist: ")
-		buf.WriteString(strconv.FormatFloat(report.Candidates[candidateIndex].AlbumDist, 'f', 3, 64))
+		buf.WriteString(
+			strconv.FormatFloat(report.Candidates[candidateIndex].AlbumDist, 'f', 3, 64),
+		)
 
 		if report.Candidates[candidateIndex].FullDist > 0 {
 			buf.WriteString(", full dist: ")
-			buf.WriteString(strconv.FormatFloat(report.Candidates[candidateIndex].FullDist, 'f', 3, 64))
+			buf.WriteString(
+				strconv.FormatFloat(report.Candidates[candidateIndex].FullDist, 'f', 3, 64),
+			)
 		}
 
 		buf.WriteString(")\n  Title:    ")
@@ -292,7 +296,9 @@ func writeMatchReportFile(targetFolder string, report *importfeed.MatchReport) {
 		buf.WriteString("  Expected: ")
 		buf.WriteInt(report.Candidates[candidateIndex].ExpectedTracks)
 		buf.WriteString(" tracks, ")
-		buf.WriteString(matchReportDuration(int64(report.Candidates[candidateIndex].ExpectedRuntimeMS)))
+		buf.WriteString(
+			matchReportDuration(int64(report.Candidates[candidateIndex].ExpectedRuntimeMS)),
+		)
 		buf.WriteString(" runtime\n")
 
 		if len(report.Candidates[candidateIndex].Tracks) > 0 {
@@ -320,7 +326,9 @@ func writeMatchReportFile(targetFolder string, report *importfeed.MatchReport) {
 					rptColStr(buf, "---", 11)
 					rptColStr(
 						buf,
-						matchReportDuration(report.Candidates[candidateIndex].Tracks[trackIndex].LocalRuntimeMS),
+						matchReportDuration(
+							report.Candidates[candidateIndex].Tracks[trackIndex].LocalRuntimeMS,
+						),
 						11,
 					)
 					buf.WriteString("(local only)")
@@ -328,32 +336,50 @@ func writeMatchReportFile(targetFolder string, report *importfeed.MatchReport) {
 				case report.Candidates[candidateIndex].Tracks[trackIndex].Unmatched:
 					rptColStr(
 						buf,
-						matchReportDuration(report.Candidates[candidateIndex].Tracks[trackIndex].DBRuntimeMS),
+						matchReportDuration(
+							report.Candidates[candidateIndex].Tracks[trackIndex].DBRuntimeMS,
+						),
 						11,
 					)
 					rptColStr(
 						buf,
-						matchReportDuration(report.Candidates[candidateIndex].Tracks[trackIndex].LocalRuntimeMS),
+						matchReportDuration(
+							report.Candidates[candidateIndex].Tracks[trackIndex].LocalRuntimeMS,
+						),
 						11,
 					)
 					buf.WriteString(
-						strconv.FormatFloat(report.Candidates[candidateIndex].Tracks[trackIndex].TrackDist, 'f', 3, 64),
+						strconv.FormatFloat(
+							report.Candidates[candidateIndex].Tracks[trackIndex].TrackDist,
+							'f',
+							3,
+							64,
+						),
 					)
 					buf.WriteString(" (unmatched)")
 
 				default:
 					rptColStr(
 						buf,
-						matchReportDuration(report.Candidates[candidateIndex].Tracks[trackIndex].DBRuntimeMS),
+						matchReportDuration(
+							report.Candidates[candidateIndex].Tracks[trackIndex].DBRuntimeMS,
+						),
 						11,
 					)
 					rptColStr(
 						buf,
-						matchReportDuration(report.Candidates[candidateIndex].Tracks[trackIndex].LocalRuntimeMS),
+						matchReportDuration(
+							report.Candidates[candidateIndex].Tracks[trackIndex].LocalRuntimeMS,
+						),
 						11,
 					)
 					buf.WriteString(
-						strconv.FormatFloat(report.Candidates[candidateIndex].Tracks[trackIndex].TrackDist, 'f', 3, 64),
+						strconv.FormatFloat(
+							report.Candidates[candidateIndex].Tracks[trackIndex].TrackDist,
+							'f',
+							3,
+							64,
+						),
 					)
 				}
 
@@ -379,7 +405,12 @@ var albumLocks sync.Map
 // lockAlbum takes the import lock of one album and returns its release.
 func lockAlbum(mediaType, dbid uint) func() {
 	mu, _ := albumLocks.LoadOrStore([2]uint{mediaType, dbid}, &sync.Mutex{})
-	m := mu.(*sync.Mutex)
+	m, ok := mu.(*sync.Mutex)
+
+	if !ok {
+		m = &sync.Mutex{}
+	}
+
 	m.Lock()
 
 	return m.Unlock
@@ -501,7 +532,8 @@ func AlbumDataConfig(
 			dataCfg.MBMediaFormats = cfgp.Data[dataIndex].MBMediaFormats
 		}
 
-		if len(dataCfg.AllowedReleaseTypes) == 0 && len(cfgp.Data[dataIndex].AllowedReleaseTypes) > 0 {
+		if len(dataCfg.AllowedReleaseTypes) == 0 &&
+			len(cfgp.Data[dataIndex].AllowedReleaseTypes) > 0 {
 			dataCfg.AllowedReleaseTypes = cfgp.Data[dataIndex].AllowedReleaseTypes
 		}
 
@@ -653,7 +685,7 @@ func (s *Organizer) organizeAlbumFolderViaAPI(
 	m := database.ParseInfo{}
 
 	m.Title = album.Title
-	m.Year = uint16(album.Year) //nolint:gosec // safe: value within target type range
+	m.Year = uint16(album.Year) // safe: value within target type range
 
 	// Get list ID and rootpath for this album
 	var listname, rootpath string
@@ -681,6 +713,15 @@ func (s *Organizer) organizeAlbumFolderViaAPI(
 
 	if listEntryID == 0 {
 		listid, listEntryID = unlistedEntry(cfgp, dataCfg, &album.DatabaseID)
+	}
+
+	// In no list of this media group and not added (add_found off): moved
+	// files would have no list entry to record them under.
+	if listEntryID == 0 {
+		m.TempTitle = folder
+		m.AddUnmatched(cfgp, &logger.StrStructure, errNoListIDFound)
+
+		return "no_list", nil, errUnprocessed
 	}
 
 	// Set the database ID based on media type
@@ -758,6 +799,16 @@ func (s *Organizer) organizeAlbumFolderViaAPI(
 	// Step 4b: Generate filenames for each track
 	o.Filenames = s.generateTrackFilenames(o, &m, album, cfgp)
 
+	// From tagging to the database rows the import runs to its end, even
+	// when the program stops meanwhile (scanner.BeginFileOperation).
+	endOp, ok := scanner.BeginFileOperation()
+	if !ok {
+		return "", nil, context.Canceled
+	}
+	defer endOp()
+
+	ctx = context.WithoutCancel(ctx)
+
 	// Step 5: Tag files with proper metadata
 	if err := s.tagAlbumFiles(ctx, album); err != nil {
 		logger.Logtype("error", 1).
@@ -794,19 +845,13 @@ func (s *Organizer) organizeAlbumFolderViaAPI(
 		Int("tracks", len(album.Tracks)).
 		Msg("Moved album files")
 
-	// Write rename log immediately after the file move so it is always persisted,
-	// even if the job context is cancelled before the database operations below.
+	// Write rename log right after the file move.
 	if dataCfg.WriteRenameLog {
 		s.writeRenameLog(ctx, targetPath, folder, album, o, cfgp)
 	}
 
-	// Exit early if the job was cancelled — files and rename log are already written.
-	if err := logger.CheckContextEnded(ctx); err != nil {
-		return "", nil, err
-	}
-
 	// Step 8: Add new files to database and mark the list entry found
-	s.recordImportedAlbum(ctx, targetPath, album, cfgp, listid, &listEntryID)
+	s.recordImportedAlbum(ctx, targetPath, album, cfgp, listid, &listEntryID, &m, folder, oldFiles)
 
 	s.cleanUpAlbumFolder(folder)
 
@@ -821,7 +866,7 @@ func (s *Organizer) organizeMultiEpisodeFolder(
 	folder string,
 	files []string,
 	cfgp *config.MediaTypeConfig,
-	_ *config.MediaDataImportConfig,
+	data *config.MediaDataImportConfig,
 	dataCfg *config.MediaDataConfig,
 ) (string, error) {
 	logger.Logtype("info", 1).
@@ -853,7 +898,11 @@ func (s *Organizer) organizeMultiEpisodeFolder(
 			unmatchedCount++
 
 			um := database.ParseInfo{TempTitle: files[fileIndex]}
-			um.AddUnmatched(cfgp, &logger.StrStructure, errors.New(logger.JoinStrings("multi_episode_", matchReason)))
+			um.AddUnmatched(
+				cfgp,
+				&logger.StrStructure,
+				errors.New(logger.JoinStrings("multi_episode_", matchReason)),
+			)
 
 			continue
 		}
@@ -875,7 +924,8 @@ func (s *Organizer) organizeMultiEpisodeFolder(
 			continue
 		}
 
-		if s.organizeEpisodeFile(ctx, folder, files[fileIndex], album, cfgp, dataCfg) != nil {
+		moveUnprocessed := data != nil && data.MoveUnprocessed != ""
+		if s.organizeEpisodeFile(ctx, folder, files[fileIndex], album, cfgp, dataCfg, moveUnprocessed) != nil {
 			unmatchedCount++
 			continue
 		}
@@ -911,12 +961,29 @@ func (s *Organizer) organizeEpisodeFile(
 	album *parser_v2.AlbumInfo,
 	cfgp *config.MediaTypeConfig,
 	dataCfg *config.MediaDataConfig,
+	moveUnprocessed bool,
 ) error {
+	// As in organizeAlbumFolderViaAPI: one import per audiobook at a time,
+	// and the language check before anything is moved.
+	unlock := lockAlbum(cfgp.IsType, album.DatabaseID)
+	defer unlock()
+
+	if !scanner.CheckFileExist(file) {
+		return nil
+	}
+
+	if err := s.validateAudiobookLanguage(ctx, album, moveUnprocessed); err != nil {
+		um := database.ParseInfo{TempTitle: file}
+		um.AddUnmatched(cfgp, &logger.StrStructure, err)
+
+		return err
+	}
+
 	// Create ParseInfo for template generation
 	m := database.ParseInfo{}
 
 	m.Title = album.Title
-	m.Year = uint16(album.Year) //nolint:gosec // safe: value within target type range
+	m.Year = uint16(album.Year) // safe: value within target type range
 
 	// Get list ID and rootpath for this audiobook
 	var listname, rootpath string
@@ -931,6 +998,15 @@ func (s *Organizer) organizeEpisodeFile(
 
 	if listEntryID == 0 {
 		listid, listEntryID = unlistedEntry(cfgp, dataCfg, &album.DatabaseID)
+	}
+
+	if listEntryID == 0 {
+		logger.Logtype("info", 1).
+			Str("file", file).
+			Uint("dbID", album.DatabaseID).
+			Msg("Multi-episode: audiobook is in no list - skipping")
+
+		return errNoListIDFound
 	}
 
 	m.DbaudiobookID = album.DatabaseID
@@ -978,6 +1054,15 @@ func (s *Organizer) organizeEpisodeFile(
 	// Generate filename for the single track
 	o.Filenames = s.generateTrackFilenames(o, &m, album, cfgp)
 
+	// Runs to its end like an album import (organizeAlbumFolderViaAPI).
+	endOp, ok := scanner.BeginFileOperation()
+	if !ok {
+		return context.Canceled
+	}
+	defer endOp()
+
+	ctx = context.WithoutCancel(ctx)
+
 	// Tag the file
 	if err := s.tagAlbumFiles(ctx, album); err != nil {
 		logger.Logtype("error", 1).
@@ -1016,7 +1101,7 @@ func (s *Organizer) organizeEpisodeFile(
 	}
 
 	// Add file to database, clear missing and score what was just imported.
-	s.recordImportedAlbum(ctx, targetPath, album, cfgp, listid, &listEntryID)
+	s.recordImportedAlbum(ctx, targetPath, album, cfgp, listid, &listEntryID, &m, file, oldFiles)
 
 	return nil
 }
@@ -1142,7 +1227,8 @@ func (*Organizer) writeRenameLog(
 
 		var newName string
 
-		if mediaFileIndex < len(album.Tracks) && album.Tracks[mediaFileIndex].GeneratedFilename != "" {
+		if mediaFileIndex < len(album.Tracks) &&
+			album.Tracks[mediaFileIndex].GeneratedFilename != "" {
 			newName = album.Tracks[mediaFileIndex].GeneratedFilename
 		} else {
 			newName = oldName
@@ -1332,7 +1418,10 @@ func unlistedEntry(
 
 	if listEntryID > 0 && listid == -1 {
 		listid = cfgp.GetMediaListsEntryListID(database.Getdatarow[string](
-			false, logger.JoinStrings("SELECT listname FROM ", table, " WHERE id = ?"), &listEntryID))
+			false,
+			logger.JoinStrings("SELECT listname FROM ", table, " WHERE id = ?"),
+			&listEntryID,
+		))
 	}
 
 	return listid, listEntryID
@@ -1571,8 +1660,10 @@ func (s *Organizer) moveAlbumIntoPlace(
 	if moveReplaced {
 		sources := make(map[string]struct{}, len(o.MediaFiles))
 		mediaFiles := o.MediaFiles
+
 		for mediaFileIndex2 := range mediaFiles {
 			mediaFile := mediaFiles[mediaFileIndex2]
+
 			sources[mediaFile] = struct{}{}
 		}
 
@@ -1615,6 +1706,7 @@ func (s *Organizer) moveAlbumIntoPlace(
 	seen := make(map[string]struct{}, len(candidates))
 	for candidateIndex2 := range candidates {
 		c := candidates[candidateIndex2]
+
 		if ctx.Err() != nil {
 			break
 		}
@@ -1703,19 +1795,25 @@ func (*Organizer) updateAlbumTrackPaths(o *Organizerdata, album *parser_v2.Album
 // recordImportedAlbum inserts the moved files for the list entry and updates
 // its missing / quality_reached flags, scoring the files just added (m is a
 // naming carrier, its Priority is always 0).
-func (*Organizer) recordImportedAlbum(
+func (s *Organizer) recordImportedAlbum(
 	ctx context.Context,
 	targetPath string,
 	album *parser_v2.AlbumInfo,
 	cfgp *config.MediaTypeConfig,
 	listid int,
 	listEntryID *uint,
+	m *database.ParseInfo,
+	source string,
+	oldFiles []database.AudioFilePrio,
 ) {
+	presort := s.targetpathCfg != nil && s.targetpathCfg.Usepresort &&
+		s.targetpathCfg.PresortFolderPath != ""
+
 	switch cfgp.IsType {
 	case config.MediaTypeAudiobook:
-		addAudiobookFilesToDatabase(ctx, targetPath, album, cfgp, *listEntryID)
+		addAudiobookFilesToDatabase(ctx, targetPath, album, cfgp, *listEntryID, presort)
 	case config.MediaTypeMusic:
-		addAlbumFilesToDatabase(ctx, targetPath, album, cfgp, *listEntryID)
+		addAlbumFilesToDatabase(ctx, targetPath, album, cfgp, *listEntryID, presort)
 	}
 
 	providers.MediaImported(cfgp, targetPath)
@@ -1747,6 +1845,84 @@ func (*Organizer) recordImportedAlbum(
 		&reached,
 		listEntryID,
 	)
+
+	notifyImportedAlbum(targetPath, album, cfgp, listid, listEntryID, m, source, oldFiles)
+}
+
+// notifyImportedAlbum does for an album or audiobook what Organizer.notify
+// does for a single file: approved requests are told it arrived, and the
+// added_data / upgraded_data notifications are sent.
+func notifyImportedAlbum(
+	targetPath string,
+	album *parser_v2.AlbumInfo,
+	cfgp *config.MediaTypeConfig,
+	listid int,
+	listEntryID *uint,
+	m *database.ParseInfo,
+	source string,
+	oldFiles []database.AudioFilePrio,
+) {
+	kind := "album"
+	if cfgp.IsType == config.MediaTypeAudiobook {
+		kind = "audiobook"
+	}
+
+	providers.RequestMediaArrived(&kind, listEntryID)
+
+	handler := mediatype.Get(cfgp.IsType)
+	if handler == nil || listid < 0 || listid >= len(cfgp.Lists) {
+		return
+	}
+
+	if m == nil {
+		m = &database.ParseInfo{}
+	}
+
+	notify := inputNotifier{
+		Targetpath:    targetPath,
+		SourcePath:    source,
+		Configuration: cfgp.Lists[listid].Name,
+		Source:        m,
+		Time:          logger.TimeGetNow().Format(logger.GetTimeFormat()),
+	}
+
+	for i := range oldFiles {
+		notify.Replaced = append(notify.Replaced, oldFiles[i].Location)
+	}
+
+	var firstFile string
+	if len(album.Tracks) > 0 {
+		firstFile = album.Tracks[0].Filepath
+	}
+
+	namingData := &mediatype.NamingData{}
+	if _, ok := handler.FillNamingData(&album.DatabaseID, firstFile, m, namingData); ok {
+		notify.Dbaudiobook = namingData.Dbaudiobook
+		notify.Dbalbum = namingData.Dbalbum
+		notify.Author = namingData.Author
+		notify.BookSeries = namingData.BookSeries
+		notify.Artist = namingData.Artist
+		notify.AlbumArtist = namingData.AlbumArtist
+	}
+
+	title, year, externalID, series, season, episode, identifier, ok := handler.FillNotifyData(
+		&album.DatabaseID,
+	)
+	if !ok {
+		return
+	}
+
+	notify.Title, notify.Year, notify.Tvdb = title, year, externalID
+	notify.Series, notify.Season, notify.Episode, notify.Identifier = series, season, episode, identifier
+
+	event := providers.EventAddedData
+	if len(notify.Replaced) > 0 {
+		event = providers.EventUpgradedData
+	}
+
+	providers.NotifyEvent(cfgp, event, &notify, func(n *config.MediaNotificationConfig) {
+		notify.ReplacedPrefix = n.ReplacedPrefix
+	})
 }
 
 // generateTrackFilenames generates filenames for each track using the naming template.
@@ -2102,6 +2278,7 @@ func addAudiobookFilesToDatabase(
 	album *parser_v2.AlbumInfo,
 	cfgp *config.MediaTypeConfig,
 	audiobookListID uint,
+	presort bool,
 ) {
 	if album.DatabaseID == 0 {
 		return
@@ -2117,12 +2294,15 @@ func addAudiobookFilesToDatabase(
 		return
 	}
 
-	// Update rootpath
-	if err := database.UpdateAudiobookRootpath(new(audiobookListID), new(folder)); err != nil {
-		logger.Logtype("error", 1).
-			Str("folder", folder).
-			Err(err).
-			Msg("Failed to update audiobook rootpath")
+	// Update rootpath; not to a presort folder, as for single files: the
+	// item is moved on from there, and an upgrade would land in it again.
+	if !presort {
+		if err := database.UpdateAudiobookRootpath(new(audiobookListID), new(folder)); err != nil {
+			logger.Logtype("error", 1).
+				Str("folder", folder).
+				Err(err).
+				Msg("Failed to update audiobook rootpath")
+		}
 	}
 
 	// Add each file to the database
@@ -2164,7 +2344,11 @@ func addAudiobookFilesToDatabase(
 
 		// Tag file if added (add to cache)
 		if config.GetSettingsGeneral().UseFileCache {
-			database.AppendCacheMap(cfgp.IsType, logger.CacheFiles, album.Tracks[trackIndex].Filepath)
+			database.AppendCacheMap(
+				cfgp.IsType,
+				logger.CacheFiles,
+				album.Tracks[trackIndex].Filepath,
+			)
 		}
 	}
 
@@ -2185,6 +2369,7 @@ func addAlbumFilesToDatabase(
 	album *parser_v2.AlbumInfo,
 	cfgp *config.MediaTypeConfig,
 	albumListID uint,
+	presort bool,
 ) {
 	// This would ideally call importfeed.AddAlbumFilesToDatabase
 	// but since that function is not exported, we duplicate the logic here
@@ -2203,12 +2388,15 @@ func addAlbumFilesToDatabase(
 		return
 	}
 
-	// Update rootpath using the correct albums.id
-	if err := database.UpdateAlbumRootpath(new(albumListID), new(folder)); err != nil {
-		logger.Logtype("error", 1).
-			Str("folder", folder).
-			Err(err).
-			Msg("Failed to update album rootpath")
+	// Update rootpath using the correct albums.id (not to a presort folder,
+	// see addAudiobookFilesToDatabase)
+	if !presort {
+		if err := database.UpdateAlbumRootpath(new(albumListID), new(folder)); err != nil {
+			logger.Logtype("error", 1).
+				Str("folder", folder).
+				Err(err).
+				Msg("Failed to update album rootpath")
+		}
 	}
 
 	// Add each file to the database
@@ -2230,6 +2418,7 @@ func addAlbumFilesToDatabase(
 			Extension:      album.Tracks[trackIndex].Extension,
 			Format:         album.Tracks[trackIndex].Format,
 			QualityProfile: album.Tracks[trackIndex].QualityProfile,
+			Artist:         strings.TrimSpace(album.Tracks[trackIndex].Artist),
 			FileSize:       album.Tracks[trackIndex].FileSize,
 			Bitrate:        album.Tracks[trackIndex].Bitrate,
 			SampleRate:     album.Tracks[trackIndex].SampleRate,
@@ -2257,7 +2446,11 @@ func addAlbumFilesToDatabase(
 
 		// Tag file if added (add to cache)
 		if config.GetSettingsGeneral().UseFileCache {
-			database.AppendCacheMap(cfgp.IsType, logger.CacheFiles, album.Tracks[trackIndex].Filepath)
+			database.AppendCacheMap(
+				cfgp.IsType,
+				logger.CacheFiles,
+				album.Tracks[trackIndex].Filepath,
+			)
 		}
 	}
 
@@ -2333,17 +2526,46 @@ func (s *Organizer) tagAlbumFiles(ctx context.Context, album *parser_v2.AlbumInf
 		}
 	}
 
-	return TagAlbumFiles(ctx, s.Cfgp.IsType, embedArt, embedLyrics, album)
+	return TagAlbumFiles(
+		ctx,
+		s.Cfgp.IsType,
+		&TagOptions{EmbedArt: embedArt, EmbedLyrics: embedLyrics},
+		album,
+	)
 }
 
-// TagAlbumFiles writes metadata tags to all audio files in an album.
+// TagOptions is what TagAlbumFiles embeds besides the texts.
+type TagOptions struct {
+	EmbedArt    bool
+	EmbedLyrics bool
+	// CoverData is the cover to embed; without it EmbedArt loads the album's.
+	CoverData []byte
+	CoverMIME string
+}
+
+// trackArtist is the artist of a track that has none from the database: the
+// one in the file, else the album's.
+func trackArtist(path, albumArtist string) string {
+	if t, err := tags.ReadTags(path); err == nil && t != nil && t.Artist != "" {
+		return t.Artist
+	}
+
+	if albumArtist == "Various Artists" {
+		return ""
+	}
+
+	return albumArtist
+}
+
+// TagAlbumFiles writes metadata tags to all audio files in an album. Files
+// that fail don't stop the others; the error counts them.
 // It looks up artist/author, album metadata, and cover art from the database,
 // then writes tags to each track file. This is exported so it can be called
 // from API endpoints for re-tagging existing files.
 func TagAlbumFiles(
 	ctx context.Context,
 	mediaType uint,
-	embedArt, embedLyrics bool,
+	opts *TagOptions,
 	album *parser_v2.AlbumInfo,
 ) error {
 	// Determine album artist from DB first (more reliable than file tags),
@@ -2422,12 +2644,9 @@ func TagAlbumFiles(
 	}
 
 	// Fetch and embed cover art if enabled
-	var (
-		coverData []byte
-		coverMIME string
-	)
+	coverData, coverMIME := opts.CoverData, opts.CoverMIME
 
-	if embedArt && album.DatabaseID > 0 {
+	if len(coverData) == 0 && opts.EmbedArt && album.DatabaseID > 0 {
 		var coverURL string
 
 		switch mediaType {
@@ -2461,7 +2680,16 @@ func TagAlbumFiles(
 		}
 	}
 
+	var (
+		failed  int
+		lastErr error
+	)
+
 	for trackIndex := range album.Tracks {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+
 		// Create AudioTags struct from track info
 		audioTags := &tags.AudioTags{
 			Title:            album.Tracks[trackIndex].Title,
@@ -2480,6 +2708,10 @@ func TagAlbumFiles(
 			MBReleaseGroupID: mbReleaseGroupID,
 			MBArtistID:       mbArtistID,
 			MBAlbumArtistID:  mbArtistID,
+		}
+
+		if audioTags.Artist == "" {
+			audioTags.Artist = trackArtist(album.Tracks[trackIndex].Filepath, albumArtist)
 		}
 
 		// Add track-level MusicBrainz IDs if available
@@ -2516,7 +2748,7 @@ func TagAlbumFiles(
 		}
 
 		// Fetch and embed lyrics when enabled.
-		if embedLyrics && audioTags.Title != "" {
+		if opts.EmbedLyrics && audioTags.Title != "" {
 			lyrCtx, lyrCancel := context.WithTimeout(context.Background(), 15*time.Second)
 			lyr := lyrics.Fetch(lyrCtx, audioTags.Artist, audioTags.Title, audioTags.Album)
 
@@ -2531,14 +2763,18 @@ func TagAlbumFiles(
 			}
 		}
 
-		// Write tags to file
-		if err := tags.WriteTags(ctx, album.Tracks[trackIndex].Filepath, audioTags); err != nil {
+		// Write tags to file; a started write runs to its end.
+		if err := tags.WriteTags(context.WithoutCancel(ctx), album.Tracks[trackIndex].Filepath, audioTags); err != nil {
 			logger.Logtype("error", 1).
 				Str("file", album.Tracks[trackIndex].Filepath).
 				Err(err).
 				Msg("Failed to write tags to file")
 
 			// Continue with other files even if one fails
+			failed++
+
+			lastErr = err
+
 			continue
 		}
 
@@ -2547,6 +2783,10 @@ func TagAlbumFiles(
 			Str("title", album.Tracks[trackIndex].Title).
 			Int("track", album.Tracks[trackIndex].TrackNumber).
 			Msg("Successfully wrote tags to file")
+	}
+
+	if failed > 0 {
+		return fmt.Errorf("%d of %d files not tagged: %w", failed, len(album.Tracks), lastErr)
 	}
 
 	return nil
@@ -2673,6 +2913,9 @@ func (s *Organizer) ForceMatchAlbumFolder(
 
 	if listEntryID == 0 && !preview {
 		listid, listEntryID = unlistedEntry(cfgp, dataCfg, &album.DatabaseID)
+		if listEntryID == 0 {
+			return nil, fmt.Errorf("%w: the release is in no list of this media group (add_found is off)", errNoListIDFound)
+		}
 	}
 
 	switch cfgp.IsType {
@@ -2767,6 +3010,7 @@ func (s *Organizer) ForceMatchAlbumFolder(
 			album,
 			cfgp,
 			dataCfg,
+			false,
 		); err != nil {
 			if errors.Is(err, errLowerQuality) {
 				return nil, fmt.Errorf("not organized: %s", skipReasonText["lower_quality"])

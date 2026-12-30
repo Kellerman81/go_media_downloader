@@ -81,7 +81,10 @@ func renderPathsConfigSections(
 		html.Class("accordion"),
 		html.ID(accordionId),
 		// Basic Settings
-		renderConfigGroupWithParent("Basic Settings", logger.JoinStrings("basic-paths-", sanitizedName), true,
+		renderConfigGroupWithParent(
+			"Basic Settings",
+			logger.JoinStrings("basic-paths-", sanitizedName),
+			true,
 			[]FormFieldDefinition{
 				{Name: "", Type: "removebutton", Value: "", Options: nil},
 				{Name: "Name", Type: "text", Value: configv.Name, Options: nil},
@@ -93,9 +96,17 @@ func renderPathsConfigSections(
 					Options: nil,
 				},
 				{Name: "Upgrade", Type: "checkbox", Value: configv.Upgrade, Options: nil},
-			}, group, comments, displayNames, accordionId),
+			},
+			group,
+			comments,
+			displayNames,
+			accordionId,
+		),
 		// File Extensions
-		renderConfigGroupWithParent("File Extensions", logger.JoinStrings("extensions-paths-", sanitizedName), false,
+		renderConfigGroupWithParent(
+			"File Extensions",
+			logger.JoinStrings("extensions-paths-", sanitizedName),
+			false,
 			[]FormFieldDefinition{
 				{
 					Name:    "AllowedVideoExtensions",
@@ -158,7 +169,12 @@ func renderPathsConfigSections(
 					Options: commonComicExtensions,
 				},
 				{Name: "Blocked", Type: "array", Value: configv.Blocked, Options: nil},
-			}, group, comments, displayNames, accordionId),
+			},
+			group,
+			comments,
+			displayNames,
+			accordionId,
+		),
 		// Import folders: what is imported and what is cleaned up.
 		renderConfigGroupWithParent(
 			"Import Filters and Cleanup",
@@ -189,8 +205,16 @@ func renderPathsConfigSections(
 				{Name: "MinSize", Type: "number", Value: configv.MinSize, Options: nil},
 				{Name: "MaxSize", Type: "number", Value: configv.MaxSize, Options: nil},
 				{Name: "MinFreeSpaceGB", Type: "number", Value: configv.MinFreeSpaceGB},
-				{Name: "StorageLowSpacePercent", Type: "number", Value: configv.StorageLowSpacePercent},
-				{Name: "StorageCriticalSpacePercent", Type: "number", Value: configv.StorageCriticalSpacePercent},
+				{
+					Name:  "StorageLowSpacePercent",
+					Type:  "number",
+					Value: configv.StorageLowSpacePercent,
+				},
+				{
+					Name:  "StorageCriticalSpacePercent",
+					Type:  "number",
+					Value: configv.StorageCriticalSpacePercent,
+				},
 			},
 			group,
 			comments,
@@ -198,7 +222,10 @@ func renderPathsConfigSections(
 			accordionId,
 		),
 		// Scanning Settings
-		renderConfigGroupWithParent("Search Wait Days", logger.JoinStrings("scanning-paths-", sanitizedName), false,
+		renderConfigGroupWithParent(
+			"Search Wait Days",
+			logger.JoinStrings("scanning-paths-", sanitizedName),
+			false,
 			[]FormFieldDefinition{
 				{
 					Name:    "UpgradeScanInterval",
@@ -218,7 +245,12 @@ func renderPathsConfigSections(
 					Value:   configv.MissingScanReleaseDatePre,
 					Options: nil,
 				},
-			}, group, comments, displayNames, accordionId),
+			},
+			group,
+			comments,
+			displayNames,
+			accordionId,
+		),
 		// Quality Control
 		renderConfigGroupWithParent(
 			"Quality Control and Languages",
@@ -271,7 +303,10 @@ func renderPathsConfigSections(
 			accordionId,
 		),
 		// File Organization
-		renderConfigGroupWithParent("File Organization", logger.JoinStrings("organization-paths-", sanitizedName), false,
+		renderConfigGroupWithParent(
+			"File Organization",
+			logger.JoinStrings("organization-paths-", sanitizedName),
+			false,
 			[]FormFieldDefinition{
 				{Name: "Replacelower", Type: "checkbox", Value: configv.Replacelower, Options: nil},
 				{Name: "Usepresort", Type: "checkbox", Value: configv.Usepresort, Options: nil},
@@ -288,9 +323,17 @@ func renderPathsConfigSections(
 					Value:   configv.MoveReplacedTargetPath,
 					Options: nil,
 				},
-			}, group, comments, displayNames, accordionId),
+			},
+			group,
+			comments,
+			displayNames,
+			accordionId,
+		),
 		// File Permissions
-		renderConfigGroupWithParent("File Permissions", logger.JoinStrings("permissions-paths-", sanitizedName), false,
+		renderConfigGroupWithParent(
+			"File Permissions",
+			logger.JoinStrings("permissions-paths-", sanitizedName),
+			false,
 			[]FormFieldDefinition{
 				{Name: "SetChmod", Type: "permissions", Value: configv.SetChmod, Options: nil},
 				{
@@ -299,7 +342,12 @@ func renderPathsConfigSections(
 					Value:   configv.SetChmodFolder,
 					Options: nil,
 				},
-			}, group, comments, displayNames, accordionId),
+			},
+			group,
+			comments,
+			displayNames,
+			accordionId,
+		),
 	)
 }
 
@@ -344,6 +392,7 @@ func pathRoleBadges(name string) gomponents.Node {
 
 	for roleIndex := range roles {
 		r := roles[roleIndex]
+
 		var owners []string
 
 		for useIndex := range uses {
@@ -354,8 +403,16 @@ func pathRoleBadges(name string) gomponents.Node {
 		}
 
 		if len(owners) > 0 {
-			badges = append(badges, html.Span(html.Class(logger.JoinStrings("badge fw-normal ms-2 ", r.class)),
-				html.Title(logger.JoinStrings(r.field, ": ", logger.JoinStringsSep(owners, ", "))), gomponents.Text(r.label)))
+			badges = append(
+				badges,
+				html.Span(
+					html.Class(logger.JoinStrings("badge fw-normal ms-2 ", r.class)),
+					html.Title(
+						logger.JoinStrings(r.field, ": ", logger.JoinStringsSep(owners, ", ")),
+					),
+					gomponents.Text(r.label),
+				),
+			)
 		}
 	}
 
@@ -379,13 +436,17 @@ func renderPermissionInput(name, value string) gomponents.Node {
 	for presetIndex := range presets {
 		preset := presets[presetIndex]
 		mode := preset.file
+
 		if strings.HasSuffix(name, "_SetChmodFolder") {
 			mode = preset.folder
 		}
 
 		options = append(
 			options,
-			html.Option(html.Value(mode), gomponents.Text(logger.JoinStrings(t(preset.label), " (", mode, ")"))),
+			html.Option(
+				html.Value(mode),
+				gomponents.Text(logger.JoinStrings(t(preset.label), " (", mode, ")")),
+			),
 		)
 	}
 

@@ -696,7 +696,10 @@ func searchItemSelect(id, label, table, placeholder, configSource string) gompon
 // HandleSearchDownload handles search and download requests.
 func HandleSearchDownload(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
-		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"))
+		c.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"),
+		)
 
 		return
 	}
@@ -800,7 +803,10 @@ func HandleSearchDownload(c *gin.Context) {
 		titleSearch,
 	)
 	if err != nil {
-		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Search failed: ", err.Error()), "danger"))
+		c.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("Search failed: ", err.Error()), "danger"),
+		)
 
 		return
 	}
@@ -970,7 +976,7 @@ func performSearch(
 
 		seasonStr := ""
 		if useseason {
-			seasonStr = fmt.Sprintf("%d", seasonNum)
+			seasonStr = strconv.Itoa(seasonNum)
 		}
 
 		searchResults, err = searcher.SearchSerieRSSSeasonSingle(
@@ -1071,12 +1077,14 @@ func performSearch(
 			nzbs := sr.Accepted
 			for nzbIndex := range nzbs {
 				nzb := nzbs[nzbIndex]
+
 				seriesAccepted = append(seriesAccepted, convertNzbwithprioToSearchResult(nzb))
 			}
 
 			values := sr.Denied
 			for valueIndex := range values {
 				nzb := values[valueIndex]
+
 				seriesDenied = append(seriesDenied, convertNzbwithprioToSearchResult(nzb))
 			}
 		}
@@ -1207,12 +1215,14 @@ func performSearch(
 	nzbs2 := searchResults.Accepted
 	for nzbs2Index := range nzbs2 {
 		nzb := nzbs2[nzbs2Index]
+
 		accepted = append(accepted, convertNzbwithprioToSearchResult(nzb))
 	}
 
 	nzbs3 := searchResults.Denied
 	for nzbs3Index := range nzbs3 {
 		nzb := nzbs3[nzbs3Index]
+
 		denied = append(denied, convertNzbwithprioToSearchResult(nzb))
 	}
 
@@ -1301,7 +1311,7 @@ func renderSearchResults(results *SearchResults, searchType, mediaConfig string)
 							),
 							html.Span(
 								html.Class("fw-bold text-primary"),
-								gomponents.Text(fmt.Sprintf("%d", totalResults)),
+								gomponents.Text(strconv.Itoa(totalResults)),
 							),
 						),
 					),
@@ -1315,7 +1325,7 @@ func renderSearchResults(results *SearchResults, searchType, mediaConfig string)
 							),
 							html.Span(
 								html.Class("fw-bold text-success"),
-								gomponents.Text(fmt.Sprintf("%d", len(results.Accepted))),
+								gomponents.Text(strconv.Itoa(len(results.Accepted))),
 							),
 						),
 					),
@@ -1329,7 +1339,7 @@ func renderSearchResults(results *SearchResults, searchType, mediaConfig string)
 							),
 							html.Span(
 								html.Class("fw-bold text-danger"),
-								gomponents.Text(fmt.Sprintf("%d", len(results.Denied))),
+								gomponents.Text(strconv.Itoa(len(results.Denied))),
 							),
 						),
 					),
@@ -1374,7 +1384,7 @@ func renderSearchResults(results *SearchResults, searchType, mediaConfig string)
 					),
 					html.Span(
 						html.Class("badge bg-success"),
-						gomponents.Text(fmt.Sprintf("%d", len(results.Accepted))),
+						gomponents.Text(strconv.Itoa(len(results.Accepted))),
 					),
 				),
 			),
@@ -1427,7 +1437,7 @@ func renderSearchResults(results *SearchResults, searchType, mediaConfig string)
 					),
 					html.Span(
 						html.Class("badge bg-danger"),
-						gomponents.Text(fmt.Sprintf("%d", len(results.Denied))),
+						gomponents.Text(strconv.Itoa(len(results.Denied))),
 					),
 				),
 			),
@@ -1623,7 +1633,9 @@ func renderResultsTable(
 							gomponents.Text(downloadBtnText),
 							html.Type("button"),
 							hx.Post("/admin/searchdownload"),
-							hx.Target(fmt.Sprintf("#download-result-%s-%d", tableType, resultIndex)),
+							hx.Target(
+								fmt.Sprintf("#download-result-%s-%d", tableType, resultIndex),
+							),
 							hx.Swap("innerHTML"),
 							hx.Vals(
 								fmt.Sprintf(
@@ -1651,7 +1663,7 @@ func renderResultsTable(
 		rows = append(rows, html.Tr(gomponents.Group(rowCells)))
 	}
 
-	tableID := fmt.Sprintf("%s-results-table", tableType)
+	tableID := tableType + "-results-table"
 
 	return html.Div(
 		html.Class("table-responsive w-100"),

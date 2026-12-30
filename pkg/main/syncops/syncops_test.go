@@ -101,14 +101,14 @@ func TestRegisterSyncMapOverwriteWarns(t *testing.T) {
 	InitSyncOps()
 	defer Shutdown()
 
-	first := NewSyncMap[[]string](10)
-	second := NewSyncMap[[]string](10)
+	first := NewSyncMap[[]uint64](10)
+	second := NewSyncMap[[]uint64](10)
 
-	RegisterSyncMap(MapTypeString, first)
-	RegisterSyncMap(MapTypeString, second)
+	RegisterSyncMap(MapTypeHash, first)
+	RegisterSyncMap(MapTypeHash, second)
 
 	// Operations must now reach the second map, not the first.
-	QueueSyncMapAdd(MapTypeString, "k", []string{"v"}, 0, false, 0)
+	QueueSyncMapAdd(MapTypeHash, "k", hs("v"), 0, false, 0)
 
 	if first.Check("k") {
 		t.Error("operation reached the overwritten (first) map")
@@ -140,11 +140,11 @@ func TestQueueOperationReturnsFailure(t *testing.T) {
 	}
 
 	// Registered, but value type does not match the map's element type.
-	sm := NewSyncMap[[]string](10)
-	RegisterSyncMap(MapTypeString, sm)
+	sm := NewSyncMap[[]uint64](10)
+	RegisterSyncMap(MapTypeHash, sm)
 
 	if QueueOperation(
-		SyncOperation{OpType: OpSyncMapAdd, MapType: MapTypeString, Key: "x", Value: 42},
+		SyncOperation{OpType: OpSyncMapAdd, MapType: MapTypeHash, Key: "x", Value: 42},
 	) {
 		t.Error("expected failure for mismatched value type")
 	}
@@ -156,9 +156,9 @@ func TestQueueOperationReturnsFailure(t *testing.T) {
 	if !QueueOperation(
 		SyncOperation{
 			OpType:  OpSyncMapAdd,
-			MapType: MapTypeString,
+			MapType: MapTypeHash,
 			Key:     "y",
-			Value:   []string{"ok"},
+			Value:   hs("ok"),
 		},
 	) {
 		t.Error("expected success for well-formed operation")
@@ -173,8 +173,8 @@ func TestShutdownUnderLoad(t *testing.T) {
 	manager.Store(nil)
 	InitSyncOps()
 
-	sm := NewSyncMap[[]string](100)
-	RegisterSyncMap(MapTypeString, sm)
+	sm := NewSyncMap[[]uint64](100)
+	RegisterSyncMap(MapTypeHash, sm)
 
 	var wg sync.WaitGroup
 	for iteration := range 50 {
@@ -183,7 +183,7 @@ func TestShutdownUnderLoad(t *testing.T) {
 			defer wg.Done()
 			for iteration2 := range 100 {
 				key := fmt.Sprintf("k_%d_%d", id, iteration2)
-				QueueSyncMapAdd(MapTypeString, key, []string{"v"}, 0, false, 0)
+				QueueSyncMapAdd(MapTypeHash, key, hs("v"), 0, false, 0)
 			}
 		}(iteration)
 	}
@@ -212,8 +212,8 @@ func TestConcurrentOperations(t *testing.T) {
 	defer Shutdown()
 
 	// Create test SyncMap
-	stringMap := NewSyncMap[[]string](100)
-	RegisterSyncMap(MapTypeString, stringMap)
+	stringMap := NewSyncMap[[]uint64](100)
+	RegisterSyncMap(MapTypeHash, stringMap)
 
 	// Number of concurrent goroutines
 	numGoroutines := 10
@@ -228,24 +228,28 @@ func TestConcurrentOperations(t *testing.T) {
 			defer wg.Done()
 
 			for numOperationsPerGoroutineIndex := range numOperationsPerGoroutine {
-				key := "key_" + string(rune('A'+goroutineID)) + "_" + string(rune('0'+numOperationsPerGoroutineIndex%10))
-				value := []string{
-					"value1_" + string(rune('A'+goroutineID)),
-					"value2_" + string(rune('0'+numOperationsPerGoroutineIndex%10)),
-				}
+				key := "key_" + string(
+					rune('A'+goroutineID),
+				) + "_" + string(
+					rune('0'+numOperationsPerGoroutineIndex%10),
+				)
+				value := hs(
+					"value1_"+string(rune('A'+goroutineID)),
+					"value2_"+string(rune('0'+numOperationsPerGoroutineIndex%10)),
+				)
 				expires := time.Now().Unix() + 3600
 				lastScan := time.Now().Unix()
 
 				// Perform different operations based on iteration
 				switch numOperationsPerGoroutineIndex % 4 {
 				case 0:
-					QueueSyncMapAdd(MapTypeString, key, value, expires, false, lastScan)
+					QueueSyncMapAdd(MapTypeHash, key, value, expires, false, lastScan)
 				case 1:
-					QueueSyncMapUpdateVal(MapTypeString, key, value)
+					QueueSyncMapUpdateVal(MapTypeHash, key, value)
 				case 2:
-					QueueSyncMapUpdateExpire(MapTypeString, key, expires+1800)
+					QueueSyncMapUpdateExpire(MapTypeHash, key, expires+1800)
 				case 3:
-					QueueSyncMapDelete(MapTypeString, key)
+					QueueSyncMapDelete(MapTypeHash, key)
 				}
 			}
 		}(numGoroutineIndex)
@@ -261,8 +265,8 @@ func TestQueueFullScenario(t *testing.T) {
 	defer Shutdown()
 
 	// Create test SyncMap
-	stringMap := NewSyncMap[[]string](100)
-	RegisterSyncMap(MapTypeString, stringMap)
+	stringMap := NewSyncMap[[]uint64](100)
+	RegisterSyncMap(MapTypeHash, stringMap)
 
 	// Fill up the queue to test queue full scenario
 	// The queue size is 10000, so we'll try to add more operations
@@ -270,11 +274,11 @@ func TestQueueFullScenario(t *testing.T) {
 
 	for numOperationIndex := range numOperations {
 		key := "bulk_key_" + string(rune('0'+numOperationIndex%10))
-		value := []string{"bulk_value_" + string(rune('0'+numOperationIndex%10))}
+		value := hs("bulk_value_" + string(rune('0'+numOperationIndex%10)))
 		expires := time.Now().Unix() + 3600
 		lastScan := time.Now().Unix()
 
-		QueueSyncMapAdd(MapTypeString, key, value, expires, false, lastScan)
+		QueueSyncMapAdd(MapTypeHash, key, value, expires, false, lastScan)
 	}
 
 	// All operations are now synchronous, no dropping occurs
@@ -290,12 +294,12 @@ func TestRegisterSyncMapTypes(t *testing.T) {
 	defer Shutdown()
 
 	// Test registering all supported SyncMap types
-	stringMap := NewSyncMap[[]string](10)
+	stringMap := NewSyncMap[[]uint64](10)
 	twoStringMap := NewSyncMap[[]DbstaticTwoStringOneInt](10)
 	threeStringMap := NewSyncMap[[]DbstaticThreeStringTwoInt](10)
 	twoIntMap := NewSyncMap[[]DbstaticOneStringTwoInt](10)
 
-	RegisterSyncMap(MapTypeString, stringMap)
+	RegisterSyncMap(MapTypeHash, stringMap)
 	RegisterSyncMap(MapTypeTwoString, twoStringMap)
 	RegisterSyncMap(MapTypeThreeString, threeStringMap)
 	RegisterSyncMap(MapTypeTwoInt, twoIntMap)
@@ -307,9 +311,9 @@ func TestRegisterSyncMapTypes(t *testing.T) {
 
 	// Test operations on each type
 	QueueSyncMapAdd(
-		MapTypeString,
+		MapTypeHash,
 		"str_key",
-		[]string{"test"},
+		hs("test"),
 		time.Now().Unix()+3600,
 		false,
 		time.Now().Unix(),
@@ -389,16 +393,16 @@ func TestSyncMapAddDeleteVerification(t *testing.T) {
 	defer Shutdown()
 
 	// Create test SyncMaps
-	stringMap := NewSyncMap[[]string](100)
+	stringMap := NewSyncMap[[]uint64](100)
 	twoStringMap := NewSyncMap[[]DbstaticTwoStringOneInt](100)
 
 	// Register the maps
-	RegisterSyncMap(MapTypeString, stringMap)
+	RegisterSyncMap(MapTypeHash, stringMap)
 	RegisterSyncMap(MapTypeTwoString, twoStringMap)
 
 	t.Run("StringMapAddAndVerify", func(t *testing.T) {
 		testKey := "verify_string_key"
-		testData := []string{"item1", "item2", "item3"}
+		testData := hs("item1", "item2", "item3")
 		expires := time.Now().Unix() + 3600
 		lastScan := time.Now().Unix()
 
@@ -408,7 +412,7 @@ func TestSyncMapAddDeleteVerification(t *testing.T) {
 		}
 
 		// Add the data
-		QueueSyncMapAdd(MapTypeString, testKey, testData, expires, false, lastScan)
+		QueueSyncMapAdd(MapTypeHash, testKey, testData, expires, false, lastScan)
 
 		// Verify the key now exists
 		if !stringMap.Check(testKey) {
@@ -421,20 +425,26 @@ func TestSyncMapAddDeleteVerification(t *testing.T) {
 			t.Errorf("Expected %d items, got %d", len(testData), len(retrievedData))
 		}
 		for testDataIndex := range testData {
-			if testDataIndex >= len(retrievedData) || retrievedData[testDataIndex] != testData[testDataIndex] {
-				t.Errorf("Item %d: expected %s, got %s", testDataIndex, testData[testDataIndex], retrievedData[testDataIndex])
+			if testDataIndex >= len(retrievedData) ||
+				retrievedData[testDataIndex] != testData[testDataIndex] {
+				t.Errorf(
+					"Item %d: expected %d, got %d",
+					testDataIndex,
+					testData[testDataIndex],
+					retrievedData[testDataIndex],
+				)
 			}
 		}
 	})
 
 	t.Run("StringMapDeleteAndVerify", func(t *testing.T) {
 		testKey := "verify_delete_key"
-		testData := []string{"delete_item1", "delete_item2"}
+		testData := hs("delete_item1", "delete_item2")
 		expires := time.Now().Unix() + 3600
 		lastScan := time.Now().Unix()
 
 		// Add the data first
-		QueueSyncMapAdd(MapTypeString, testKey, testData, expires, false, lastScan)
+		QueueSyncMapAdd(MapTypeHash, testKey, testData, expires, false, lastScan)
 
 		// Verify it exists
 		if !stringMap.Check(testKey) {
@@ -442,7 +452,7 @@ func TestSyncMapAddDeleteVerification(t *testing.T) {
 		}
 
 		// Delete the data
-		QueueSyncMapDelete(MapTypeString, testKey)
+		QueueSyncMapDelete(MapTypeHash, testKey)
 
 		// Verify it no longer exists
 		if stringMap.Check(testKey) {
@@ -509,13 +519,13 @@ func TestSyncMapAddDeleteVerification(t *testing.T) {
 
 	t.Run("UpdateOperationsVerify", func(t *testing.T) {
 		testKey := "verify_update_key"
-		initialData := []string{"initial1", "initial2"}
-		updatedData := []string{"updated1", "updated2", "updated3"}
+		initialData := hs("initial1", "initial2")
+		updatedData := hs("updated1", "updated2", "updated3")
 		expires := time.Now().Unix() + 3600
 		lastScan := time.Now().Unix()
 
 		// Add initial data
-		QueueSyncMapAdd(MapTypeString, testKey, initialData, expires, false, lastScan)
+		QueueSyncMapAdd(MapTypeHash, testKey, initialData, expires, false, lastScan)
 
 		// Verify initial data
 		retrievedData := stringMap.GetVal(testKey)
@@ -528,7 +538,7 @@ func TestSyncMapAddDeleteVerification(t *testing.T) {
 		}
 
 		// Update the value
-		QueueSyncMapUpdateVal(MapTypeString, testKey, updatedData)
+		QueueSyncMapUpdateVal(MapTypeHash, testKey, updatedData)
 
 		// Verify updated data
 		retrievedData = stringMap.GetVal(testKey)
@@ -540,18 +550,24 @@ func TestSyncMapAddDeleteVerification(t *testing.T) {
 			)
 		}
 		for updatedDataIndex := range updatedData {
-			if updatedDataIndex >= len(retrievedData) || retrievedData[updatedDataIndex] != updatedData[updatedDataIndex] {
-				t.Errorf("Updated item %d: expected %s, got %s", updatedDataIndex, updatedData[updatedDataIndex], retrievedData[updatedDataIndex])
+			if updatedDataIndex >= len(retrievedData) ||
+				retrievedData[updatedDataIndex] != updatedData[updatedDataIndex] {
+				t.Errorf(
+					"Updated item %d: expected %d, got %d",
+					updatedDataIndex,
+					updatedData[updatedDataIndex],
+					retrievedData[updatedDataIndex],
+				)
 			}
 		}
 
 		// Test expire update
 		newExpire := time.Now().Unix() + 7200
-		QueueSyncMapUpdateExpire(MapTypeString, testKey, newExpire)
+		QueueSyncMapUpdateExpire(MapTypeHash, testKey, newExpire)
 
 		// Test lastscan update
 		newLastscan := time.Now().Unix()
-		QueueSyncMapUpdateLastscan(MapTypeString, testKey, newLastscan)
+		QueueSyncMapUpdateLastscan(MapTypeHash, testKey, newLastscan)
 
 		// Data should still be there after metadata updates
 		retrievedData = stringMap.GetVal(testKey)
@@ -759,8 +775,8 @@ func TestConcurrentAddDeleteVerification(t *testing.T) {
 	defer Shutdown()
 
 	// Create test SyncMap
-	stringMap := NewSyncMap[[]string](1000)
-	RegisterSyncMap(MapTypeString, stringMap)
+	stringMap := NewSyncMap[[]uint64](1000)
+	RegisterSyncMap(MapTypeHash, stringMap)
 
 	t.Run("ConcurrentAddAndVerifyConsistency", func(t *testing.T) {
 		var wg sync.WaitGroup
@@ -774,11 +790,11 @@ func TestConcurrentAddDeleteVerification(t *testing.T) {
 				defer wg.Done()
 				for itemsPerWorkerIndex := range itemsPerWorker {
 					key := fmt.Sprintf("concurrent_key_%d_%d", workerID, itemsPerWorkerIndex)
-					data := []string{fmt.Sprintf("worker_%d_item_%d", workerID, itemsPerWorkerIndex)}
+					data := hs(fmt.Sprintf("worker_%d_item_%d", workerID, itemsPerWorkerIndex))
 					expires := time.Now().Unix() + 3600
 					lastScan := time.Now().Unix()
 
-					QueueSyncMapAdd(MapTypeString, key, data, expires, false, lastScan)
+					QueueSyncMapAdd(MapTypeHash, key, data, expires, false, lastScan)
 				}
 			}(numWorkerIndex)
 		}
@@ -795,8 +811,12 @@ func TestConcurrentAddDeleteVerification(t *testing.T) {
 					actualItems++
 					// Verify content
 					data := stringMap.GetVal(key)
-					expectedData := fmt.Sprintf("worker_%d_item_%d", numWorkerIndex2, itemsPerWorkerIndex2)
-					if len(data) != 1 || data[0] != expectedData {
+					expectedData := fmt.Sprintf(
+						"worker_%d_item_%d",
+						numWorkerIndex2,
+						itemsPerWorkerIndex2,
+					)
+					if len(data) != 1 || data[0] != h(expectedData) {
 						t.Errorf(
 							"Key %s has incorrect data: expected [%s], got %v",
 							key,
@@ -818,10 +838,10 @@ func TestConcurrentAddDeleteVerification(t *testing.T) {
 		numItems := 100
 		for numItemIndex := range numItems {
 			key := fmt.Sprintf("delete_key_%d", numItemIndex)
-			data := []string{fmt.Sprintf("delete_item_%d", numItemIndex)}
+			data := hs(fmt.Sprintf("delete_item_%d", numItemIndex))
 			expires := time.Now().Unix() + 3600
 			lastScan := time.Now().Unix()
-			QueueSyncMapAdd(MapTypeString, key, data, expires, false, lastScan)
+			QueueSyncMapAdd(MapTypeHash, key, data, expires, false, lastScan)
 		}
 
 		// Verify all items exist
@@ -845,7 +865,7 @@ func TestConcurrentAddDeleteVerification(t *testing.T) {
 				end := start + itemsPerWorker
 				for endIndex := start; endIndex < end; endIndex++ {
 					key := fmt.Sprintf("delete_key_%d", endIndex)
-					QueueSyncMapDelete(MapTypeString, key)
+					QueueSyncMapDelete(MapTypeHash, key)
 				}
 			}(numWorkerIndex3)
 		}
@@ -898,7 +918,7 @@ func TestSliceAppendCreatesMissingKey(t *testing.T) {
 func TestQueueOpsReportFailure(t *testing.T) {
 	freshManager(t)
 
-	if QueueSyncMapAdd(MapType("unregistered"), "k", []string{}, 0, false, 0) {
+	if QueueSyncMapAdd(MapType("unregistered"), "k", hs(), 0, false, 0) {
 		t.Fatal("op on an unregistered MapType reported success")
 	}
 
@@ -912,34 +932,34 @@ func TestQueueOpsReportFailure(t *testing.T) {
 func TestQueueAtomicStringOps(t *testing.T) {
 	freshManager(t)
 
-	sm := NewSyncMap[[]string](4)
-	RegisterSyncMap(MapTypeString, sm)
+	sm := NewSyncMap[[]uint64](4)
+	RegisterSyncMap(MapTypeHash, sm)
 
-	if !QueueAtomicAppendString(MapTypeString, "k", "a") ||
-		!QueueAtomicAppendString(MapTypeString, "k", "b") ||
-		!QueueAtomicAppendString(MapTypeString, "k", "a") {
+	if !QueueAtomicAppendHash(MapTypeHash, "k", h("a")) ||
+		!QueueAtomicAppendHash(MapTypeHash, "k", h("b")) ||
+		!QueueAtomicAppendHash(MapTypeHash, "k", h("a")) {
 		t.Fatal("append reported failure")
 	}
 
-	if got := sm.GetVal("k"); !slices.Equal(got, []string{"a", "b"}) {
+	if got := sm.GetVal("k"); !slices.Equal(got, hs("a", "b")) {
 		t.Fatalf("after append = %v, want [a b] (duplicates skipped)", got)
 	}
 
-	if !QueueAtomicRemoveString(MapTypeString, "k", "a") ||
-		!QueueAtomicRemoveString(MapTypeString, "k", "zz") ||
-		!QueueAtomicRemoveString(MapTypeString, "missing", "a") {
+	if !QueueAtomicRemoveHash(MapTypeHash, "k", h("a")) ||
+		!QueueAtomicRemoveHash(MapTypeHash, "k", h("zz")) ||
+		!QueueAtomicRemoveHash(MapTypeHash, "missing", h("a")) {
 		t.Fatal("remove reported failure")
 	}
 
-	if got := sm.GetVal("k"); !slices.Equal(got, []string{"b"}) {
+	if got := sm.GetVal("k"); !slices.Equal(got, hs("b")) {
 		t.Fatalf("after remove = %v, want [b]", got)
 	}
 
 	// Atomic string ops only apply to the string map type.
 	RegisterSyncMap(MapTypeTwoString, NewSyncMap[[]DbstaticTwoStringOneInt](1))
 
-	if QueueAtomicAppendString(MapTypeTwoString, "k", "a") ||
-		QueueAtomicRemoveString(MapTypeTwoString, "k", "a") {
+	if QueueAtomicAppendHash(MapTypeTwoString, "k", h("a")) ||
+		QueueAtomicRemoveHash(MapTypeTwoString, "k", h("a")) {
 		t.Error("atomic string op on a non-string map reported success")
 	}
 }
@@ -949,8 +969,8 @@ func TestQueueAtomicStringOps(t *testing.T) {
 func TestQueueAtomicStringOpsConcurrent(t *testing.T) {
 	freshManager(t)
 
-	sm := NewSyncMap[[]string](1)
-	RegisterSyncMap(MapTypeString, sm)
+	sm := NewSyncMap[[]uint64](1)
+	RegisterSyncMap(MapTypeHash, sm)
 
 	var wg sync.WaitGroup
 	for w := range 8 {
@@ -961,10 +981,10 @@ func TestQueueAtomicStringOpsConcurrent(t *testing.T) {
 
 			for iteration := range 50 {
 				v := strconv.Itoa(w*100 + iteration)
-				QueueAtomicAppendString(MapTypeString, "k", v)
+				QueueAtomicAppendHash(MapTypeHash, "k", h(v))
 
 				if iteration%2 == 1 {
-					QueueAtomicRemoveString(MapTypeString, "k", v)
+					QueueAtomicRemoveHash(MapTypeHash, "k", h(v))
 				}
 			}
 		}()
@@ -973,7 +993,7 @@ func TestQueueAtomicStringOpsConcurrent(t *testing.T) {
 			defer wg.Done()
 
 			for range 50 {
-				sm.ReadInPlace("k", func(v []string) { _ = len(v) })
+				sm.ReadInPlace("k", func(v []uint64) { _ = len(v) })
 			}
 		}()
 	}
@@ -1027,8 +1047,8 @@ func TestQueueDeleteFuncsAllMapTypes(t *testing.T) {
 func TestQueueSyncMapCheckExpires(t *testing.T) {
 	freshManager(t)
 
-	sm := NewSyncMap[[]string](4)
-	RegisterSyncMap(MapTypeString, sm)
+	sm := NewSyncMap[[]uint64](4)
+	RegisterSyncMap(MapTypeHash, sm)
 
 	sm.Add("forever", nil, 0, false, 0)
 	sm.Add("fresh", nil, time.Now().Add(time.Hour).UnixNano(), false, 0)
@@ -1049,7 +1069,7 @@ func TestQueueSyncMapCheckExpires(t *testing.T) {
 
 	for testCaseIndex := range cases {
 		c := cases[testCaseIndex]
-		if got := QueueSyncMapCheckExpires(MapTypeString, c.key, c.extend, 2); got != c.want {
+		if got := QueueSyncMapCheckExpires(MapTypeHash, c.key, c.extend, 2); got != c.want {
 			t.Errorf("CheckExpires(%q, %t) = %t, want %t", c.key, c.extend, got, c.want)
 		}
 	}

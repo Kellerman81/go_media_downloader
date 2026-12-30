@@ -54,7 +54,7 @@ func AddMediaReport(r *MediaReport) error {
 		&r.Note,
 	)
 	if err == nil {
-		r.ID = uint(id) //nolint:gosec // row ids are positive
+		r.ID = uint(id) // row ids are positive
 	}
 
 	return err

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -201,6 +203,12 @@ func photoMapClusters(q photoQuery, zoom int, view *photoArea) []photoCluster {
 // HandlePhotoMap are the markers of the photo map (/photos/map: the
 // grid's filters without area and country, zoom, view=south,west,north,east).
 func HandlePhotoMap(c *gin.Context) {
+	if !accessOf(c).CanSeePhotoInfo() {
+		c.JSON(http.StatusForbidden, gin.H{"error": t("Your account may not see where pictures were taken.")})
+
+		return
+	}
+
 	v := c.Request.URL.Query()
 	v.Del("area")
 	v.Del("country")
@@ -277,8 +285,8 @@ func photoTileServers() []string {
 
 // HandlePhotoTile serves a map tile from the photo cache, loaded from the
 // tile server (photo_map_tiles; OpenStreetMap's, or the fallback when that
-// refuses) when missing or older than a week; an old one when that fails
-// (/photos/tile/:z/:x/:y.png).
+// refuses) when missing. One older than a week is sent as it is and loaded
+// again in the background (/photos/tile/:z/:x/:y.png).
 func HandlePhotoTile(c *gin.Context) {
 	z, errZ := strconv.Atoi(c.Param("z"))
 	x, errX := strconv.Atoi(c.Param("x"))
@@ -291,8 +299,6 @@ func HandlePhotoTile(c *gin.Context) {
 
 		return
 	}
-
-	stale := ""
 
 	servers := photoTileServers()
 	for serverIndex := range servers {
@@ -312,42 +318,79 @@ func HandlePhotoTile(c *gin.Context) {
 			return
 		}
 
-		if err == nil && stale == "" {
-			stale = file
+		if err == nil {
+			// An old map now beats a new one later: the next look gets that.
+			refreshPhotoTile(server, file, z, x, y)
+			c.Header("Cache-Control", "private, max-age=3600")
+			c.File(file)
+
+			return
 		}
 
 		img, terr := osmtiles.Tile(c.Request.Context(), server, z, x, y)
 		if terr == nil && len(img) > 0 {
-			if os.MkdirAll(filepath.Dir(file), 0o755) == nil &&
-				os.WriteFile(logger.JoinStrings(file, ".part"), img, 0o644) == nil {
-				_ = os.Rename(logger.JoinStrings(file, ".part"), file)
-			}
-
+			keepPhotoTile(file, img)
 			c.Header("Cache-Control", "private, max-age=604800")
 			c.Data(http.StatusOK, http.DetectContentType(img), img)
 
 			return
 		}
 
-		if errors.Is(terr, osmtiles.ErrBlocked) {
-			if server == "" {
-				photoTileDefaultBlocked.Store(time.Now().Add(time.Hour).Unix())
-			}
-
-			if last := photoTileBlockedLogged.Load(); time.Since(time.Unix(last, 0)) > time.Hour &&
-				photoTileBlockedLogged.CompareAndSwap(last, time.Now().Unix()) {
-				logger.Logtype("warn", 0).Err(terr).Str("url", osmtiles.TileURL(server, z, x, y)).
-					Msg("Photo map: the tile server refuses this server's requests")
-			}
-		}
+		photoTileFailed(terr, server, z, x, y)
 	}
 
-	if stale == "" {
-		c.AbortWithStatus(http.StatusBadGateway)
+	c.AbortWithStatus(http.StatusBadGateway)
+}
 
+// keepPhotoTile writes a tile into the photo cache.
+func keepPhotoTile(file string, img []byte) {
+	if os.MkdirAll(filepath.Dir(file), 0o755) == nil &&
+		os.WriteFile(logger.JoinStrings(file, ".part"), img, 0o644) == nil {
+		_ = os.Rename(logger.JoinStrings(file, ".part"), file)
+	}
+}
+
+// photoTileFailed notes a tile server that refuses the requests: it is
+// skipped for an hour (OpenStreetMap's) and logged once an hour.
+func photoTileFailed(err error, server string, z, x, y int) {
+	if !errors.Is(err, osmtiles.ErrBlocked) {
 		return
 	}
 
-	c.Header("Cache-Control", "private, max-age=604800")
-	c.File(stale)
+	if server == "" {
+		photoTileDefaultBlocked.Store(time.Now().Add(time.Hour).Unix())
+	}
+
+	if last := photoTileBlockedLogged.Load(); time.Since(time.Unix(last, 0)) > time.Hour &&
+		photoTileBlockedLogged.CompareAndSwap(last, time.Now().Unix()) {
+		logger.Logtype("warn", 0).Err(err).Str("url", osmtiles.TileURL(server, z, x, y)).
+			Msg("Photo map: the tile server refuses this server's requests")
+	}
+}
+
+// photoTileRefreshing are the files being loaded again in the background.
+var photoTileRefreshing sync.Map
+
+// refreshPhotoTile loads an old tile again in the background; when that
+// fails, the old one stays and the next request tries again.
+func refreshPhotoTile(server, file string, z, x, y int) {
+	if _, running := photoTileRefreshing.LoadOrStore(file, true); running {
+		return
+	}
+
+	go func() {
+		defer photoTileRefreshing.Delete(file)
+
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+
+		img, err := osmtiles.Tile(ctx, server, z, x, y)
+		if err != nil || len(img) == 0 {
+			photoTileFailed(err, server, z, x, y)
+
+			return
+		}
+
+		keepPhotoTile(file, img)
+	}()
 }

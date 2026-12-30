@@ -2,13 +2,13 @@ package api
 
 import (
 	"fmt"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"net/http"
 	"path/filepath"
 	"strconv"
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/worker"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
@@ -145,7 +145,10 @@ func renderLogAnalysisDashboardPage(csrfToken string) gomponents.Node {
 // HandleLogAnalysis handles log analysis requests.
 func HandleLogAnalysis(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
-		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"))
+		c.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"),
+		)
 
 		return
 	}
@@ -176,7 +179,10 @@ func HandleLogAnalysis(c *gin.Context) {
 
 	logDir, err := getLogDir()
 	if err != nil {
-		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to locate log files: ", err.Error()), "danger"))
+		c.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("Failed to locate log files: ", err.Error()), "danger"),
+		)
 
 		return
 	}
@@ -184,7 +190,10 @@ func HandleLogAnalysis(c *gin.Context) {
 	analysisResults, err := performLogAnalysis(logDir, logName, timeRange, logLevel, maxLines,
 		errorPattern, performanceMetrics, accessPattern, startTime)
 	if err != nil {
-		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to analyze logs: ", err.Error()), "danger"))
+		c.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("Failed to analyze logs: ", err.Error()), "danger"),
+		)
 
 		return
 	}
@@ -211,6 +220,7 @@ func HandleLogAnalysis(c *gin.Context) {
 		names := make([]string, 0, len(files))
 		for fileIndex := range files {
 			f := files[fileIndex]
+
 			names = append(names, filepath.Base(f))
 		}
 
@@ -224,7 +234,11 @@ func HandleLogAnalysis(c *gin.Context) {
 		return t.Local().Format("2006-01-02 15:04:05")
 	}
 
-	covered := logger.JoinStrings(timeLabel(analysisResults.First), " to ", timeLabel(analysisResults.Last))
+	covered := logger.JoinStrings(
+		timeLabel(analysisResults.First),
+		" to ",
+		timeLabel(analysisResults.Last),
+	)
 	if analysisResults.Truncated {
 		covered = logger.JoinStrings(covered, fmt.Sprintf(
 			" (newest %d entries; raise Max Lines to look further back)",
@@ -347,11 +361,11 @@ func HandleLogAnalysis(c *gin.Context) {
 			results,
 			html.Tr(
 				html.Td(gomponents.Text("Active Jobs:")),
-				html.Td(gomponents.Text(fmt.Sprintf("%d", activeJobsCount))),
+				html.Td(gomponents.Text(strconv.Itoa(activeJobsCount))),
 			),
 			html.Tr(
 				html.Td(gomponents.Text("DB Connections:")),
-				html.Td(gomponents.Text(fmt.Sprintf("%d", totalConnections))),
+				html.Td(gomponents.Text(strconv.Itoa(totalConnections))),
 			),
 		)
 	}

@@ -179,6 +179,25 @@ func TestFindAlbumByArtistTitlePrefersListed(t *testing.T) {
 	}
 }
 
+// TestInsertAlbumFileArtist: a song without artist stays unread (NULL).
+func TestInsertAlbumFileArtist(t *testing.T) {
+	seedMusic(t)
+
+	songs := []TrackFileInfo{{Filepath: "/data/new/01.flac", Artist: "Cher"}, {Filepath: "/data/new/02.flac"}}
+	for i := range songs {
+		if err := InsertAlbumFile(100, &songs[i], "", 10, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for i, want := range []string{"Cher", "-"} {
+		if got := Getdatarow[string](false, "select coalesce(artist, '-') from album_files where location = ?",
+			&songs[i].Filepath); got != want {
+			t.Errorf("artist %q, not %q", got, want)
+		}
+	}
+}
+
 func TestInsertAlbumFileReportsFailure(t *testing.T) {
 	seedMusic(t)
 
@@ -189,5 +208,23 @@ func TestInsertAlbumFileReportsFailure(t *testing.T) {
 	track := TrackFileInfo{Filepath: "/data/music/x/01.flac", Filename: "01.flac"}
 	if err := InsertAlbumFile(100, &track, "", 10, 0); err == nil {
 		t.Error("failed insert reported success")
+	}
+}
+
+// TestGetDbtracksByAlbumIDWithArtist: the primary artist is the lowest
+// position (the writers count from 0), not position 1 (a featured artist).
+func TestGetDbtracksByAlbumIDWithArtist(t *testing.T) {
+	db := useMigratedMainDB(t)
+
+	mustExec(t, db, "insert into dbartists (id, name, slug) values (1, 'Main', 'main'), (2, 'Feature', 'feature')")
+	mustExec(t, db, "insert into dbalbums (id, title, slug) values (10, 'Album', 'album')")
+	mustExec(t, db, "insert into dbtracks (id, dbalbum_id, title, disc_number, track_number) values (100, 10, 'Solo', 1, 1), (101, 10, 'Duet', 1, 2)")
+	mustExec(t, db, "insert into dbtrack_artists (dbtrack_id, dbartist_id, position) values (100, 1, 0), (101, 1, 0), (101, 2, 1)")
+
+	albumID := uint(10)
+
+	tracks := GetDbtracksByAlbumIDWithArtist(&albumID)
+	if len(tracks) != 2 || tracks[0].Artist != "Main" || tracks[1].Artist != "Main" {
+		t.Errorf("tracks = %+v", tracks)
 	}
 }

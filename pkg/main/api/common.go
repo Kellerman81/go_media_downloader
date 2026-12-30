@@ -205,8 +205,10 @@ func handleDBError(ctx *gin.Context, err error, successMessage string) {
 func validateJobParam(job string, allowedJobs string) bool {
 	allowedList := make(map[string]bool)
 	items := splitAndTrim(allowedJobs, ",")
+
 	for itemIndex := range items {
 		allowedJob := items[itemIndex]
+
 		allowedList[allowedJob] = true
 	}
 
@@ -397,7 +399,9 @@ func configuredListName(c *gin.Context, listName, kind string) (string, bool) {
 
 	c.JSON(
 		http.StatusBadRequest,
-		gin.H{"error": logger.JoinStrings("List '", listName, "' is not configured for ", kind, "s")},
+		gin.H{
+			"error": logger.JoinStrings("List '", listName, "' is not configured for ", kind, "s"),
+		},
 	)
 
 	return "", false

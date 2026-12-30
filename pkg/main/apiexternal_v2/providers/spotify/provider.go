@@ -45,7 +45,11 @@ func NewProviderWithURLs(clientID, clientSecret, baseURL, tokenURL string) *Prov
 			RateLimitCalls:   20,
 			RateLimitSeconds: 30,
 		}),
-		cc: &clientcredentials.Config{ClientID: clientID, ClientSecret: clientSecret, TokenURL: tokenURL},
+		cc: &clientcredentials.Config{
+			ClientID:     clientID,
+			ClientSecret: clientSecret,
+			TokenURL:     tokenURL,
+		},
 	}
 }
 
@@ -69,26 +73,36 @@ func (p *Provider) accessToken(ctx context.Context) (string, error) {
 }
 
 type searchResponse struct {
-	Tracks struct {
-		Items []struct {
-			ID          string `json:"id"`
-			Name        string `json:"name"`
-			DurationMs  int    `json:"duration_ms"`
-			TrackNumber int    `json:"track_number"`
-			DiscNumber  int    `json:"disc_number"`
-			Artists     []struct {
-				Name string `json:"name"`
-			} `json:"artists"`
-			Album struct {
-				Name        string `json:"name"`
-				ReleaseDate string `json:"release_date"`
-				Images      []struct {
-					URL   string `json:"url"`
-					Width int    `json:"width"`
-				} `json:"images"`
-			} `json:"album"`
-		} `json:"items"`
-	} `json:"tracks"`
+	Tracks searchResponseTracks `json:"tracks"`
+}
+
+type searchResponseTracks struct {
+	Items []searchResponseTracksItems `json:"items"`
+}
+
+type searchResponseTracksItems struct {
+	ID          string                             `json:"id"`
+	Name        string                             `json:"name"`
+	DurationMs  int                                `json:"duration_ms"`
+	TrackNumber int                                `json:"track_number"`
+	DiscNumber  int                                `json:"disc_number"`
+	Artists     []searchResponseTracksItemsArtists `json:"artists"`
+	Album       searchResponseTracksItemsAlbum     `json:"album"`
+}
+
+type searchResponseTracksItemsAlbum struct {
+	Name        string                                 `json:"name"`
+	ReleaseDate string                                 `json:"release_date"`
+	Images      []searchResponseTracksItemsAlbumImages `json:"images"`
+}
+
+type searchResponseTracksItemsAlbumImages struct {
+	URL   string `json:"url"`
+	Width int    `json:"width"`
+}
+
+type searchResponseTracksItemsArtists struct {
+	Name string `json:"name"`
 }
 
 // SearchTracks searches tracks by a free text (artist, title, album).
@@ -116,6 +130,7 @@ func (p *Provider) SearchTracks(
 	logger.PlAddBuffer.Put(buf)
 
 	var resp searchResponse
+
 	if err := p.MakeRequestWithHeaders(ctx, "GET", endpoint, nil, &resp, nil,
 		map[string]string{"Authorization": logger.JoinStrings("Bearer ", token)}); err != nil {
 		return nil, err

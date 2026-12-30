@@ -2,7 +2,7 @@ package parser_v2
 
 import (
 	"cmp"
-	"crypto/sha1" //nolint:gosec // SHA1 is mandated by the MusicBrainz DiscID specification; not used for security
+	"crypto/sha1" // SHA1 is mandated by the MusicBrainz DiscID specification; not used for security
 	"encoding/base64"
 	"fmt"
 	"math"
@@ -145,21 +145,23 @@ func discIDFromTracks(entries []discIDTrack) (string, error) {
 	defer logger.PlAddBuffer.Put(buf)
 
 	buf.WriteHex2(1)
-	buf.WriteHex2(byte(len(entries))) //nolint:gosec // CD spec: ≤99 tracks, always fits in byte
+	buf.WriteHex2(byte(len(entries))) // CD spec: ≤99 tracks, always fits in byte
 	buf.WriteHex8(
 		uint32(leadout),
 	)
 
 	for iteration := range 99 {
 		if iteration < len(entries) {
-			buf.WriteHex8(uint32(offsets[iteration])) //nolint:gosec // CD frame offset fits in uint32
+			buf.WriteHex8(
+				uint32(offsets[iteration]),
+			)
 		} else {
 			buf.WriteString("00000000")
 		}
 	}
 
 	// SHA1 is required by the MusicBrainz DiscID specification (not used for security).
-	h := sha1.Sum(buf.Bytes()) //nolint:gosec
+	h := sha1.Sum(buf.Bytes())
 	enc := base64.StdEncoding.EncodeToString(h[:])
 
 	enc = discIDBase64Replacer.Replace(enc)

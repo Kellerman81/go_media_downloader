@@ -1,11 +1,14 @@
 package api
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
@@ -36,6 +39,7 @@ func getAdminTableColumns(tableName *string) []ColumnInfo {
 
 	for columnsInIndex := range columnsIn {
 		name := columnsIn[columnsInIndex]
+
 		name = strings.TrimSpace(name)
 
 		columnType := "TEXT"
@@ -546,6 +550,7 @@ func getColumnTypes(tableName *string) map[string]string {
 	columnTypes := make(map[string]string, len(columnNames))
 	for columnNameIndex := range columnNames {
 		col := columnNames[columnNameIndex]
+
 		columnTypes[strings.ToLower(col.Str1)] = strings.ToUpper(col.Str2)
 	}
 
@@ -716,7 +721,92 @@ func insertAdminRecord(tableName string, data map[string]any) error {
 	return err
 }
 
-func updateAdminRecord(tableName string, id *int, data map[string]any) error {
+// adminRowKey names one row of a browsable table.
+type adminRowKey struct {
+	// ID is the row's id, nil for a table without an id column.
+	ID *int
+	// Where and Args select the row.
+	Where string
+	Args  []any
+}
+
+// adminKeyColumns returns the primary key columns of a table without an id
+// column, nil for every other table (their rows go by the id).
+func adminKeyColumns(tableName string) []string {
+	if _, ok := getColumnTypes(new(tableName))["id"]; ok {
+		return nil
+	}
+
+	return database.GetrowsN[string](
+		false,
+		10,
+		"SELECT name FROM pragma_table_info(?) WHERE pk > 0 ORDER BY pk, cid",
+		new(tableName),
+	)
+}
+
+// parseAdminRowKey reads the row key of an edit, update or delete address:
+// the id, or for a table without one the values of its key columns as a
+// base64url JSON array (rowKey in tableScript), because a value can hold a
+// slash. tableName has to be a known table (adminTableColumnTypes).
+func parseAdminRowKey(tableName, raw string) (adminRowKey, error) {
+	columns := adminKeyColumns(tableName)
+	if len(columns) == 0 {
+		id, err := strconv.Atoi(raw)
+		if err != nil {
+			return adminRowKey{}, errors.New("invalid index")
+		}
+
+		return adminRowKey{ID: &id, Where: "id = ?", Args: []any{&id}}, nil
+	}
+
+	var values []string
+
+	decoded, err := base64.RawURLEncoding.DecodeString(raw)
+	if err == nil {
+		err = json.Unmarshal(decoded, &values)
+	}
+
+	if err != nil || len(values) != len(columns) {
+		return adminRowKey{}, errors.New("invalid row key")
+	}
+
+	key := adminRowKey{
+		Where: logger.JoinStrings(logger.JoinStringsSep(columns, " = ? AND "), " = ?"),
+		Args:  make([]any, len(values)),
+	}
+	for i := range values {
+		key.Args[i] = &values[i]
+	}
+
+	return key, nil
+}
+
+// adminRecord returns the row of the key with all its columns, nil if there
+// is none.
+func adminRecord(tableName string, key *adminRowKey) map[string]any {
+	rows := database.GetrowsType(
+		nil,
+		false,
+		1,
+		logger.JoinStrings("SELECT * FROM ", tableName, " WHERE ", key.Where),
+		key.Args...)
+	if len(rows) == 0 {
+		return nil
+	}
+
+	return rows[0]
+}
+
+// sameDay reports whether val is the date the edit form shows for the stored
+// time. The form has no time of day, so saving it must not cut the time off.
+func sameDay(stored, val any) bool {
+	t, ok := stored.(time.Time)
+
+	return ok && val == t.Format("2006-01-02")
+}
+
+func updateAdminRecord(tableName, rowKey string, data map[string]any) error {
 	if len(data) == 0 {
 		return errors.New("table name and data are required")
 	}
@@ -730,11 +820,13 @@ func updateAdminRecord(tableName string, id *int, data map[string]any) error {
 		return fmt.Errorf("unknown column %q for table %s", col, tableName)
 	}
 
-	// Check if record exists by ID
-	query := fmt.Sprintf("SELECT COUNT(*) FROM %s WHERE id = ?", tableName)
-	count := database.Getdatarow[int](false, query, id)
+	key, err := parseAdminRowKey(tableName, rowKey)
+	if err != nil {
+		return err
+	}
 
-	if count == 0 {
+	stored := adminRecord(tableName, &key)
+	if stored == nil {
 		return errors.New("record not found")
 	}
 
@@ -746,7 +838,8 @@ func updateAdminRecord(tableName string, id *int, data map[string]any) error {
 
 	for col, val := range data {
 		// Don't update id, created_at, updated_at, or csrf_token columns
-		if col != "id" && col != "created_at" && col != "updated_at" && col != "csrf_token" {
+		if col != "id" && col != "created_at" && col != "updated_at" && col != "csrf_token" &&
+			!sameDay(stored[col], val) {
 			columns = append(columns, col)
 			values = append(values, convertValueForColumn(val, col, columnTypes))
 		}
@@ -756,13 +849,8 @@ func updateAdminRecord(tableName string, id *int, data map[string]any) error {
 		return errors.New("no data to update")
 	}
 
-	// Add id as the where condition
-	values = append(values, *id)
-
-	whereClause := "id = ?"
-
 	// Use project's database update method
-	_, err = database.UpdateArray(tableName, columns, whereClause, values...)
+	_, err = database.UpdateArray(tableName, columns, key.Where, append(values, key.Args...)...)
 
 	return err
 }
@@ -815,23 +903,24 @@ func adminRecordReferences(tableName string, id *int, blockingOnly bool) []strin
 	return refs
 }
 
-func deleteAdminRecord(tableName string, id *int) error {
+func deleteAdminRecord(tableName, rowKey string) error {
 	if _, err := adminTableColumnTypes(tableName); err != nil {
 		return err
 	}
 
-	// Check if record exists by ID
-	query := fmt.Sprintf("SELECT COUNT(*) FROM %s WHERE id = ?", tableName)
-	count := database.Getdatarow[int](false, query, id)
+	key, err := parseAdminRowKey(tableName, rowKey)
+	if err != nil {
+		return err
+	}
 
-	if count == 0 {
+	if adminRecord(tableName, &key) == nil {
 		return errors.New("record not found")
 	}
 
 	// MySQL enforces no foreign keys (its schema declares none), so a delete
 	// there would leave the children behind for CleanupOrphans to remove.
-	if database.IsMySQL() {
-		if refs := adminRecordReferences(tableName, id, false); len(refs) > 0 {
+	if key.ID != nil && database.IsMySQL() {
+		if refs := adminRecordReferences(tableName, key.ID, false); len(refs) > 0 {
 			return fmt.Errorf(
 				"record is still referenced by %s - delete or reassign those rows first",
 				logger.JoinStringsSep(refs, ", "),
@@ -840,9 +929,9 @@ func deleteAdminRecord(tableName string, id *int) error {
 	}
 
 	// SQLite deletes or unlinks the referencing rows as the schema declares.
-	_, err := database.DeleteRow(tableName, "id = ?", id)
-	if err != nil && strings.Contains(err.Error(), "FOREIGN KEY") {
-		if refs := adminRecordReferences(tableName, id, true); len(refs) > 0 {
+	_, err = database.DeleteRow(tableName, key.Where, key.Args...)
+	if err != nil && key.ID != nil && strings.Contains(err.Error(), "FOREIGN KEY") {
+		if refs := adminRecordReferences(tableName, key.ID, true); len(refs) > 0 {
 			return fmt.Errorf(
 				"record is still referenced by %s - delete those rows first",
 				logger.JoinStringsSep(refs, ", "),

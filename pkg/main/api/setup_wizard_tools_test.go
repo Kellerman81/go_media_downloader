@@ -222,11 +222,27 @@ func TestWizardToolFieldValue(t *testing.T) {
 		r    wizardToolResult
 		want string
 	}{
-		{wizardToolResult{tool: wizardToolByKey(t, "ffprobe"), path: "/usr/bin/ffprobe"}, "/usr/bin"},
-		{wizardToolResult{tool: wizardToolByKey(t, "mediainfo"), path: "/opt/mi/mediainfo"}, "/opt/mi"},
-		{wizardToolResult{tool: wizardToolByKey(t, "unrar"), path: "/usr/bin/unrar"}, "/usr/bin/unrar"},
+		{
+			wizardToolResult{tool: wizardToolByKey(t, "ffprobe"), path: "/usr/bin/ffprobe"},
+			"/usr/bin",
+		},
+		{
+			wizardToolResult{tool: wizardToolByKey(t, "mediainfo"), path: "/opt/mi/mediainfo"},
+			"/opt/mi",
+		},
+		{
+			wizardToolResult{tool: wizardToolByKey(t, "unrar"), path: "/usr/bin/unrar"},
+			"/usr/bin/unrar",
+		},
 		{wizardToolResult{tool: wizardToolByKey(t, "7zip"), hint: "/usr/bin/7za"}, "/usr/bin/7za"},
-		{wizardToolResult{tool: wizardToolByKey(t, "unrar"), setting: "/own/unrar", path: "/usr/bin/unrar"}, "/own/unrar"},
+		{
+			wizardToolResult{
+				tool:    wizardToolByKey(t, "unrar"),
+				setting: "/own/unrar",
+				path:    "/usr/bin/unrar",
+			},
+			"/own/unrar",
+		},
 		{wizardToolResult{tool: wizardToolByKey(t, "tar")}, ""},
 	}
 	for testCaseIndex := range tcs {

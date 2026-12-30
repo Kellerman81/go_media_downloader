@@ -356,19 +356,19 @@ func SaveMovieCollection(dbmovieID *uint, coll *apiexternal_v2.MovieCollectionRe
 // movieGetOmdbMetadata retrieves movie metadata from the OMDB API and merges it into the provided Dbmovie struct.
 // It will overwrite existing data in the Dbmovie if the overwrite param is true.
 // The OMDB API is queried using the ImdbID field in the Dbmovie.
-func movieGetOmdbMetadata(movie *database.Dbmovie, overwrite bool) {
+func movieGetOmdbMetadata(movie *database.Dbmovie, overwrite bool) bool {
 	if movie.ImdbID == "" {
-		return
+		return false
 	}
 
 	provider := providers.GetOMDB()
 	if provider == nil {
-		return
+		return false
 	}
 
 	omdbdetails, err := provider.GetDetailsByIMDb(context.Background(), movie.ImdbID)
 	if err != nil {
-		return
+		return false
 	}
 
 	UpdateString(&movie.Title, omdbValue(omdbdetails.Title), overwrite, func(title string) string {
@@ -403,6 +403,8 @@ func movieGetOmdbMetadata(movie *database.Dbmovie, overwrite bool) {
 		shouldUpdateRuntime(movie.Runtime, omdbdetails.Runtime, overwrite) {
 		movie.Runtime = omdbdetails.Runtime
 	}
+
+	return true
 }
 
 // omdbValue returns "" for OMDb's "N/A" placeholder, so it never overwrites
@@ -533,36 +535,45 @@ func Getmoviemetadata(
 			}
 
 			errImdb = dbmovie.MovieGetImdbMetadata(overwrite)
-			asked = true
+			// A movie without IMDb id or row delivered nothing and leaves
+			// the overwrite turn to the next source.
+			asked = asked || (errImdb == nil && dbmovie.ImdbID != "")
+
 		case "tmdb":
 			if !generalSettings.MovieMetaSourceTmdb {
 				continue
 			}
 
 			errTmdb = movieGetTmdbMetadata(dbmovie, overwrite, metadataLanguage(cfgp))
-			asked = true
+			asked = asked ||
+				(errTmdb == nil && dbmovie.MoviedbID != 0 && providers.GetTMDB() != nil)
+
 		case "omdb":
 			if !generalSettings.MovieMetaSourceOmdb {
 				continue
 			}
 
-			movieGetOmdbMetadata(dbmovie, overwrite)
-			asked = true
+			if movieGetOmdbMetadata(dbmovie, overwrite) {
+				asked = true
+			}
+
 		case "trakt":
 			if !generalSettings.MovieMetaSourceTrakt {
 				continue
 			}
 
 			errTrakt = movieGetTraktMetadata(dbmovie, overwrite)
-			asked = true
+			asked = asked || (errTrakt == nil && dbmovie.ImdbID != "")
+
 		case sourcePlex, sourceJellyfin:
 			// Skipped unless movie_meta_source_plex/_jellyfin is on.
 			err := movieGetMediaServerMetadata(dbmovie, priorities[priorityIndex], overwrite)
-			if !errors.Is(err, errMediaServerOff) {
+			if err == nil {
 				asked = true
 			}
 
-			if err != nil && !errors.Is(err, errMediaServerOff) {
+			if err != nil && !errors.Is(err, errMediaServerOff) &&
+				!errors.Is(err, logger.ErrNotFound) {
 				logger.Logtype("warn", 1).
 					Err(err).
 					Str("source", priorities[priorityIndex]).
@@ -1103,8 +1114,9 @@ func serieGetMetadataTvdb(
 		UpdateString(&serie.Network, tvdbdetails.Networks[0].Name, overwrite, nil)
 	}
 
-	if len(tvdbdetails.EpisodeRunTime) > 0 {
-		UpdateString(&serie.Runtime, strconv.Itoa(tvdbdetails.EpisodeRunTime[0]), overwrite, nil)
+	if len(tvdbdetails.EpisodeRunTime) > 0 &&
+		shouldUpdateSerieRuntime(serie.Runtime, tvdbdetails.EpisodeRunTime[0], overwrite) {
+		serie.Runtime = strconv.Itoa(tvdbdetails.EpisodeRunTime[0])
 	}
 
 	UpdateString(&serie.Language, tvdbdetails.OriginalLanguage, overwrite, nil)
@@ -1174,6 +1186,7 @@ func SerieGetMetadata(
 	sources := config.GetSettingsGeneral().SerieMetaSourcePriority
 	for sourceIndex := range sources {
 		source := sources[sourceIndex]
+
 		var err error
 
 		ow := overwrite && !delivered
@@ -1206,7 +1219,7 @@ func SerieGetMetadata(
 
 		case sourcePlex, sourceJellyfin:
 			err = serieGetMediaServerMetadata(serie, source, ow)
-			if errors.Is(err, errMediaServerOff) {
+			if errors.Is(err, errMediaServerOff) || errors.Is(err, logger.ErrNotFound) {
 				continue
 			}
 

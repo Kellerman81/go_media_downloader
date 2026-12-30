@@ -59,12 +59,12 @@ func (p *Provider) DownloadStates(
 		errKind, _ := m["error"].(float64)
 		errText, _ := m["errorString"].(string)
 
-		out[apiexternal_v2.NormalizeDownloadID(hash)] = apiexternal_v2.DownloadState{
+		apiexternal_v2.PutState(out, hash, apiexternal_v2.DownloadState{
 			Name:     name,
 			State:    downloadState(int(status), int(errKind), percent*100),
 			Progress: percent * 100,
 			Message:  errText,
-		}
+		})
 	}
 
 	return out, nil

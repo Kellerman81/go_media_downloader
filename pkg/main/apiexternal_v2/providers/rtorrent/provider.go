@@ -175,35 +175,38 @@ func (p *Provider) AddTorrent(
 		params []any
 	)
 
-	if strings.HasPrefix(request.URL, "magnet:") {
+	switch {
+	case strings.HasPrefix(request.URL, "magnet:"):
 		// Handle magnet links
 		method = "load.start_verbose"
 		params = []any{"", request.URL}
 
 		if request.SavePath != "" {
-			params = append(params, fmt.Sprintf("d.directory.set=%s", request.SavePath))
+			params = append(params, "d.directory.set="+request.SavePath)
 		}
-	} else if len(request.TorrentData) > 0 {
+
+	case len(request.TorrentData) > 0:
 		// Handle torrent file data
 		method = "load.raw_start"
 		params = []any{"", request.TorrentData}
 
 		if request.SavePath != "" {
-			params = append(params, fmt.Sprintf("d.directory.set=%s", request.SavePath))
+			params = append(params, "d.directory.set="+request.SavePath)
 		}
-	} else {
+
+	default:
 		// Handle torrent URL
 		method = "load.start"
 		params = []any{"", request.URL}
 
 		if request.SavePath != "" {
-			params = append(params, fmt.Sprintf("d.directory.set=%s", request.SavePath))
+			params = append(params, "d.directory.set="+request.SavePath)
 		}
 	}
 
 	// Apply labels if provided
 	if request.Label != "" {
-		params = append(params, fmt.Sprintf("d.custom1.set=%s", request.Label))
+		params = append(params, "d.custom1.set="+request.Label)
 	}
 
 	if err := p.makeXMLRPCCall(ctx, method, params); err != nil {
@@ -355,7 +358,10 @@ func encodeXMLRPCRequest(method string, params []any) ([]byte, error) {
 			}
 
 		case []byte:
-			b.WriteString(logger.JoinStrings("<base64>", base64.StdEncoding.EncodeToString(t), "</base64>"))
+			b.WriteString(
+				logger.JoinStrings("<base64>", base64.StdEncoding.EncodeToString(t), "</base64>"),
+			)
+
 		default:
 			b.WriteString("<string>")
 
@@ -400,7 +406,9 @@ func (p *Provider) callXMLRPC(
 	}
 
 	if p.username != "" && p.password != "" {
-		auth := base64.StdEncoding.EncodeToString([]byte(logger.JoinStrings(p.username, ":", p.password)))
+		auth := base64.StdEncoding.EncodeToString(
+			[]byte(logger.JoinStrings(p.username, ":", p.password)),
+		)
 
 		headers["Authorization"] = logger.JoinStrings("Basic ", auth)
 	}

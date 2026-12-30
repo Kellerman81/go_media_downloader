@@ -64,7 +64,13 @@ func TestBackupRemotes(t *testing.T) {
 	}
 
 	panel := get("/remotes")
-	wants := []string{`<optgroup label="Common">`, `value="s3"`, `value="webdav"`, "No remotes yet", file}
+	wants := []string{
+		`<optgroup label="Common">`,
+		`value="s3"`,
+		`value="webdav"`,
+		"No remotes yet",
+		file,
+	}
 	for wantIndex := range wants {
 		want := wants[wantIndex]
 		if !strings.Contains(panel, want) {
@@ -223,7 +229,11 @@ func TestBackupRemoteProtocols(t *testing.T) {
 	r.POST("/remotes/:action", HandleBackupRemoteAction)
 
 	post := func(action string, v url.Values) string {
-		req := httptest.NewRequest(http.MethodPost, "/remotes/"+action, strings.NewReader(v.Encode()))
+		req := httptest.NewRequest(
+			http.MethodPost,
+			"/remotes/"+action,
+			strings.NewReader(v.Encode()),
+		)
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
 		w := httptest.NewRecorder()
@@ -232,7 +242,11 @@ func TestBackupRemoteProtocols(t *testing.T) {
 		return w.Body.String()
 	}
 
-	servers := []struct{ protocol, typ string }{{"ftp", "ftp"}, {"sftp", "sftp"}, {"webdav", "webdav"}}
+	servers := []struct{ protocol, typ string }{
+		{"ftp", "ftp"},
+		{"sftp", "sftp"},
+		{"webdav", "webdav"},
+	}
 	for serverIndex := range servers {
 		s := &servers[serverIndex]
 		t.Run(s.typ, func(t *testing.T) {
@@ -244,7 +258,12 @@ func TestBackupRemoteProtocols(t *testing.T) {
 			serveRclone(t, s.protocol, folder, port)
 
 			form := func(name, pass string) url.Values {
-				v := url.Values{"name": {name}, "type": {s.typ}, "opt_user": {"tester"}, "opt_pass": {pass}}
+				v := url.Values{
+					"name":     {name},
+					"type":     {s.typ},
+					"opt_user": {"tester"},
+					"opt_pass": {pass},
+				}
 				if s.typ == "webdav" {
 					v.Set("opt_url", "http://127.0.0.1:"+strconv.Itoa(port))
 					v.Set("opt_vendor", "rclone")
@@ -257,11 +276,23 @@ func TestBackupRemoteProtocols(t *testing.T) {
 			}
 
 			good, bad := "t"+s.typ, "bad"+s.typ
-			if out := post("create", form(good, "testpass")); !strings.Contains(out, "Remote "+good+" created") {
+			if out := post(
+				"create",
+				form(good, "testpass"),
+			); !strings.Contains(
+				out,
+				"Remote "+good+" created",
+			) {
 				t.Fatalf("create: %s", out)
 			}
 
-			if out := post("test", url.Values{"name": {good}}); !strings.Contains(out, "rclone reaches "+good) {
+			if out := post(
+				"test",
+				url.Values{"name": {good}},
+			); !strings.Contains(
+				out,
+				"rclone reaches "+good,
+			) {
 				t.Errorf("test: %s", out)
 			}
 
@@ -276,14 +307,26 @@ func TestBackupRemoteProtocols(t *testing.T) {
 
 			post("create", form(bad, "wrongpass"))
 
-			if out := post("test", url.Values{"name": {bad}}); !strings.Contains(out, "alert-danger") {
+			if out := post(
+				"test",
+				url.Values{"name": {bad}},
+			); !strings.Contains(
+				out,
+				"alert-danger",
+			) {
 				t.Errorf("wrong password passes: %s", out)
 			}
 
 			names := []string{good, bad}
 			for nameIndex := range names {
 				name := names[nameIndex]
-				if out := post("delete", url.Values{"name": {name}}); !strings.Contains(out, "Remote "+name+" deleted") {
+				if out := post(
+					"delete",
+					url.Values{"name": {name}},
+				); !strings.Contains(
+					out,
+					"Remote "+name+" deleted",
+				) {
 					t.Errorf("delete %s: %s", name, out)
 				}
 			}

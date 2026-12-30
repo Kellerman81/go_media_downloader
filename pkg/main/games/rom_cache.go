@@ -60,7 +60,11 @@ func CachedPack(key string, build func(io.Writer) error) (string, error) {
 	path := filepath.Join(dir, logger.JoinStrings(key, ".zip"))
 
 	v, _ := packLocks.LoadOrStore(path, &sync.Mutex{})
-	mu := v.(*sync.Mutex)
+	mu, ok := v.(*sync.Mutex)
+
+	if !ok {
+		mu = &sync.Mutex{}
+	}
 
 	mu.Lock()
 	defer mu.Unlock()
@@ -117,18 +121,21 @@ func prunePacks(dir string) {
 	for entryIndex := range entries {
 		e := entries[entryIndex]
 		info, err := e.Info()
+
 		if err != nil || e.IsDir() {
 			continue
 		}
 
 		age := time.Since(info.ModTime())
-		if (filepath.Ext(e.Name()) == ".tmp" && age > 24*time.Hour) || age > packMaxAge {
-			if err := os.Remove(filepath.Join(dir, e.Name())); err != nil {
-				logger.Logtype("debug", 0).
-					Err(err).
-					Str(logger.StrFile, e.Name()).
-					Msg("Games: old package not removed")
-			}
+		if (filepath.Ext(e.Name()) != ".tmp" || age <= 24*time.Hour) && age <= packMaxAge {
+			continue
+		}
+
+		if err := os.Remove(filepath.Join(dir, e.Name())); err != nil {
+			logger.Logtype("debug", 0).
+				Err(err).
+				Str(logger.StrFile, e.Name()).
+				Msg("Games: old package not removed")
 		}
 	}
 }

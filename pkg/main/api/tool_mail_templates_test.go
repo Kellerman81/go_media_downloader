@@ -38,8 +38,13 @@ func TestMailTemplatesPage(t *testing.T) {
 
 	body := get("kind=available")
 	wants := []string{
-		`id="mailTplKind"`, `<optgroup label="To the admins">`, `value="storage_alert"`, `value="incident"`,
-		`value="admin_request"`, `name="subject"`, `now available: {{.Item}}`,
+		`id="mailTplKind"`,
+		`<optgroup label="To the admins">`,
+		`value="storage_alert"`,
+		`value="incident"`,
+		`value="admin_request"`,
+		`name="subject"`,
+		`now available: {{.Item}}`,
 	}
 	for wantIndex := range wants {
 		want := wants[wantIndex]
@@ -118,35 +123,74 @@ func TestMailTemplatesVisual(t *testing.T) {
 	}
 
 	// The layout: its settings.
-	if layout := call(adminPageMailTemplates, http.MethodGet, "kind=layout", nil); !strings.Contains(layout, `"layout":true`) || !strings.Contains(layout, `"mode":"visual"`) {
+	if layout := call(
+		adminPageMailTemplates,
+		http.MethodGet,
+		"kind=layout",
+		nil,
+	); !strings.Contains(layout, `"layout":true`) ||
+		!strings.Contains(layout, `"mode":"visual"`) {
 		t.Error("no visual editor for the layout")
 	}
 
 	lay := mailLayoutDefault()
 	lay.HeaderBack = "#654321"
 	layJSON, _ := json.Marshal(lay)
-	layForm := url.Values{"kind": {"layout"}, "lang": {""}, "mode": {"visual"}, "visual": {string(layJSON)}}
+	layForm := url.Values{
+		"kind":   {"layout"},
+		"lang":   {""},
+		"mode":   {"visual"},
+		"visual": {string(layJSON)},
+	}
 
-	if prev := call(HandleMailTemplatePreview, http.MethodPost, "", layForm); !strings.Contains(prev, "#654321") {
+	if prev := call(
+		HandleMailTemplatePreview,
+		http.MethodPost,
+		"",
+		layForm,
+	); !strings.Contains(
+		prev,
+		"#654321",
+	) {
 		t.Errorf("layout preview %s", prev)
 	}
 
-	if def := call(HandleMailVisualImport, http.MethodPost, "", url.Values{"default": {"1"}, "kind": {"layout"}}); !strings.Contains(def, `"headerBack":"#222e3c"`) {
+	if def := call(
+		HandleMailVisualImport,
+		http.MethodPost,
+		"",
+		url.Values{"default": {"1"}, "kind": {"layout"}},
+	); !strings.Contains(
+		def,
+		`"headerBack":"#222e3c"`,
+	) {
 		t.Errorf("layout default %s", def)
 	}
 
 	visual := `{"brand":true,"subject":[{"t":"hi "},{"f":"User"}],"blocks":[{"type":"heading","spans":[{"t":"Welcome"}]},` +
 		`{"type":"button","field":"LoginURL","spans":[{"t":"Sign in"}]}]}`
-	form := url.Values{"kind": {"account_approved"}, "lang": {""}, "mode": {"visual"}, "visual": {visual}}
+	form := url.Values{
+		"kind":   {"account_approved"},
+		"lang":   {""},
+		"mode":   {"visual"},
+		"visual": {visual},
+	}
 
-	if prev := call(HandleMailTemplatePreview, http.MethodPost, "", form); !strings.Contains(prev, "Welcome") || !strings.Contains(prev, "hi anna") {
+	if prev := call(
+		HandleMailTemplatePreview,
+		http.MethodPost,
+		"",
+		form,
+	); !strings.Contains(prev, "Welcome") ||
+		!strings.Contains(prev, "hi anna") {
 		t.Errorf("preview %s", prev)
 	}
 
 	call(HandleMailTemplateSave, http.MethodPost, "", form)
 
 	saved, custom, _ := providers.MailTemplateSource("account_approved", "")
-	if !custom || !strings.Contains(saved, "Welcome") || !strings.Contains(saved, "{{if .LoginURL}}") {
+	if !custom || !strings.Contains(saved, "Welcome") ||
+		!strings.Contains(saved, "{{if .LoginURL}}") {
 		t.Fatalf("saved %v: %s", custom, saved)
 	}
 
@@ -155,18 +199,43 @@ func TestMailTemplatesVisual(t *testing.T) {
 		t.Errorf("source %s", src)
 	}
 
-	back := call(HandleMailVisualImport, http.MethodPost, "", url.Values{"split": {"1"}, "subject": {"x {{.User}}"}, "src": {
-		`{{define "text"}}t{{end}}{{define "content"}}<p style="margin:0">Hello <strong>{{.User}}</strong></p>{{end}}`,
-	}})
+	back := call(
+		HandleMailVisualImport,
+		http.MethodPost,
+		"",
+		url.Values{"split": {"1"}, "subject": {"x {{.User}}"}, "src": {
+			`{{define "text"}}t{{end}}{{define "content"}}<p style="margin:0">Hello <strong>{{.User}}</strong></p>{{end}}`,
+		}},
+	)
 	if !strings.Contains(back, `"model"`) || !strings.Contains(back, `"f":"User"`) {
 		t.Errorf("import %s", back)
 	}
 
-	if bad := call(HandleMailVisualImport, http.MethodPost, "", url.Values{"src": {`{{define "subject"}}x{{end}}{{define "text"}}t{{end}}{{define "content"}}<section></section>{{end}}`}}); !strings.Contains(bad, `"error"`) {
+	if bad := call(
+		HandleMailVisualImport,
+		http.MethodPost,
+		"",
+		url.Values{
+			"src": {
+				`{{define "subject"}}x{{end}}{{define "text"}}t{{end}}{{define "content"}}<section></section>{{end}}`,
+			},
+		},
+	); !strings.Contains(
+		bad,
+		`"error"`,
+	) {
 		t.Errorf("import of other HTML %s", bad)
 	}
 
-	if def := call(HandleMailVisualImport, http.MethodPost, "", url.Values{"default": {"1"}, "kind": {"account_approved"}}); !strings.Contains(def, "Your account request was approved") {
+	if def := call(
+		HandleMailVisualImport,
+		http.MethodPost,
+		"",
+		url.Values{"default": {"1"}, "kind": {"account_approved"}},
+	); !strings.Contains(
+		def,
+		"Your account request was approved",
+	) {
 		t.Errorf("program's template %s", def)
 	}
 }

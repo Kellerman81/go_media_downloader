@@ -214,7 +214,6 @@ func renderLogViewerPage(csrfToken string) gomponents.Node {
 // maxLogViewerLines caps how many log lines one log viewer request renders.
 const maxLogViewerLines = 10000
 
-// HandleLogViewer handles log viewing requests.
 // HandleLogViewerDownload sends the lines the viewer shows as a file
 // (/admin/logviewer/download?lines=&level=).
 func HandleLogViewerDownload(c *gin.Context) {
@@ -231,7 +230,10 @@ func HandleLogViewerDownload(c *gin.Context) {
 		c.Query("level"),
 	)
 	if err != nil {
-		c.String(http.StatusInternalServerError, logger.JoinStrings("Failed to read log file: ", err.Error()))
+		c.String(
+			http.StatusInternalServerError,
+			logger.JoinStrings("Failed to read log file: ", err.Error()),
+		)
 
 		return
 	}
@@ -242,12 +244,20 @@ func HandleLogViewerDownload(c *gin.Context) {
 	}
 
 	c.Header("Content-Disposition", attachment(logger.JoinStrings(name, ".log")))
-	c.Data(http.StatusOK, "text/plain; charset=utf-8", []byte(logger.JoinStrings(logger.JoinStringsSep(lines, "\n"), "\n")))
+	c.Data(
+		http.StatusOK,
+		"text/plain; charset=utf-8",
+		[]byte(logger.JoinStrings(logger.JoinStringsSep(lines, "\n"), "\n")),
+	)
 }
 
+// HandleLogViewer handles log viewing requests.
 func HandleLogViewer(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
-		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"))
+		c.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"),
+		)
 
 		return
 	}
@@ -263,11 +273,17 @@ func HandleLogViewer(c *gin.Context) {
 	}
 
 	// Read log file
-	logPath := filepath.Join("logs", logger.JoinStrings(logViewerFile(c.PostForm("log_LogFile")), ".log"))
+	logPath := filepath.Join(
+		"logs",
+		logger.JoinStrings(logViewerFile(c.PostForm("log_LogFile")), ".log"),
+	)
 
 	lines, err := readLastLines(logPath, lineCount, logLevel)
 	if err != nil {
-		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to read log file: ", err.Error()), "danger"))
+		c.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("Failed to read log file: ", err.Error()), "danger"),
+		)
 
 		return
 	}
@@ -279,11 +295,12 @@ func HandleLogViewer(c *gin.Context) {
 		line := lines[lineIndex]
 		// Determine log level for styling
 		class := "text-muted"
-		if strings.Contains(line, "error") || strings.Contains(line, "ERROR") {
+		switch {
+		case strings.Contains(line, "error") || strings.Contains(line, "ERROR"):
 			class = "text-danger"
-		} else if strings.Contains(line, "warn") || strings.Contains(line, "WARN") {
+		case strings.Contains(line, "warn") || strings.Contains(line, "WARN"):
 			class = "text-warning"
-		} else if strings.Contains(line, "info") || strings.Contains(line, "INFO") {
+		case strings.Contains(line, "info") || strings.Contains(line, "INFO"):
 			class = "text-info"
 		}
 
@@ -324,11 +341,13 @@ func HandleLogViewer(c *gin.Context) {
 			html.P(
 				html.Class("card-text text-muted mb-3"),
 				gomponents.Text(
-					fmt.Sprintf("Loaded at: %s", time.Now().Format("2006-01-02 15:04:05")),
+					"Loaded at: "+time.Now().Format("2006-01-02 15:04:05"),
 				),
 				func() gomponents.Node {
 					if logLevel != "" {
-						return gomponents.Text(logger.JoinStrings(" - Filtered by level: ", logLevel))
+						return gomponents.Text(
+							logger.JoinStrings(" - Filtered by level: ", logLevel),
+						)
 					}
 
 					return gomponents.Text("")
@@ -400,7 +419,9 @@ func readLastLines(filename string, lineCount int, logLevel string) ([]string, e
 		filteredLines = filteredLines[:0]
 		for lineIndex := range lines {
 			line := lines[lineIndex]
+
 			line = strings.TrimSpace(line)
+
 			if line == "" {
 				continue
 			}

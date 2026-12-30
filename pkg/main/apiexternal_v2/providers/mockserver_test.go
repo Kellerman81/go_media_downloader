@@ -728,7 +728,16 @@ func testMockDownloads(t *testing.T) {
 	_, nzb := mockRelease(t, ctx, "indexer.mock", false, "t=movie&imdbid=tt7700001")
 	_, torrent := mockRelease(t, ctx, "torznab.mock", true, "t=search&q="+url.QueryEscape(category))
 
-	names := []string{"sabnzbd", "nzbget", "qbittorrent", "deluge", "transmission", "vuze", "rtorrent", "aria2"}
+	names := []string{
+		"sabnzbd",
+		"nzbget",
+		"qbittorrent",
+		"deluge",
+		"transmission",
+		"vuze",
+		"rtorrent",
+		"aria2",
+	}
 	for nameIndex := range names {
 		name := names[nameIndex]
 		t.Run(name, func(t *testing.T) {

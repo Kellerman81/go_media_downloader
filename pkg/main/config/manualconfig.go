@@ -30,6 +30,7 @@ var manualKeyBits = func() map[string]ManualKeys {
 	for fieldIndex := range fields {
 		f := fields[fieldIndex]
 		key, _, _ := strings.Cut(f.Tag.Get("toml"), ",")
+
 		if f.Anonymous || key == "" || key == "-" {
 			continue
 		}

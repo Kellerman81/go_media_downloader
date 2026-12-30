@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"mime"
 	"net/http"
 	"net/url"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2/providers/nominatim"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/convert"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/photos"
@@ -59,16 +61,25 @@ type photoQuery struct {
 	Year, Month                 []string
 	Tag, Person, Content, Place []string
 	Camera                      []string
+	Res                         []string // photoResolutions
 	Fav                         bool
+	Pano                        bool // only panoramas (photoPanoramaSQL)
 	// From the map: the pictures of a country, or of an area.
 	Country string
 	Area    *photoArea
 	// AlbumID: the pictures chosen into an album (palbum=).
 	AlbumID uint
-	Sort    string // new (default), old, added
-	By      string // the date headings: month (""), week or day
-	IDs     []uint // a shared selection
-	Page    int
+	// ViewAlbum: the pictures of an album whose filter the account may not
+	// see, as it names a place or camera (valbum=).
+	ViewAlbum uint
+	Sort      string // new (default), old, added
+	By        string // the date headings: month (""), week or day
+	IDs       []uint // a shared selection
+	Page      int
+
+	// noInfo: the account may not see places and cameras; the choices and the
+	// search leave them out.
+	noInfo bool
 
 	// restrict: the account's share of the group (pictureCond; "": all).
 	restrict     string
@@ -85,6 +96,7 @@ type photoQuery struct {
 func (q *photoQuery) limitTo(acc *userAccess) {
 	q.restrict, q.restrictArgs = acc.pictureCond(q.Group, "p")
 	q.del = acc.canDeletePicture
+	q.noInfo = !acc.CanSeePhotoInfo()
 
 	if q.restrict == "" {
 		return
@@ -94,6 +106,7 @@ func (q *photoQuery) limitTo(acc *userAccess) {
 
 	shared := shareValues(acc.sharesOf(pictureAccessName(q.Group)), "folder")
 	items := photoRoots(q.Group)
+
 	for itemIndex := range items {
 		root := items[itemIndex]
 		if slices.ContainsFunc(shared, func(f string) bool { return path.Clean(f) == root }) {
@@ -111,6 +124,40 @@ func (q photoQuery) albumRoots() []string {
 	return photoRoots(q.Group)
 }
 
+// usesInfo reports whether the query filters by place or camera.
+func (q *photoQuery) usesInfo() bool {
+	return len(q.Place) > 0 || len(q.Camera) > 0 || q.Country != "" || q.Area != nil
+}
+
+// photoQueryFor is the query of an account's request: without the filters
+// by place and camera for an account that may not see them.
+func photoQueryFor(acc *userAccess, v url.Values) photoQuery {
+	q := photoQueryOf(v)
+	if acc.CanSeePhotoInfo() {
+		return q
+	}
+
+	if id := v.Get("valbum"); id != "" {
+		a := albumByID(acc, id)
+		if a == nil || !strings.EqualFold(a.MediaGroup, q.Group) {
+			q.IDs = []uint{0} // none
+
+			return q
+		}
+
+		album := albumQuery(acc, a, q.Lang)
+
+		album.Page = q.Page
+		album.By = q.By
+
+		return album
+	}
+
+	q.Place, q.Camera, q.Country, q.Area = nil, nil, "", nil
+
+	return q
+}
+
 func photoQueryOf(v url.Values) photoQuery {
 	q := photoQuery{
 		Group: v.Get(
@@ -125,7 +172,9 @@ func photoQueryOf(v url.Values) photoQuery {
 		Content: filterValues(v["content"]),
 		Place:   filterValues(v["place"]),
 		Camera:  filterValues(v["camera"]),
+		Res:     filterValues(v["res"]),
 		Fav:     v.Get("fav") == "1",
+		Pano:    v.Get("pano") == "1",
 		Country: strings.TrimSpace(v.Get("country")),
 		Area:    photoAreaOf(v.Get("area")),
 		Sort:    v.Get("sort"),
@@ -148,6 +197,17 @@ func photoQueryOf(v url.Values) photoQuery {
 func (q photoQuery) values() url.Values {
 	v := url.Values{}
 
+	if q.ViewAlbum > 0 {
+		v.Set("group", q.Group)
+		v.Set("valbum", strconv.FormatUint(uint64(q.ViewAlbum), 10))
+
+		if q.By != "" {
+			v.Set("by", q.By)
+		}
+
+		return v
+	}
+
 	for mapKey, s := range map[string]string{
 		"group": q.Group, "q": q.Search, "sort": q.Sort, "by": q.By, "country": q.Country, "area": areaValue(q.Area),
 	} {
@@ -164,6 +224,10 @@ func (q photoQuery) values() url.Values {
 
 	if q.Fav {
 		v.Set("fav", "1")
+	}
+
+	if q.Pano {
+		v.Set("pano", "1")
 	}
 
 	if q.AlbumID > 0 {
@@ -192,7 +256,10 @@ func (q photoQuery) where() (string, []any) {
 			if strings.HasPrefix(f, "/") {
 				// A root folder of the group (album folders are relative to it).
 				ors = append(ors, "p.location like ? escape '\\'")
-				args = append(args, logger.JoinStrings(likeEscape(strings.TrimSuffix(f, "/")), "/%"))
+				args = append(
+					args,
+					logger.JoinStrings(likeEscape(strings.TrimSuffix(f, "/")), "/%"),
+				)
 
 				continue
 			}
@@ -215,7 +282,10 @@ func (q photoQuery) where() (string, []any) {
 		}
 
 		if len(list) > 0 {
-			conds = append(conds, logger.JoinStrings(expr, " in (?", strings.Repeat(",?", len(list)-1), ")"))
+			conds = append(
+				conds,
+				logger.JoinStrings(expr, " in (?", strings.Repeat(",?", len(list)-1), ")"),
+			)
 			args = append(args, list...)
 		}
 	}
@@ -245,27 +315,38 @@ func (q photoQuery) where() (string, []any) {
 	}
 
 	in("p.camera", q.Camera, 0)
+	in(photoResolutionSQL, q.Res, 0)
+
+	if q.Pano {
+		conds = append(conds, photoPanoramaSQL)
+	}
 
 	// Several values of a kind: pictures with any of them.
 	kinds := []string{"tag", "person", "content"}
 	for kindIndex := range kinds {
 		kind := kinds[kindIndex]
 		values := q.filters()[kind]
+
 		if len(values) == 0 {
 			continue
 		}
 
 		conds = append(
 			conds,
-			logger.JoinStrings("exists (select 1 from picture_tags t where t.picture_id = p.id and t.kind = ? and t.value collate nocase in (?", strings.Repeat(
-				",?",
-				len(values)-1,
-			), "))"),
+			logger.JoinStrings(
+				"exists (select 1 from picture_tags t where t.picture_id = p.id and t.kind = ? and t.value collate nocase in (?",
+				strings.Repeat(
+					",?",
+					len(values)-1,
+				),
+				"))",
+			),
 		)
 
 		args = append(args, kind)
 		for valueIndex2 := range values {
 			v := values[valueIndex2]
+
 			args = append(args, v)
 		}
 	}
@@ -273,11 +354,17 @@ func (q photoQuery) where() (string, []any) {
 	// The account's favorites (settings fav_photos).
 	if q.Fav {
 		conds = append(conds, "p.id in (select value from json_each(?))")
-		args = append(args, itemFavoritesJSON(&q.User, new(favPhotosKey)))
+
+		user := q.User
+
+		args = append(args, itemFavoritesJSON(&user, new(favPhotosKey)))
 	}
 
 	if len(q.IDs) > 0 {
-		conds = append(conds, logger.JoinStrings("p.id in (?", strings.Repeat(",?", len(q.IDs)-1), ")"))
+		conds = append(
+			conds,
+			logger.JoinStrings("p.id in (?", strings.Repeat(",?", len(q.IDs)-1), ")"),
+		)
 		for idIndex := range q.IDs {
 			args = append(args, q.IDs[idIndex])
 		}
@@ -288,6 +375,17 @@ func (q photoQuery) where() (string, []any) {
 	for entryIndex := range entries {
 		w := entries[entryIndex]
 		like := logger.JoinStrings("%", likeEscape(w), "%")
+
+		if q.noInfo {
+			conds = append(
+				conds,
+				`(p.location like ? escape '\'
+				or exists (select 1 from picture_tags t where t.picture_id = p.id and t.value like ? escape '\'))`,
+			)
+			args = append(args, like, like)
+
+			continue
+		}
 
 		conds = append(
 			conds,
@@ -304,7 +402,7 @@ func (q photoQuery) where() (string, []any) {
 func (q photoQuery) filters() map[string][]string {
 	return map[string][]string{
 		"folder": q.Folder, "year": q.Year, "month": q.Month, "tag": q.Tag, "person": q.Person,
-		"content": q.Content, "place": q.Place, "camera": q.Camera,
+		"content": q.Content, "place": q.Place, "camera": q.Camera, "res": q.Res,
 	}
 }
 
@@ -339,7 +437,10 @@ func likeEscape(s string) string {
 }
 
 // photoColumns are database.PictureColumns of the table as p.
-var photoColumns = logger.JoinStrings("p.", strings.ReplaceAll(database.PictureColumns, ", ", ", p."))
+var photoColumns = logger.JoinStrings(
+	"p.",
+	strings.ReplaceAll(database.PictureColumns, ", ", ", p."),
+)
 
 // photoRows loads a page of the query.
 func photoRows(q photoQuery) []database.Picture {
@@ -361,9 +462,11 @@ func photoRows(q photoQuery) []database.Picture {
 		args...)
 
 	// Favorite is the account's (none on a share link).
-	favs := map[uint]bool{}
+	favs := make(map[uint]bool)
 	if q.User != "" {
-		favs = itemFavoriteSet(&q.User, new(favPhotosKey))
+		user := q.User
+
+		favs = itemFavoriteSet(&user, new(favPhotosKey))
 	}
 
 	for rowIndex := range rows {
@@ -375,7 +478,11 @@ func photoRows(q photoQuery) []database.Picture {
 
 func photoCount(q photoQuery) int {
 	where, args := q.where()
-	return database.Getdatarow[int](false, logger.JoinStrings("select count() from pictures p where ", where), args...)
+
+	return database.Getdatarow[int](
+		false,
+		logger.JoinStrings("select count() from pictures p where ", where),
+		args...)
 }
 
 // photoOf is the picture of the request's :id when the account may see its
@@ -405,11 +512,66 @@ func HandlePhotoThumb(c *gin.Context) {
 	}
 }
 
+// photoHidesFile reports whether the account gets a made picture where others
+// get the file: it may not see place and camera, and the file may hold them.
+func photoHidesFile(acc *userAccess, p *database.Picture) bool {
+	return !acc.CanSeePhotoInfo() && !strings.EqualFold(filepath.Ext(p.Location), ".gif")
+}
+
 // HandlePhotoView sends the picture for the viewer (/photos/view/:id).
 func HandlePhotoView(c *gin.Context) {
-	if p := photoOf(c); p != nil {
-		servePhotoView(c, p)
+	p := photoOf(c)
+	if p == nil {
+		return
 	}
+
+	if photoHidesFile(accessOf(c), p) {
+		servePhotoMade(c, p)
+
+		return
+	}
+
+	servePhotoView(c, p)
+}
+
+// servePhotoVideo sends a video to play on a page without a login: a copy
+// that doesn't say where and with what it was taken.
+func servePhotoVideo(c *gin.Context, p *database.Picture) {
+	file, err := photos.PlainVideoFile(c.Request.Context(), p.Location)
+	if err != nil {
+		if c.Request.Context().Err() == nil {
+			logger.Media(logger.MediaPhotos).
+				Err(err).
+				Str("file", p.Location).
+				Msg("video copy without its place failed")
+		}
+
+		c.Header("Cache-Control", "no-store")
+		c.AbortWithStatus(http.StatusNotFound)
+
+		return
+	}
+
+	c.File(file)
+}
+
+// servePhotoMade is servePhotoView without ever sending the file itself,
+// which may carry its place and camera along: for accounts that may not see
+// them and the pages without a login.
+func servePhotoMade(c *gin.Context, p *database.Picture) {
+	// Animated, and without such data.
+	if strings.EqualFold(filepath.Ext(p.Location), ".gif") {
+		servePhotoView(c, p)
+
+		return
+	}
+
+	size := photos.SizeView
+	if photos.ScreenPicture(p) && c.Query("full") != "1" {
+		size = photos.SizeScreen
+	}
+
+	servePhotoSize(c, p, size)
 }
 
 // HandlePhotoLive sends the clip of a live photo (/photos/live/:id).
@@ -417,6 +579,79 @@ func HandlePhotoLive(c *gin.Context) {
 	if p := photoOf(c); p != nil {
 		servePhotoLive(c, p)
 	}
+}
+
+// editPhotoOf is photoOf for the calls of the picture editor: nil (answered)
+// for an account that may not edit pictures.
+func editPhotoOf(c *gin.Context) *database.Picture {
+	if !accessOf(c).CanEditPhotos() {
+		c.JSON(http.StatusForbidden, gin.H{"error": t("Your account may not edit pictures.")})
+
+		return nil
+	}
+
+	return photoOf(c)
+}
+
+// HandlePhotoLiveFrames lists the times of the frames of a live photo's
+// clip (/photos/live/:id/frames).
+func HandlePhotoLiveFrames(c *gin.Context) {
+	p := editPhotoOf(c)
+	if p == nil {
+		return
+	}
+
+	times, err := photos.LiveFrames(c.Request.Context(), p.Location)
+	if err != nil {
+		photoFrameError(c, p, err)
+
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"times": times})
+}
+
+// HandlePhotoLiveFrame saves a frame of a live photo's clip as a picture of
+// its own next to it, "<name> (frame 12).jpg" (POST /photos/live/:id/frame:
+// frame, from 0), for accounts that may edit pictures.
+func HandlePhotoLiveFrame(c *gin.Context) {
+	p := editPhotoOf(c)
+	if p == nil {
+		return
+	}
+
+	g := config.GetSettingsPicture(p.MediaGroup)
+	n, err := strconv.Atoi(c.PostForm("frame"))
+
+	if g == nil || err != nil || n < 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": t("Choose a frame.")})
+
+		return
+	}
+
+	base := strings.TrimSuffix(p.Location, filepath.Ext(p.Location))
+	path := convert.FreeName(logger.JoinStrings(base, " (frame ", strconv.Itoa(n+1), ")"), ".jpg")
+
+	if err := photos.SaveLiveFrame(c.Request.Context(), p.Location, n, path); err != nil {
+		photoFrameError(c, p, err)
+
+		return
+	}
+
+	// Like an edited copy: the original's file time.
+	if fi, err := os.Stat(p.Location); err == nil {
+		_ = os.Chtimes(path, time.Now(), fi.ModTime())
+	}
+
+	addPictureCopy(c, g, p, path, "frame of a live photo saved")
+}
+
+func photoFrameError(c *gin.Context, p *database.Picture, err error) {
+	if c.Request.Context().Err() == nil {
+		logger.Media(logger.MediaPhotos).Err(err).Str("file", p.Location).Msg("live photo frame failed")
+	}
+
+	c.JSON(http.StatusUnprocessableEntity, gin.H{"error": t("The frame could not be read from the clip.")})
 }
 
 // servePhotoLive sends the clip of a live photo as an MP4, for the Photos
@@ -432,7 +667,7 @@ func servePhotoLive(c *gin.Context, p *database.Picture) {
 		return
 	}
 
-	path, err := photos.LiveClipFile(c.Request.Context(), p.Location)
+	file, err := photos.LiveClipFile(c.Request.Context(), p.Location)
 	if err != nil {
 		if c.Request.Context().Err() == nil {
 			logger.Media(logger.MediaPhotos).
@@ -447,7 +682,7 @@ func servePhotoLive(c *gin.Context, p *database.Picture) {
 	}
 
 	c.Header("Cache-Control", "private, max-age=604800")
-	c.File(path)
+	c.File(file)
 }
 
 // liveWarmSlots limits the background conversions of warmLiveClip; a warm
@@ -474,15 +709,18 @@ func warmLiveClip(location string) {
 		defer cancel()
 
 		if _, err := photos.LiveClipFile(ctx, location); err != nil {
-			logger.Media(logger.MediaPhotos).Err(err).Str("file", location).Msg("live photo clip warm-up failed")
+			logger.Media(logger.MediaPhotos).
+				Err(err).
+				Str("file", location).
+				Msg("live photo clip warm-up failed")
 		}
 	}()
 }
 
 // castPhotoDirect reports whether a Chromecast gets the original file: what
 // the viewer shows as it is, except AVIF, which older devices don't show.
-func castPhotoDirect(p *database.Picture) bool {
-	return photos.ViewDirect(p) && !strings.EqualFold(filepath.Ext(p.Location), ".avif")
+func castPhotoDirect(acc *userAccess, p *database.Picture) bool {
+	return !photoHidesFile(acc, p) && photos.ViewDirect(p) && !strings.EqualFold(filepath.Ext(p.Location), ".avif")
 }
 
 // HandlePhotoCast prepares a picture for a Chromecast
@@ -505,7 +743,7 @@ func HandlePhotoCast(c *gin.Context) {
 	}
 
 	typ := "image/webp"
-	if castPhotoDirect(p) {
+	if castPhotoDirect(accessOf(c), p) {
 		// .jpe and .jfif aren't in Go's built-in table.
 		if typ = mime.TypeByExtension(strings.ToLower(filepath.Ext(p.Location))); typ == "" {
 			typ = "image/jpeg"
@@ -537,7 +775,7 @@ func HandleCastPhoto(c *gin.Context) {
 		return
 	}
 
-	if castPhotoDirect(p) {
+	if castPhotoDirect(accessOf(c), p) {
 		c.Header("Cache-Control", "private, max-age=604800")
 		c.File(p.Location)
 
@@ -548,7 +786,7 @@ func HandleCastPhoto(c *gin.Context) {
 }
 
 func servePhotoSize(c *gin.Context, p *database.Picture, size string) {
-	path, err := photos.Thumb(c.Request.Context(), p, size)
+	file, err := photos.Thumb(c.Request.Context(), p, size)
 	if err != nil {
 		if c.Request.Context().Err() == nil && !errors.Is(err, photos.ErrThumbFailedBefore) {
 			logger.Media(logger.MediaPhotos).
@@ -565,11 +803,18 @@ func servePhotoSize(c *gin.Context, p *database.Picture, size string) {
 	}
 
 	c.Header("Cache-Control", "private, max-age=604800")
-	c.File(path)
+	c.File(file)
 }
 
+// servePhotoView sends the viewer's picture: one the size of a screen, with
+// ?full=1 (zoomed in) all there is.
 func servePhotoView(c *gin.Context, p *database.Picture) {
-	path, err := photos.ViewFile(c.Request.Context(), p)
+	view := photos.ScreenFile
+	if c.Query("full") == "1" {
+		view = photos.ViewFile
+	}
+
+	file, err := view(c.Request.Context(), p)
 	if err != nil {
 		if c.Request.Context().Err() == nil {
 			logger.Media(logger.MediaPhotos).
@@ -585,22 +830,66 @@ func servePhotoView(c *gin.Context, p *database.Picture) {
 	}
 
 	c.Header("Cache-Control", "private, max-age=604800")
-	c.File(path)
+	c.File(file)
 }
 
 // HandlePhotoOriginal sends the file itself (/photos/original/:id),
-// for accounts that may download.
+// for accounts that may download. edit=1: for the editor, which works on
+// it also without the download right and where downloads are switched off.
 func HandlePhotoOriginal(c *gin.Context) {
-	if !accessOf(c).CanDownload() {
-		c.String(http.StatusForbidden, t("downloads are not enabled for this account"))
+	p := photoOf(c)
+	if p == nil {
+		return
+	}
+
+	if c.Query("edit") == "1" && accessOf(c).CanEditPhotos() {
+		c.File(p.Location)
 
 		return
 	}
 
-	if p := photoOf(c); p != nil {
+	if !refuseGroupDownload(c, pictureAccessName(p.MediaGroup)) {
 		c.Header("Content-Disposition", attachment(filepath.Base(p.Location)))
 		c.File(p.Location)
 	}
+}
+
+// HandlePhotoZip sends chosen pictures of a group as one ZIP (/photos/zip:
+// group, id), for accounts that may download.
+func HandlePhotoZip(c *gin.Context) {
+	acc := accessOf(c)
+
+	q := photoQuery{Group: c.PostForm("group")}
+	if !slices.Contains(photoGroups(acc), q.Group) {
+		c.String(http.StatusNotFound, t("Unknown picture group"))
+
+		return
+	}
+
+	if refuseGroupDownload(c, pictureAccessName(q.Group)) {
+		return
+	}
+
+	ids := c.PostFormArray("id")
+	for i := range ids {
+		if n, err := strconv.ParseUint(ids[i], 10, 64); err == nil && n > 0 {
+			q.IDs = append(q.IDs, uint(n))
+		}
+	}
+
+	q.limitTo(acc)
+
+	// Without ids the query would be the whole group.
+	if len(q.IDs) == 0 || photoCount(q) == 0 {
+		c.String(http.StatusNotFound, t("No pictures here."))
+
+		return
+	}
+
+	writePhotoZip(c, q, logger.JoinStrings(
+		collectionDisplayName(config.GetSettingsPicture(q.Group), q.Group),
+		" ", time.Now().Format("2006-01-02"),
+	))
 }
 
 // photoInfoTag is a tag with its label (content tags in the page language).
@@ -687,10 +976,16 @@ func HandlePhotoInfo(c *gin.Context) {
 		Feedback: photoFeedbackOf(&p.ID, accessOf(c).Admin()),
 	}
 
+	if !accessOf(c).CanSeePhotoInfo() {
+		info.Camera, info.Lens, info.Place, info.Country = "", "", "", ""
+		info.Lat, info.Lon, info.Manual = nil, nil, false
+	}
+
 	tgs := database.PictureTags(&p.ID)
 	for tgIndex := range tgs {
 		tg := tgs[tgIndex]
 		label := tg.Value
+
 		if tg.Kind == "content" {
 			label = contentLabel(tg.Value)
 		}
@@ -713,6 +1008,7 @@ func HandlePhotoInfo(c *gin.Context) {
 		items := database.PictureFacesOf(&p.ID)
 		for itemIndex := range items {
 			f := items[itemIndex]
+
 			info.Faces = append(info.Faces, photoInfoFace{ID: f.ID, Name: f.Name, Group: f.Group})
 		}
 
@@ -740,6 +1036,7 @@ func photoIDs(c *gin.Context) []uint {
 	items := c.PostFormArray("id")
 	for itemIndex := range items {
 		s := items[itemIndex]
+
 		n, err := strconv.ParseUint(s, 10, 64)
 		if err != nil {
 			continue
@@ -900,7 +1197,7 @@ func HandlePhotoDelete(c *gin.Context) {
 func HandlePhotoDeleteMany(c *gin.Context) {
 	acc := accessOf(c)
 	by := accName(acc)
-	deleted := []uint{}
+	deleted := make([]uint, 0)
 	skipped := 0
 
 	var lastErr error
@@ -908,6 +1205,7 @@ func HandlePhotoDeleteMany(c *gin.Context) {
 	items := c.PostFormArray("id")
 	for itemIndex := range items {
 		s := items[itemIndex]
+
 		n, err := strconv.ParseUint(s, 10, 64)
 		if err != nil {
 			continue
@@ -982,7 +1280,9 @@ func photoDiaryTripShare(acc *userAccess, group, from string) (*photoDiaryShare,
 	q := photoQuery{Group: group}
 	q.limitTo(acc)
 
-	trs := photoTrips(photoDiaryAllDays(q, new(accName(acc))), config.GetSettingsGeneral().PhotoDiaryGapDays)
+	user := accName(acc)
+
+	trs := photoTrips(photoDiaryAllDays(q, &user), photoDiaryGap(&user))
 	for trIndex := range trs {
 		tr := trs[trIndex]
 		if tr.from() == from {
@@ -1056,7 +1356,11 @@ func (d *photoDiaryShare) cond(group string) (string, []any) {
 	restrict, args := acc.pictureCond(group, "p")
 
 	conds := []string{
-		logger.JoinStrings("substr(p.taken_at, 1, 10) in (?", strings.Repeat(",?", len(days)-1), ")"),
+		logger.JoinStrings(
+			"substr(p.taken_at, 1, 10) in (?",
+			strings.Repeat(",?", len(days)-1),
+			")",
+		),
 		"cast(p.id as text) not in (select ref from picture_notes where media_group = ? collate nocase and kind = '" +
 			database.NoteDiaryHide + "' and username = ? collate nocase)",
 	}
@@ -1067,6 +1371,7 @@ func (d *photoDiaryShare) cond(group string) (string, []any) {
 	out := make([]any, 0, len(days)+len(args)+2)
 	for dayIndex := range days {
 		day := days[dayIndex]
+
 		out = append(out, day)
 	}
 
@@ -1093,7 +1398,7 @@ func HandlePhotoShare(c *gin.Context) {
 	// Originals only for links of accounts that may download them.
 	sel := photoShareSelection{
 		Group:    group,
-		Allowed:  c.PostForm("download") != "0" && (acc.Admin() || acc.CanDownload()),
+		Allowed:  c.PostForm("download") != "0" && acc.mayDownloadGroup(pictureAccessName(group)),
 		Feedback: c.PostForm("feedback") == "1",
 	}
 	if trip := c.PostForm("diary"); trip != "" {
@@ -1109,6 +1414,15 @@ func HandlePhotoShare(c *gin.Context) {
 		sel.IDs = ids
 	} else {
 		v, _ := url.ParseQuery(c.PostForm("filter"))
+		v.Set("group", group)
+
+		hidden := !acc.CanSeePhotoInfo()
+		asked := photoQueryFor(acc, v)
+
+		if hidden && v.Get("valbum") == "" {
+			v = asked.values()
+		}
+
 		v.Del("group")
 		v.Del("page")
 
@@ -1121,9 +1435,16 @@ func HandlePhotoShare(c *gin.Context) {
 		sel.Filter = v.Encode()
 
 		// With part of the group the view is shared as its pictures: a
-		// filter would show the link the whole group.
-		if !acc.wholeGroup(logger.JoinStrings(config.PicturePrefix, group)) {
+		// filter would show the link the whole group. An album whose filter the
+		// account may not see is shared as its pictures too, and a search,
+		// which leaves out places and cameras only for this account.
+		if !acc.wholeGroup(logger.JoinStrings(config.PicturePrefix, group)) ||
+			hidden && (asked.ViewAlbum > 0 || asked.Search != "" || v.Get("valbum") != "") {
 			q := sel.query()
+			if asked.ViewAlbum > 0 || v.Get("valbum") != "" {
+				q = asked
+			}
+
 			q.limitTo(acc)
 
 			where, args := q.where()
@@ -1131,7 +1452,11 @@ func HandlePhotoShare(c *gin.Context) {
 			sel.IDs = database.GetrowsN[uint](
 				false,
 				2000,
-				logger.JoinStrings("select p.id from pictures p where ", where, " order by p.taken_at desc limit 2000"),
+				logger.JoinStrings(
+					"select p.id from pictures p where ",
+					where,
+					" order by p.taken_at desc limit 2000",
+				),
 				args...)
 			sel.Filter = ""
 
@@ -1234,17 +1559,17 @@ type photoFacet struct {
 // sorted by name (years newest first).
 func photoFacets(pq photoQuery) map[string][]photoFacet {
 	// without is the condition of the query without one of its filters.
-	without := func(clear func(*photoQuery)) (string, []any) {
+	without := func(reset func(*photoQuery)) (string, []any) {
 		qq := pq
 
 		qq.Page = 0
-		clear(&qq)
+		reset(&qq)
 
 		return qq.where()
 	}
 
-	q := func(clear func(*photoQuery), sql string, args ...any) []photoFacet {
-		cond, base := without(clear)
+	q := func(reset func(*photoQuery), sql string, args ...any) []photoFacet {
+		cond, base := without(reset)
 
 		return database.StructscanT[photoFacet](
 			false,
@@ -1253,9 +1578,9 @@ func photoFacets(pq photoQuery) map[string][]photoFacet {
 			append(base, args...)...)
 	}
 
-	tags := func(kind string, clear func(*photoQuery)) []photoFacet {
+	tags := func(kind string, reset func(*photoQuery)) []photoFacet {
 		return q(
-			clear,
+			reset,
 			`select t.value as value, count() as n from picture_tags t join pictures p on p.id = t.picture_id
 			where {cond} and t.kind = ? group by t.value collate nocase order by n desc, value limit 500`,
 			kind,
@@ -1267,13 +1592,19 @@ func photoFacets(pq photoQuery) map[string][]photoFacet {
 
 	cond, base := without(func(x *photoQuery) { x.Folder = nil })
 	roots := pq.albumRoots()
+
 	for rootIndex := range roots {
 		root := roots[rootIndex]
 		n := database.Getdatarow[int](
 			false,
-			logger.JoinStrings("select count() from pictures p where ", cond, " and p.location like ? escape '\\'"),
+			logger.JoinStrings(
+				"select count() from pictures p where ",
+				cond,
+				" and p.location like ? escape '\\'",
+			),
 			append(slices.Clone(base), logger.JoinStrings(likeEscape(root), "/%"))...,
 		)
+
 		if n > 0 {
 			folders = append(folders, photoFacet{Value: root, Count: n})
 		}
@@ -1303,6 +1634,13 @@ func photoFacets(pq photoQuery) map[string][]photoFacet {
 		"camera": q(func(x *photoQuery) { x.Camera = nil },
 			`select camera as value, count() as n from pictures p where {cond} and camera != ''
 			group by camera order by n desc limit 200`),
+		"res": q(
+			func(x *photoQuery) { x.Res = nil },
+			logger.JoinStrings(
+				"select ", photoResolutionSQL, " as value, count() as n from pictures p ",
+				"where {cond} and p.width * p.height > 0 group by value",
+			),
+		),
 		"tag":     tags("tag", func(x *photoQuery) { x.Tag = nil }),
 		"person":  tags("person", func(x *photoQuery) { x.Person = nil }),
 		"content": tags("content", func(x *photoQuery) { x.Content = nil }),
@@ -1322,6 +1660,11 @@ func photoFacets(pq photoQuery) map[string][]photoFacet {
 
 	sortFacets(out["content"], contentSortLabel(lang))
 
+	if pq.noInfo {
+		delete(out, "place")
+		delete(out, "camera")
+	}
+
 	// A chosen value stays, also where the other filters leave none of it.
 	for filterKey, values := range pq.filters() {
 		if _, ok := out[filterKey]; !ok {
@@ -1339,7 +1682,86 @@ func photoFacets(pq photoQuery) map[string][]photoFacet {
 		}
 	}
 
+	slices.SortFunc(out["res"], func(a, b photoFacet) int {
+		return cmp.Compare(logger.StringToInt(a.Value), logger.StringToInt(b.Value))
+	})
+
 	return out
+}
+
+// photoPanoramaSQL is the condition of a panorama (pictures as p), told by
+// its shape: at least 2.4:1, or 1.8:1 with 12 megapixels and more (a phone's
+// wide format, 16:9 up to 20:9, has fewer). Without a camera only a
+// landscape 2.4:1 counts: a screenshot of a phone is as narrow. No videos.
+var photoPanoramaSQL = func() string {
+	var b strings.Builder
+
+	b.WriteString("p.height > 0 and (p.width * 5 >= p.height * 12 or p.camera != '' and " +
+		"(p.height * 5 >= p.width * 12 or p.width * p.height >= 12000000 and " +
+		"(p.width * 5 >= p.height * 9 or p.height * 5 >= p.width * 9)))")
+
+	for _, ext := range slices.Sorted(maps.Keys(photos.VideoExtensions)) {
+		b.WriteString(logger.JoinStrings(" and lower(p.location) not like '%", ext, "'"))
+	}
+
+	return b.String()
+}()
+
+// photoResolution is a range of the resolution filter: from MP megapixels
+// (its value in the filter) up to the next one's.
+type photoResolution struct {
+	MP     string
+	Pixels int
+}
+
+// photoResolutions are the ranges, smallest first. They start half a
+// megapixel early: the pictures of an 8 MP camera have 7.99.
+var photoResolutions = []photoResolution{
+	{"0", 1},
+	{"1", 1_000_000},
+	{"4", 3_500_000},
+	{"8", 7_500_000},
+	{"12", 11_500_000},
+	{"16", 15_500_000},
+	{"24", 23_500_000},
+	{"48", 47_500_000},
+}
+
+// photoResolutionSQL is the range of a picture (pictures as p), empty when
+// its size isn't known.
+var photoResolutionSQL = func() string {
+	var b strings.Builder
+
+	b.WriteString("(case")
+
+	for i := range slices.Backward(photoResolutions) {
+		r := &photoResolutions[i]
+		b.WriteString(logger.JoinStrings(
+			" when p.width * p.height >= ", strconv.Itoa(r.Pixels), " then '", r.MP, "'",
+		))
+	}
+
+	b.WriteString(" else '' end)")
+
+	return b.String()
+}()
+
+// photoResolutionLabel is a range's text: 12–15 MP.
+func photoResolutionLabel(value string) string {
+	i := slices.IndexFunc(photoResolutions, func(r photoResolution) bool { return r.MP == value })
+
+	switch i {
+	case -1:
+		return value
+	case 0:
+		return t("Under 1 MP")
+	case len(photoResolutions) - 1:
+		return tf("%s MP and more", value)
+	}
+
+	last := logger.StringToInt(photoResolutions[i+1].MP) - 1
+
+	return logger.JoinStrings(value, "–", strconv.Itoa(last), " MP")
 }
 
 // contentSortLabel is a content tag's label in a language, to sort by.

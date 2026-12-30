@@ -88,7 +88,12 @@ func TestApproveBookFromMetadataSearch(t *testing.T) {
 	}
 
 	preview := post(SearchBookMetadata, true, url.Values{"book_author": {"Ada Reader"}})
-	fragments := []string{"card-body", "The Selected Book (2020)", "Ada Reader", "openlibrary.org/works/OL123W"}
+	fragments := []string{
+		"card-body",
+		"The Selected Book (2020)",
+		"Ada Reader",
+		"openlibrary.org/works/OL123W",
+	}
 	for fragmentIndex := range fragments {
 		fragment := fragments[fragmentIndex]
 		if !strings.Contains(got.Body.String(), fragment) ||
@@ -114,7 +119,15 @@ func TestApproveBookFromMetadataSearch(t *testing.T) {
 		title, external string
 		form            url.Values
 	}{
-		{"The Selected Book", "openlibrary:OL123W", url.Values{"openlibrary_id": {"/works/OL123W"}, "book_author": {"Ada Reader"}, "request_year": {"2020"}}},
+		{
+			"The Selected Book",
+			"openlibrary:OL123W",
+			url.Values{
+				"openlibrary_id": {"/works/OL123W"},
+				"book_author":    {"Ada Reader"},
+				"request_year":   {"2020"},
+			},
+		},
 		{"Goodreads Book", "goodreads:456", url.Values{"goodreads_id": {"456"}}},
 	}
 	for tcIndex := range tcs {

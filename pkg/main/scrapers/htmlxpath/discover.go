@@ -48,10 +48,10 @@ var (
 // class, most with a link. For each it guesses the item XPath and the
 // relative title, link and date XPaths and checks them on the items. Best
 // first, at most max.
-func Discover(doc *html.Node, max int) []Candidate {
+func Discover(doc *html.Node, limit int) []Candidate {
 	var out []Candidate
 
-	seen := map[string]bool{}
+	seen := make(map[string]bool)
 
 	var walk func(n *html.Node)
 
@@ -89,8 +89,8 @@ func Discover(doc *html.Node, max int) []Candidate {
 
 	slices.SortStableFunc(out, func(a, b Candidate) int { return b.Score - a.Score })
 
-	if len(out) > max {
-		out = out[:max]
+	if len(out) > limit {
+		out = out[:limit]
 	}
 
 	return out
@@ -101,6 +101,7 @@ func within(inner, outer []*html.Node) bool {
 	set := make(map[*html.Node]bool, len(outer))
 	for outerIndex := range outer {
 		n := outer[outerIndex]
+
 		set[n] = true
 	}
 
@@ -129,7 +130,7 @@ type group struct {
 // siblingGroups are the element children of n that repeat: by tag and a
 // class all of them share (else by tag alone).
 func siblingGroups(n *html.Node) []group {
-	byTag := map[string][]*html.Node{}
+	byTag := make(map[string][]*html.Node)
 
 	var tags []string
 
@@ -150,17 +151,19 @@ func siblingGroups(n *html.Node) []group {
 	for tagIndex := range tags {
 		tag := tags[tagIndex]
 		nodes := byTag[tag]
+
 		if len(nodes) < 3 || tag == "option" || tag == "br" || tag == "img" || tag == "meta" ||
 			tag == "link" {
 			continue
 		}
 
 		// The class token most of them share.
-		count := map[string]int{}
+		count := make(map[string]int)
 
 		for nodeIndex2 := range nodes {
 			nd := nodes[nodeIndex2]
 			cls := strings.Fields(htmlquery.SelectAttr(nd, "class"))
+
 			for clIndex := range cls {
 				cl := cls[clIndex]
 				count[cl]++
@@ -269,7 +272,9 @@ func discoverGroup(doc *html.Node, g group) (Candidate, bool) {
 
 	// More items, a title, a link and a date each make it likelier.
 	c.Score = min(c.Items, 60)
+
 	entries := []string{c.TitleXPath, c.URLXPath, c.DateXPath}
+
 	for entryIndex := range entries {
 		p := entries[entryIndex]
 		if p != "" {
@@ -340,7 +345,15 @@ func inPageChrome(n *html.Node) bool {
 			return true
 		}
 
-		toks := strings.Fields(strings.ToLower(logger.JoinStrings(htmlquery.SelectAttr(p, "class"), " ", htmlquery.SelectAttr(p, "id"))))
+		toks := strings.Fields(
+			strings.ToLower(
+				logger.JoinStrings(
+					htmlquery.SelectAttr(p, "class"),
+					" ",
+					htmlquery.SelectAttr(p, "id"),
+				),
+			),
+		)
 		for tokIndex := range toks {
 			tok := toks[tokIndex]
 			if tok == "nav" || strings.HasPrefix(tok, "nav-") || strings.HasPrefix(tok, "nav_") {
@@ -370,12 +383,13 @@ func inPageChrome(n *html.Node) bool {
 // host and first path segment, and whether most links go deeper than one
 // segment (a detail page, not a section).
 func linkPattern(items []*html.Node, urlXPath string) (float64, bool) {
-	count := map[string]int{}
+	count := make(map[string]int)
 	deep, n := 0, 0
 
 	for itemIndex := range items {
 		it := items[itemIndex]
 		u := read(it, urlXPath, "href")
+
 		if u == "" {
 			continue
 		}
@@ -454,6 +468,7 @@ func parentXPath(doc *html.Node, p *html.Node, step string) string {
 	for clIndex := range cls {
 		cl := cls[clIndex]
 		xp := logger.JoinStrings("//", p.Data, "[", classTest(cl), "]/", step)
+
 		if n := len(htmlquery.Find(doc, xp)); n > 0 && (bestN < 0 || n < bestN) {
 			best, bestN = xp, n
 		}
@@ -463,7 +478,11 @@ func parentXPath(doc *html.Node, p *html.Node, step string) string {
 }
 
 func classTest(class string) string {
-	return logger.JoinStrings("contains(concat(' ', normalize-space(@class), ' '), ' ", class, " ')")
+	return logger.JoinStrings(
+		"contains(concat(' ', normalize-space(@class), ' '), ' ",
+		class,
+		" ')",
+	)
 }
 
 // titleNode is an item's title: a heading, an element with title or name
@@ -515,6 +534,7 @@ func dateNode(n *html.Node) *html.Node {
 	for reIndex := range res {
 		re := res[reIndex]
 		items := htmlquery.Find(n, ".//*[not(*)]")
+
 		for itemIndex := range items {
 			e := items[itemIndex]
 			if re.MatchString(text(e)) {
@@ -590,7 +610,9 @@ func positionalPath(root, n *html.Node) string {
 			}
 		}
 
-		steps = append([]string{logger.JoinStrings(cur.Data, "[", strconv.Itoa(pos), "]")}, steps...)
+		steps = append(
+			[]string{logger.JoinStrings(cur.Data, "[", strconv.Itoa(pos), "]")},
+			steps...)
 
 		if cur.Parent == nil {
 			return ""

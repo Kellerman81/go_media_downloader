@@ -69,7 +69,7 @@ func (p *Provider) DownloadStates(
 			s.State, s.Message = apiexternal_v2.DownloadFailed, message
 		}
 
-		out[apiexternal_v2.NormalizeDownloadID(hash)] = s
+		apiexternal_v2.PutState(out, hash, s)
 	}
 
 	return out, nil

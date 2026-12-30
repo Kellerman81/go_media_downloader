@@ -23,7 +23,11 @@ func haveLists(c *gin.Context, kind string) []string {
 	acc := accessOf(c)
 
 	if name := strings.TrimSpace(c.PostForm("have_list")); name != "" {
-		cfgp, listid := findCfgpAndListID(name, logger.JoinStrings(kind, "_"), mediaEntriesForKind(kind))
+		cfgp, listid := findCfgpAndListID(
+			name,
+			logger.JoinStrings(kind, "_"),
+			mediaEntriesForKind(kind),
+		)
 		if cfgp != nil && listid >= 0 && acc.wholeGroup(cfgp.NamePrefix) {
 			lists := make([]string, len(cfgp.Lists))
 			for listIndex := range cfgp.Lists {
@@ -143,6 +147,7 @@ func haveBook(lists []string, b *apiexternal_v2.BookSearchResult) bool {
 
 func storedBook(b *apiexternal_v2.BookSearchResult) uint {
 	cond, args := bookResultMatch(b)
+
 	return database.Getdatarow[uint](false, logger.JoinStrings(
 		"SELECT d.id FROM dbbooks d WHERE ",
 		cond,
@@ -206,7 +211,9 @@ func metaAddButton(have bool, class string, nodes ...gomponents.Node) gomponents
 
 		return html.Button(
 			html.Type("button"),
-			html.Class(logger.JoinStrings(logger.JoinStringsSep(keep, " "), " btn-outline-secondary")),
+			html.Class(
+				logger.JoinStrings(logger.JoinStringsSep(keep, " "), " btn-outline-secondary"),
+			),
 			html.Disabled(),
 			html.Title(t("Already in a list of this media group")),
 			html.I(

@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"io"
 	"net/http"
 	"net/url"
@@ -17,6 +16,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // APIURL is ScreenScraper's API (tests replace it).
@@ -124,7 +125,8 @@ func Lookup(
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, err
+		// The URL carries the developer and account passwords.
+		return nil, logger.RedactURLError(err)
 	}
 	defer resp.Body.Close()
 
@@ -133,7 +135,7 @@ func Lookup(
 	switch {
 	case resp.StatusCode == http.StatusNotFound:
 		return nil, ErrNotFound
-	case resp.StatusCode == 429 || resp.StatusCode == 430 || resp.StatusCode == 431:
+	case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == 430 || resp.StatusCode == http.StatusRequestHeaderFieldsTooLarge:
 		return nil, ErrQuota
 	case resp.StatusCode != http.StatusOK:
 		return nil, fmt.Errorf(
@@ -166,6 +168,7 @@ func Lookup(
 
 	best := len(regionOrder) + 1
 	items := j.Noms
+
 	for itemIndex := range items {
 		n := items[itemIndex]
 		if r := regionRank(n.Region); r < best {
@@ -177,6 +180,7 @@ func Lookup(
 	kinds := []string{"box-2D", "sstitle", "ss"}
 	for kindIndex := range kinds {
 		kind := kinds[kindIndex]
+
 		best = len(regionOrder) + 1
 
 		values := j.Medias
@@ -208,7 +212,8 @@ func Fetch(ctx context.Context, mediaURL string) ([]byte, error) {
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, err
+		// The URL carries the developer and account passwords.
+		return nil, logger.RedactURLError(err)
 	}
 	defer resp.Body.Close()
 
@@ -290,14 +295,15 @@ func CheckCredentials(ctx context.Context, cred Credentials) error {
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return err
+		// The URL carries the developer and account passwords.
+		return logger.RedactURLError(err)
 	}
 	defer resp.Body.Close()
 
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
 
 	switch {
-	case resp.StatusCode == 429 || resp.StatusCode == 430 || resp.StatusCode == 431:
+	case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == 430 || resp.StatusCode == http.StatusRequestHeaderFieldsTooLarge:
 		return ErrQuota
 	case resp.StatusCode != http.StatusOK:
 		return fmt.Errorf("screenscraper: HTTP %d: %s", resp.StatusCode,

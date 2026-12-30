@@ -98,6 +98,7 @@ func twoFactorSetupNeeded(acc *userAccess) bool {
 		if !acc.Admin() {
 			return false
 		}
+
 	default:
 		return false
 	}
@@ -123,7 +124,10 @@ func twoFactorGate(c *gin.Context, path string) bool {
 	if c.Request.Method == http.MethodGet && strings.Contains(c.GetHeader("Accept"), "text/html") {
 		c.Redirect(http.StatusFound, "/account?need2fa=1#acc-security")
 	} else {
-		c.JSON(http.StatusForbidden, gin.H{"error": t("Set up a second login factor first (My Account → Security).")})
+		c.JSON(
+			http.StatusForbidden,
+			gin.H{"error": t("Set up a second login factor first (My Account → Security).")},
+		)
 	}
 
 	c.Abort()
@@ -138,6 +142,7 @@ func startTwoFactorLogin(c *gin.Context, acc *userAccess, userID uint, remember,
 	now := time.Now()
 
 	twoFactorLogins.Lock()
+
 	for k, l := range twoFactorLogins.m {
 		if now.After(l.expires) {
 			delete(twoFactorLogins.m, k)
@@ -151,7 +156,15 @@ func startTwoFactorLogin(c *gin.Context, acc *userAccess, userID uint, remember,
 	twoFactorLogins.Unlock()
 
 	c.SetSameSite(http.SameSiteStrictMode)
-	c.SetCookie(twoFactorCookie, token, int(twoFactorLife.Seconds()), "/login", "", requestIsHTTPS(c), true)
+	c.SetCookie(
+		twoFactorCookie,
+		token,
+		int(twoFactorLife.Seconds()),
+		"/login",
+		"",
+		requestIsHTTPS(c),
+		true,
+	)
 	c.Redirect(http.StatusFound, "/login/2fa")
 }
 
@@ -236,17 +249,33 @@ func HandleLoginTwoFactor(c *gin.Context) {
 	codes := second.TOTPSecret != "" || len(second.Recovery()) > 0
 
 	body := []gomponents.Node{
-		html.H1(html.Class("h4 mb-3"), html.I(html.Class("fa-solid fa-shield-halved me-2")), gomponents.Text(t("Two-factor login"))),
-		gomponents.If(c.Query("error") == "1", gomponents.Raw(renderAlert(t("The code is wrong or was used already."), "danger"))),
+		html.H1(
+			html.Class("h4 mb-3"),
+			html.I(html.Class("fa-solid fa-shield-halved me-2")),
+			gomponents.Text(t("Two-factor login")),
+		),
+		gomponents.If(
+			c.Query("error") == "1",
+			gomponents.Raw(renderAlert(t("The code is wrong or was used already."), "danger")),
+		),
 		html.Div(html.ID("tfError"), html.Class("alert alert-danger d-none")),
 	}
 
 	if passkeys {
-		body = append(body,
-			html.P(html.Class("text-muted"), gomponents.Text(t("Confirm the login with your passkey."))),
+		body = append(
+			body,
+			html.P(
+				html.Class("text-muted"),
+				gomponents.Text(t("Confirm the login with your passkey.")),
+			),
 			html.Button(
-				html.Type("button"), html.ID("tfPasskey"), html.Class("btn btn-primary w-100 mb-3"),
-				html.I(html.Class("fa-solid fa-fingerprint me-2")), gomponents.Text(t("Use a passkey")),
+				html.Type("button"),
+				html.ID("tfPasskey"),
+				html.Class("btn btn-primary w-100 mb-3"),
+				html.I(
+					html.Class("fa-solid fa-fingerprint me-2"),
+				),
+				gomponents.Text(t("Use a passkey")),
 			),
 		)
 	}
@@ -260,26 +289,55 @@ func HandleLoginTwoFactor(c *gin.Context) {
 		body = append(body,
 			html.P(html.Class("text-muted"), gomponents.Text(hint)),
 			html.Form(
-				html.Method("post"), html.Action("/login/2fa"),
-				html.Div(html.Class("mb-3"),
-					html.Label(html.Class("form-label"), html.For("tfCode"), gomponents.Text(t("Code"))),
+				html.Method("post"),
+				html.Action("/login/2fa"),
+				html.Div(
+					html.Class("mb-3"),
+					html.Label(
+						html.Class("form-label"),
+						html.For("tfCode"),
+						gomponents.Text(t("Code")),
+					),
 					html.Input(
-						html.Class("form-control form-control-lg text-center"), html.ID("tfCode"), html.Name("code"),
-						html.Required(), html.MaxLength("20"), gomponents.Attr("autocomplete", "one-time-code"),
-						gomponents.Attr("autocapitalize", "off"), gomponents.Attr("spellcheck", "false"),
+						html.Class(
+							"form-control form-control-lg text-center",
+						),
+						html.ID("tfCode"),
+						html.Name("code"),
+						html.Required(),
+						html.MaxLength("20"),
+						gomponents.Attr("autocomplete", "one-time-code"),
+						gomponents.Attr(
+							"autocapitalize",
+							"off",
+						),
+						gomponents.Attr("spellcheck", "false"),
 						gomponents.If(!passkeys, html.AutoFocus()),
 					),
 				),
-				html.Button(html.Type("submit"), html.Class("btn btn-primary"), gomponents.Text(t("Verify"))),
+				html.Button(
+					html.Type("submit"),
+					html.Class("btn btn-primary"),
+					gomponents.Text(t("Verify")),
+				),
 			),
 		)
 	}
 
-	body = append(body,
-		html.P(html.Class("mt-3 mb-0"), html.A(html.Href("/login"), gomponents.Text(t("Back to the login")))),
+	body = append(
+		body,
+		html.P(
+			html.Class("mt-3 mb-0"),
+			html.A(html.Href("/login"), gomponents.Text(t("Back to the login"))),
+		),
 		gomponents.If(passkeys, html.Script(gomponents.Raw(logger.JoinStrings(
-			"var tfNoPasskey = ", jsString(t("This browser can't use passkeys here (they need HTTPS).")),
-			", tfFailed = ", jsString(t("The passkey wasn't accepted.")), ";\n", passkeyJS, twoFactorLoginJS,
+			"var tfNoPasskey = ",
+			jsString(t("This browser can't use passkeys here (they need HTTPS).")),
+			", tfFailed = ",
+			jsString(t("The passkey wasn't accepted.")),
+			";\n",
+			passkeyJS,
+			twoFactorLoginJS,
 		)))),
 	)
 
@@ -353,6 +411,7 @@ func HandleLoginPasskeyOptions(c *gin.Context) {
 	}
 
 	l.challenge = twofactor.NewChallenge()
+
 	rpID, _ := passkeyRP(c)
 
 	c.JSON(http.StatusOK, gin.H{
@@ -398,18 +457,25 @@ func HandleLoginPasskey(c *gin.Context) {
 	}
 
 	var a passkeyAnswer
-	if err := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)).Decode(&a); err != nil || l.challenge == nil {
+
+	if err := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)).
+		Decode(&a); err != nil ||
+		l.challenge == nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": t("The passkey wasn't accepted.")})
 
 		return
 	}
 
 	challenge := l.challenge
+
 	l.challenge = nil
 
 	if !usePasskey(c, &l.userID, challenge, &a) {
 		ended := twoFactorFailed(c, token, l)
-		c.JSON(http.StatusUnauthorized, gin.H{"error": t("The passkey wasn't accepted."), "restart": ended})
+		c.JSON(
+			http.StatusUnauthorized,
+			gin.H{"error": t("The passkey wasn't accepted."), "restart": ended},
+		)
 
 		return
 	}
@@ -430,11 +496,26 @@ func usePasskey(c *gin.Context, userID *uint, challenge []byte, a *passkeyAnswer
 			continue
 		}
 
-		count, err := twofactor.VerifyLogin(rpID, origin, challenge,
-			&twofactor.Passkey{ID: a.decode(k.CredentialID), PublicKey: k.PublicKey, Alg: k.Alg, SignCount: k.SignCount},
-			a.decode(a.ClientDataJSON), a.decode(a.AuthenticatorData), a.decode(a.Signature))
+		count, err := twofactor.VerifyLogin(
+			rpID,
+			origin,
+			challenge,
+			&twofactor.Passkey{
+				ID:        a.decode(k.CredentialID),
+				PublicKey: k.PublicKey,
+				Alg:       k.Alg,
+				SignCount: k.SignCount,
+			},
+			a.decode(a.ClientDataJSON),
+			a.decode(a.AuthenticatorData),
+			a.decode(a.Signature),
+		)
 		if err != nil {
-			logger.Logtype("warn", 0).Err(err).Uint("user", *userID).Str("origin", origin).Msg("passkey login")
+			logger.Logtype("warn", 0).
+				Err(err).
+				Uint("user", *userID).
+				Str("origin", origin).
+				Msg("passkey login")
 
 			return false
 		}
@@ -506,7 +587,10 @@ func HandleAccountTOTPStart(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"secret": secret,
 		"uri":    uri,
-		"qr":     logger.JoinStrings("data:image/png;base64,", base64.StdEncoding.EncodeToString(code.PNG())),
+		"qr": logger.JoinStrings(
+			"data:image/png;base64,",
+			base64.StdEncoding.EncodeToString(code.PNG()),
+		),
 	})
 }
 
@@ -519,7 +603,14 @@ func HandleAccountTOTPConfirm(c *gin.Context) {
 
 	step, ok := twofactor.Verify(secret, c.PostForm("code"), time.Now(), 0)
 	if id == 0 || len(secret) < 16 || !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": t("The code is wrong. Check the time of your phone and try the next code.")})
+		c.JSON(
+			http.StatusBadRequest,
+			gin.H{
+				"error": t(
+					"The code is wrong. Check the time of your phone and try the next code.",
+				),
+			},
+		)
 
 		return
 	}
@@ -535,6 +626,7 @@ func HandleAccountTOTPConfirm(c *gin.Context) {
 	_ = database.SetUserTOTPStep(&id, &step)
 
 	var codes []string
+
 	if first || len(database.GetUserTwoFactor(&id).Recovery()) == 0 {
 		codes, _ = newRecoveryCodes(&id)
 	}
@@ -570,7 +662,10 @@ func HandleAccountRecoveryCodes(c *gin.Context) {
 	}
 
 	if !database.HasTwoFactor(&id) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": t("Set up an authenticator app or a passkey first.")})
+		c.JSON(
+			http.StatusBadRequest,
+			gin.H{"error": t("Set up an authenticator app or a passkey first.")},
+		)
 
 		return
 	}
@@ -610,7 +705,11 @@ func HandleAccountPasskeyOptions(c *gin.Context) {
 	ch := twofactor.NewChallenge()
 
 	passkeyRegistrations.Lock()
-	passkeyRegistrations.m[id] = passkeyChallenge{challenge: ch, expires: time.Now().Add(twoFactorLife)}
+
+	passkeyRegistrations.m[id] = passkeyChallenge{
+		challenge: ch,
+		expires:   time.Now().Add(twoFactorLife),
+	}
 	passkeyRegistrations.Unlock()
 
 	keys := database.UserPasskeys(&id)
@@ -627,7 +726,9 @@ func HandleAccountPasskeyOptions(c *gin.Context) {
 		"challenge": twofactor.B64.EncodeToString(ch),
 		"rp":        gin.H{"name": twoFactorIssuer, "id": rpID},
 		"user": gin.H{
-			"id":          twofactor.B64.EncodeToString([]byte(logger.JoinStrings("gmd-", strconv.FormatUint(uint64(id), 10)))),
+			"id": twofactor.B64.EncodeToString(
+				[]byte(logger.JoinStrings("gmd-", strconv.FormatUint(uint64(id), 10))),
+			),
 			"name":        name,
 			"displayName": name,
 		},
@@ -637,10 +738,13 @@ func HandleAccountPasskeyOptions(c *gin.Context) {
 			{"type": "public-key", "alg": twofactor.AlgRS256},
 			{"type": "public-key", "alg": twofactor.AlgPS256},
 		},
-		"excludeCredentials":     exclude,
-		"authenticatorSelection": gin.H{"residentKey": "preferred", "userVerification": "preferred"},
-		"attestation":            "none",
-		"timeout":                60000,
+		"excludeCredentials": exclude,
+		"authenticatorSelection": gin.H{
+			"residentKey":      "preferred",
+			"userVerification": "preferred",
+		},
+		"attestation": "none",
+		"timeout":     60000,
 	})
 }
 
@@ -649,11 +753,13 @@ func HandleAccountPasskeyAdd(c *gin.Context) {
 	id := accountUserID(c)
 
 	passkeyRegistrations.Lock()
+
 	reg, ok := passkeyRegistrations.m[id]
 	delete(passkeyRegistrations.m, id)
 	passkeyRegistrations.Unlock()
 
 	var a passkeyAnswer
+
 	if id == 0 || !ok || time.Now().After(reg.expires) ||
 		json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)).Decode(&a) != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": t("The passkey wasn't accepted.")})
@@ -666,7 +772,11 @@ func HandleAccountPasskeyAdd(c *gin.Context) {
 	p, err := twofactor.VerifyRegistration(rpID, origin, reg.challenge, a.decode(a.ClientDataJSON),
 		a.decode(a.AuthenticatorData), a.decode(a.ID), a.decode(a.PublicKey), a.Alg)
 	if err != nil {
-		logger.Logtype("warn", 0).Err(err).Uint("user", id).Str("origin", origin).Msg("passkey registration")
+		logger.Logtype("warn", 0).
+			Err(err).
+			Uint("user", id).
+			Str("origin", origin).
+			Msg("passkey registration")
 		c.JSON(http.StatusBadRequest, gin.H{"error": t("The passkey wasn't accepted.")})
 
 		return
@@ -679,6 +789,7 @@ func HandleAccountPasskeyAdd(c *gin.Context) {
 	}
 
 	name = string([]rune(name)[:min(len([]rune(name)), 60)])
+
 	first := !database.HasTwoFactor(&id)
 
 	if err := database.AddUserPasskey(&database.UserPasskey{
@@ -691,6 +802,7 @@ func HandleAccountPasskeyAdd(c *gin.Context) {
 	}
 
 	var codes []string
+
 	if first || len(database.GetUserTwoFactor(&id).Recovery()) == 0 {
 		codes, _ = newRecoveryCodes(&id)
 	}
@@ -736,8 +848,20 @@ func HandleUserTwoFactorReset(c *gin.Context) {
 		return
 	}
 
-	logger.Logtype("info", 0).Str("user", u.Username).Str("by", accessOf(c).Name).Msg("two-factor login reset")
-	usersReply(c, nil, logger.JoinStrings("Two-factor login of ", u.Username, " removed: it signs in with the password alone."), "success")
+	logger.Logtype("info", 0).
+		Str("user", u.Username).
+		Str("by", accessOf(c).Name).
+		Msg("two-factor login reset")
+	usersReply(
+		c,
+		nil,
+		logger.JoinStrings(
+			"Two-factor login of ",
+			u.Username,
+			" removed: it signs in with the password alone.",
+		),
+		"success",
+	)
 }
 
 // renderAccountSecurity is the Security tab of My Account: the
@@ -753,28 +877,60 @@ func renderAccountSecurity(c *gin.Context) gomponents.Node {
 	left := len(second.Recovery())
 	on := second.TOTPSecret != "" || len(keys) > 0
 
-	status := renderAlert(t("Two-factor login is off: your password alone signs you in."), "secondary")
+	status := renderAlert(
+		t("Two-factor login is off: your password alone signs you in."),
+		"secondary",
+	)
 	if on {
-		status = renderAlert(t("Two-factor login is on: after the password you confirm with your authenticator app or a passkey."), "success")
+		status = renderAlert(
+			t(
+				"Two-factor login is on: after the password you confirm with your authenticator app or a passkey.",
+			),
+			"success",
+		)
 	} else if c.Query("need2fa") == "1" || twoFactorSetupNeeded(accessOf(c)) {
-		status = renderAlert(t("This server requires a second login factor: set up an authenticator app or a passkey to continue."), "warning")
+		status = renderAlert(
+			t(
+				"This server requires a second login factor: set up an authenticator app or a passkey to continue.",
+			),
+			"warning",
+		)
 	}
 
 	keyRows := make([]gomponents.Node, 0, len(keys))
 	for i := range keys {
 		k := &keys[i]
+
 		keyRows = append(keyRows, html.Li(
 			html.Class("list-group-item d-flex align-items-center gap-2"),
 			html.I(html.Class("fa-solid fa-fingerprint text-muted")),
 			html.Div(
 				html.Class("flex-grow-1"),
 				html.Div(gomponents.Text(k.Name)),
-				html.Div(html.Class("small text-muted"), gomponents.Text(tf("Added %s · last used %s", shortTime(k.CreatedAt), orDash(shortTime(k.LastUsed))))),
+				html.Div(
+					html.Class("small text-muted"),
+					gomponents.Text(
+						tf(
+							"Added %s · last used %s",
+							shortTime(k.CreatedAt),
+							orDash(shortTime(k.LastUsed)),
+						),
+					),
+				),
 			),
 			html.Button(
-				html.Type("button"), html.Class("btn btn-sm btn-outline-danger"),
-				gomponents.Attr("onclick", logger.JoinStrings("tfPasskeyDelete(", strconv.FormatUint(uint64(k.ID), 10), ")")),
-				html.I(html.Class("fa-solid fa-trash me-1")), gomponents.Text(t("Remove")),
+				html.Type("button"),
+				html.Class("btn btn-sm btn-outline-danger"),
+				gomponents.Attr(
+					"onclick",
+					logger.JoinStrings(
+						"tfPasskeyDelete(",
+						strconv.FormatUint(uint64(k.ID), 10),
+						")",
+					),
+				),
+				html.I(html.Class("fa-solid fa-trash me-1")),
+				gomponents.Text(t("Remove")),
 			),
 		))
 	}
@@ -782,15 +938,29 @@ func renderAccountSecurity(c *gin.Context) gomponents.Node {
 	app := html.Div(
 		html.ID("tfAppSetup"),
 		html.Button(
-			html.Type("button"), html.Class("btn btn-primary"), gomponents.Attr("onclick", "tfAppStart()"),
-			html.I(html.Class("fa-solid fa-mobile-screen me-1")), gomponents.Text(t("Set up an authenticator app")),
+			html.Type(
+				"button",
+			),
+			html.Class("btn btn-primary"),
+			gomponents.Attr("onclick", "tfAppStart()"),
+			html.I(
+				html.Class("fa-solid fa-mobile-screen me-1"),
+			),
+			gomponents.Text(t("Set up an authenticator app")),
 		),
 	)
 	if second.TOTPSecret != "" {
 		app = html.Div(
-			html.P(html.I(html.Class("fa-solid fa-circle-check text-success me-1")), gomponents.Text(t("Your authenticator app is set up."))),
+			html.P(
+				html.I(html.Class("fa-solid fa-circle-check text-success me-1")),
+				gomponents.Text(t("Your authenticator app is set up.")),
+			),
 			html.Button(
-				html.Type("button"), html.Class("btn btn-outline-danger"), gomponents.Attr("onclick", "tfAppDisable()"),
+				html.Type(
+					"button",
+				),
+				html.Class("btn btn-outline-danger"),
+				gomponents.Attr("onclick", "tfAppDisable()"),
 				gomponents.Text(t("Turn the authenticator app off")),
 			),
 		)
@@ -799,33 +969,98 @@ func renderAccountSecurity(c *gin.Context) gomponents.Node {
 	return html.Div(
 		gomponents.Raw(status),
 		html.Div(html.ID("tfCodes")),
-		html.Div(html.Class("card mb-3"), html.Div(html.Class("card-body"),
-			html.H5(html.Class("card-title"), html.I(html.Class("fa-solid fa-mobile-screen me-2")), gomponents.Text(t("Authenticator app"))),
-			html.P(html.Class("text-muted small"), gomponents.Text(t("An app such as Aegis, Google Authenticator, Microsoft Authenticator or 1Password shows a new six-digit code every 30 seconds; the login asks for it after the password."))),
+		html.Div(html.Class("card mb-3"), html.Div(
+			html.Class("card-body"),
+			html.H5(
+				html.Class("card-title"),
+				html.I(html.Class("fa-solid fa-mobile-screen me-2")),
+				gomponents.Text(t("Authenticator app")),
+			),
+			html.P(
+				html.Class("text-muted small"),
+				gomponents.Text(
+					t(
+						"An app such as Aegis, Google Authenticator, Microsoft Authenticator or 1Password shows a new six-digit code every 30 seconds; the login asks for it after the password.",
+					),
+				),
+			),
 			app,
 		)),
-		html.Div(html.Class("card mb-3"), html.Div(html.Class("card-body"),
-			html.H5(html.Class("card-title"), html.I(html.Class("fa-solid fa-fingerprint me-2")), gomponents.Text(t("Passkeys"))),
-			html.P(html.Class("text-muted small"), gomponents.Text(t("A passkey confirms the login with your fingerprint, face, screen lock or a security key. It works on the address it was added on, over HTTPS."))),
-			gomponents.If(len(keyRows) > 0, html.Ul(html.Class("list-group mb-3"), gomponents.Group(keyRows))),
+		html.Div(html.Class("card mb-3"), html.Div(
+			html.Class("card-body"),
+			html.H5(
+				html.Class("card-title"),
+				html.I(html.Class("fa-solid fa-fingerprint me-2")),
+				gomponents.Text(t("Passkeys")),
+			),
+			html.P(
+				html.Class("text-muted small"),
+				gomponents.Text(
+					t(
+						"A passkey confirms the login with your fingerprint, face, screen lock or a security key. It works on the address it was added on, over HTTPS.",
+					),
+				),
+			),
+			gomponents.If(
+				len(keyRows) > 0,
+				html.Ul(html.Class("list-group mb-3"), gomponents.Group(keyRows)),
+			),
 			html.Div(
-				html.Class("input-group"), html.Style("max-width:28rem"),
-				html.Input(html.Class("form-control"), html.ID("tfPasskeyName"), html.MaxLength("60"),
-					html.Placeholder(t("Name, e.g. phone or laptop")), gomponents.Attr("aria-label", t("Name of the passkey"))),
-				html.Button(html.Type("button"), html.Class("btn btn-primary"), gomponents.Attr("onclick", "tfPasskeyAdd()"),
-					html.I(html.Class("fa-solid fa-plus me-1")), gomponents.Text(t("Add a passkey"))),
+				html.Class("input-group"),
+				html.Style("max-width:28rem"),
+				html.Input(
+					html.Class("form-control"),
+					html.ID("tfPasskeyName"),
+					html.MaxLength("60"),
+					html.Placeholder(
+						t("Name, e.g. phone or laptop"),
+					),
+					gomponents.Attr("aria-label", t("Name of the passkey")),
+				),
+				html.Button(
+					html.Type("button"),
+					html.Class("btn btn-primary"),
+					gomponents.Attr("onclick", "tfPasskeyAdd()"),
+					html.I(
+						html.Class("fa-solid fa-plus me-1"),
+					),
+					gomponents.Text(t("Add a passkey")),
+				),
 			),
 		)),
-		gomponents.If(on, html.Div(html.Class("card mb-3"), html.Div(html.Class("card-body"),
-			html.H5(html.Class("card-title"), html.I(html.Class("fa-solid fa-life-ring me-2")), gomponents.Text(t("Recovery codes"))),
-			html.P(html.Class("text-muted small"), gomponents.Text(t("Each code signs you in once instead of the app or passkey, if you lose them. Keep them somewhere safe."))),
+		gomponents.If(on, html.Div(html.Class("card mb-3"), html.Div(
+			html.Class("card-body"),
+			html.H5(
+				html.Class("card-title"),
+				html.I(html.Class("fa-solid fa-life-ring me-2")),
+				gomponents.Text(t("Recovery codes")),
+			),
+			html.P(
+				html.Class("text-muted small"),
+				gomponents.Text(
+					t(
+						"Each code signs you in once instead of the app or passkey, if you lose them. Keep them somewhere safe.",
+					),
+				),
+			),
 			html.P(gomponents.Text(tf("%d of %d codes left.", left, recoveryCodeKeep))),
-			html.Button(html.Type("button"), html.Class("btn btn-outline-primary"), gomponents.Attr("onclick", "tfNewCodes()"),
-				gomponents.Text(t("Make new recovery codes"))),
+			html.Button(
+				html.Type("button"),
+				html.Class("btn btn-outline-primary"),
+				gomponents.Attr("onclick", "tfNewCodes()"),
+				gomponents.Text(t("Make new recovery codes")),
+			),
 		))),
 		html.Script(gomponents.Raw(logger.JoinStrings(
-			"var tfCsrf = ", jsString(getCSRFToken(c)), ", tfNoPasskey = ", jsString(t("This browser can't use passkeys here (they need HTTPS).")),
-			", tfFailed = ", jsString(t("The passkey wasn't accepted.")), ";\n", passkeyJS, twoFactorAccountJS,
+			"var tfCsrf = ",
+			jsString(getCSRFToken(c)),
+			", tfNoPasskey = ",
+			jsString(t("This browser can't use passkeys here (they need HTTPS).")),
+			", tfFailed = ",
+			jsString(t("The passkey wasn't accepted.")),
+			";\n",
+			passkeyJS,
+			twoFactorAccountJS,
 		))),
 	)
 }

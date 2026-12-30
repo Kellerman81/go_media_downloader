@@ -10,10 +10,11 @@ import (
 	"os"
 	"os/exec"
 	"strconv"
-
+	"strings"
 	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
+	"github.com/bogem/id3v2/v2"
 	"github.com/mewkiz/flac/meta"
 )
 
@@ -57,7 +58,46 @@ func (h *FLACHandler) ReadTags(filepath string) (*AudioTags, error) {
 // Use this only when cover art is needed (e.g. ReadCoverData); prefer ReadTags
 // for metadata-only access since loading cover art is expensive.
 func (h *FLACHandler) ReadTagsWithCover(filepath string) (*AudioTags, error) {
-	return h.readTags(filepath, true)
+	tags, err := h.readTags(filepath, true)
+	if err == nil && len(tags.CoverData) == 0 {
+		// Some rippers put the cover only into an ID3v2 tag in front of
+		// the stream (players and ffprobe read it there).
+		tags.CoverData, tags.CoverMIME = id3v2Cover(filepath)
+	}
+
+	return tags, err
+}
+
+// id3v2Cover is the picture (APIC) of an ID3v2 tag at the start of a file
+// that isn't an MP3: nil without one.
+func id3v2Cover(path string) ([]byte, string) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, ""
+	}
+
+	var hdr [3]byte
+
+	_, err = io.ReadFull(file, hdr[:])
+	file.Close()
+
+	if err != nil || string(hdr[:]) != "ID3" {
+		return nil, ""
+	}
+
+	tag, err := id3v2.Open(path, id3v2.Options{Parse: true, ParseFrames: []string{"APIC"}})
+	if err != nil {
+		return nil, ""
+	}
+	defer tag.Close()
+
+	if pictures := tag.GetFrames("APIC"); len(pictures) > 0 {
+		if pic, ok := pictures[0].(id3v2.PictureFrame); ok {
+			return pic.Picture, pic.MimeType
+		}
+	}
+
+	return nil, ""
 }
 
 func (h *FLACHandler) readTags(filepath string, withCover bool) (*AudioTags, error) {
@@ -275,7 +315,7 @@ func (h *FLACHandler) WriteTags(ctx context.Context, filepath string, tags *Audi
 	if err := cmd.Run(); err != nil {
 		return &ErrWriteFailed{
 			Path:   filepath,
-			Reason: fmt.Sprintf("failed to write tags: %s", stderr.String()),
+			Reason: logger.JoinStrings("metaflac: ", err.Error(), " ", strings.TrimSpace(stderr.String())),
 		}
 	}
 
@@ -388,6 +428,7 @@ func (*FLACHandler) buildTagArgs(tags *AudioTags) []string {
 		items := vorbisFields[vorbisFieldIndex].keys
 		for itemIndex := range items {
 			k := items[itemIndex]
+
 			args = append(args, logger.JoinStrings("--remove-tag=", k))
 		}
 	}

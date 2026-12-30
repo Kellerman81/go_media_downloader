@@ -115,11 +115,9 @@ func Find(name string) *config.SiteConfig {
 	return nil
 }
 
-var groupPrefix = map[string]string{"movie": "movie_", "series": "serie_", "music": "music_", "audiobook": "audiobook_"}
-
 // Group is the site's media group and its first import folder.
 func Group(s *config.SiteConfig) (*config.MediaTypeConfig, string, error) {
-	cfgp := config.GetSettingsMedia(logger.JoinStrings(groupPrefix[s.MediaType], s.MediaGroup))
+	cfgp := config.GetSettingsMedia(logger.JoinStrings(config.SiteGroupPrefix[s.MediaType], s.MediaGroup))
 	if cfgp == nil {
 		return nil, "", ErrNoGroup
 	}
@@ -147,6 +145,7 @@ func run(ctx context.Context, s *config.SiteConfig, args []string, target string
 	progress := progressFunc(ctx)
 
 	all := make([]string, 0, len(args)+len(s.Args)+len(progressArgs)+11)
+
 	all = append(all, "--ignore-config", "--no-warnings")
 
 	if progress != nil {
@@ -180,6 +179,7 @@ func run(ctx context.Context, s *config.SiteConfig, args []string, target string
 	out := stdout.Bytes()
 	if pw != nil {
 		pw.flush()
+
 		out = pw.out.Bytes()
 	}
 
@@ -215,7 +215,12 @@ func loginArgs(s *config.SiteConfig) []string {
 }
 
 // videoCodecSort are yt-dlp's -S names of the video_codec choices.
-var videoCodecSort = map[string]string{"h264": "vcodec:h264", "h265": "vcodec:h265", "vp9": "vcodec:vp9", "av1": "vcodec:av01"}
+var videoCodecSort = map[string]string{
+	"h264": "vcodec:h264",
+	"h265": "vcodec:h265",
+	"vp9":  "vcodec:vp9",
+	"av1":  "vcodec:av01",
+}
 
 // videoArgs are the format, sound track, file type and subtitle arguments
 // of a video download.
@@ -240,6 +245,7 @@ func videoArgs(s *config.SiteConfig) []string {
 	}
 
 	var args []string
+
 	if len(sorts) > 0 {
 		args = append(args, "-S", logger.JoinStringsSep(sorts, ","))
 	}
@@ -252,18 +258,36 @@ func videoArgs(s *config.SiteConfig) []string {
 		format = languagesFormat(s.AudioLanguages)
 
 		args = append(args, "--audio-multistreams")
+
 	case s.AudioTracks == "language" && len(s.AudioLanguages) > 0:
 		alts := make([]string, 0, len(s.AudioLanguages)+1)
 		for i := range s.AudioLanguages {
-			alts = append(alts, logger.JoinStrings("bv*+ba[language^=", strings.TrimSpace(s.AudioLanguages[i]), "]"))
+			alts = append(
+				alts,
+				logger.JoinStrings(
+					"bv*+ba[language^=",
+					strings.TrimSpace(s.AudioLanguages[i]),
+					"]",
+				),
+			)
 		}
 
 		format = logger.JoinStrings(logger.JoinStringsSep(alts, "/"), "/bv*+ba/b")
+
 	default:
 		format = "bv*+ba/b"
 	}
 
-	args = append(args, "-f", format, "--merge-output-format", container, "--remux-video", container, "--embed-metadata")
+	args = append(
+		args,
+		"-f",
+		format,
+		"--merge-output-format",
+		container,
+		"--remux-video",
+		container,
+		"--embed-metadata",
+	)
 
 	switch s.Subtitles {
 	case "none":
@@ -276,8 +300,15 @@ func videoArgs(s *config.SiteConfig) []string {
 		}
 
 		if len(langs) > 0 {
-			args = append(args, "--write-subs", "--embed-subs", "--sub-langs", logger.JoinStringsSep(langs, ","))
+			args = append(
+				args,
+				"--write-subs",
+				"--embed-subs",
+				"--sub-langs",
+				logger.JoinStringsSep(langs, ","),
+			)
 		}
+
 	default:
 		args = append(args, "--write-subs", "--embed-subs", "--sub-langs", "all,-live_chat")
 	}
@@ -360,7 +391,12 @@ func audioArgs(s *config.SiteConfig) []string {
 		args = append(args, "--audio-quality", s.AudioQuality)
 	}
 
-	return append(args, "--embed-metadata", "--postprocessor-args", "Metadata+ffmpeg_o:-metadata:s:a language=und")
+	return append(
+		args,
+		"--embed-metadata",
+		"--postprocessor-args",
+		"Metadata+ffmpeg_o:-metadata:s:a language=und",
+	)
 }
 
 // fill puts values into a template; in a URL they are query-escaped.
@@ -379,6 +415,21 @@ func fill(tmpl string, values map[string]string) string {
 	return strings.NewReplacer(pairs...).Replace(tmpl)
 }
 
+type searchListEntriesThumbnails struct {
+	URL string `json:"url"`
+}
+
+type searchListEntries struct {
+	URL        string                        `json:"url"`
+	WebpageURL string                        `json:"webpage_url"`
+	Title      string                        `json:"title"`
+	Channel    string                        `json:"channel"`
+	Uploader   string                        `json:"uploader"`
+	Duration   float64                       `json:"duration"`
+	Thumbnail  string                        `json:"thumbnail"`
+	Thumbnails []searchListEntriesThumbnails `json:"thumbnails"`
+}
+
 // Search lists what the site (or its catalog) has for the query.
 func Search(ctx context.Context, s *config.SiteConfig, query string, limit int) ([]Result, error) {
 	query = strings.TrimSpace(query)
@@ -390,24 +441,18 @@ func Search(ctx context.Context, s *config.SiteConfig, query string, limit int) 
 		return searchCatalog(ctx, s, query, limit)
 	}
 
-	out, err := run(ctx, s, []string{"--flat-playlist", "-J"}, fill(s.SearchURL, map[string]string{"query": query}))
+	out, err := run(
+		ctx,
+		s,
+		[]string{"--flat-playlist", "-J"},
+		fill(s.SearchURL, map[string]string{"query": query}),
+	)
 	if err != nil {
 		return nil, err
 	}
 
 	var list struct {
-		Entries []struct {
-			URL        string  `json:"url"`
-			WebpageURL string  `json:"webpage_url"`
-			Title      string  `json:"title"`
-			Channel    string  `json:"channel"`
-			Uploader   string  `json:"uploader"`
-			Duration   float64 `json:"duration"`
-			Thumbnail  string  `json:"thumbnail"`
-			Thumbnails []struct {
-				URL string `json:"url"`
-			} `json:"thumbnails"`
-		} `json:"entries"`
+		Entries []searchListEntries `json:"entries"`
 	}
 
 	if err := json.Unmarshal(out, &list); err != nil {
@@ -428,7 +473,16 @@ func Search(ctx context.Context, s *config.SiteConfig, query string, limit int) 
 			thumb = e.Thumbnails[len(e.Thumbnails)-1].URL
 		}
 
-		res = append(res, Result{URL: u, Title: e.Title, By: cmp.Or(e.Channel, e.Uploader), Thumb: thumb, Duration: int(e.Duration)})
+		res = append(
+			res,
+			Result{
+				URL:      u,
+				Title:    e.Title,
+				By:       cmp.Or(e.Channel, e.Uploader),
+				Thumb:    thumb,
+				Duration: int(e.Duration),
+			},
+		)
 		if limit > 0 && len(res) >= limit {
 			break
 		}
@@ -437,7 +491,12 @@ func Search(ctx context.Context, s *config.SiteConfig, query string, limit int) 
 	return res, nil
 }
 
-func searchCatalog(ctx context.Context, s *config.SiteConfig, query string, limit int) ([]Result, error) {
+func searchCatalog(
+	ctx context.Context,
+	s *config.SiteConfig,
+	query string,
+	limit int,
+) ([]Result, error) {
 	var (
 		tracks []apiexternal_v2.TrackSearchResult
 		err    error
@@ -454,7 +513,11 @@ func searchCatalog(ctx context.Context, s *config.SiteConfig, query string, limi
 			return nil, errors.New("set spotify_client_id and spotify_client_secret in [general]")
 		}
 
-		tracks, err = spotifyClient(g.SpotifyClientID, g.SpotifyClientSecret).SearchTracks(ctx, query, limit)
+		tracks, err = spotifyClient(
+			g.SpotifyClientID,
+			g.SpotifyClientSecret,
+		).SearchTracks(ctx, query, limit)
+
 	default:
 		return nil, fmt.Errorf("unknown metadata %q", s.Metadata)
 	}
@@ -467,9 +530,18 @@ func searchCatalog(ctx context.Context, s *config.SiteConfig, query string, limi
 	for i := range tracks {
 		t := &tracks[i]
 		artist := strings.Join(t.Artists, ", ")
+
 		res = append(res, Result{
-			Title: t.Title, By: artist, Artist: artist, Album: t.Album, Year: t.ReleaseYear, Track: t.TrackNumber, Disc: t.DiscNumber,
-			Genre: t.Genre, Thumb: t.CoverURL, Duration: t.DurationMs / 1000,
+			Title:    t.Title,
+			By:       artist,
+			Artist:   artist,
+			Album:    t.Album,
+			Year:     t.ReleaseYear,
+			Track:    t.TrackNumber,
+			Disc:     t.DiscNumber,
+			Genre:    t.Genre,
+			Thumb:    t.CoverURL,
+			Duration: t.DurationMs / 1000,
 		})
 	}
 
@@ -488,7 +560,14 @@ func spotifyClient(id, secret string) *spotify.Provider {
 	defer spotifyCache.Unlock()
 
 	if spotifyCache.p == nil || spotifyCache.id != logger.JoinStrings(id, ":", secret) {
-		spotifyCache.id, spotifyCache.p = logger.JoinStrings(id, ":", secret), spotify.NewProvider(id, secret)
+		spotifyCache.id, spotifyCache.p = logger.JoinStrings(
+			id,
+			":",
+			secret,
+		), spotify.NewProvider(
+			id,
+			secret,
+		)
 	}
 
 	return spotifyCache.p
@@ -533,10 +612,13 @@ func VideoInfo(ctx context.Context, s *config.SiteConfig, u string) (Info, error
 	}
 
 	infoCache.mu.Lock()
+
 	if e, ok := infoCache.list[u]; ok && time.Since(e.at) < time.Hour {
 		infoCache.mu.Unlock()
+
 		return e.info, nil
 	}
+
 	infoCache.mu.Unlock()
 
 	out, err := run(ctx, s, []string{"-J", "--no-playlist"}, u)
@@ -550,6 +632,7 @@ func VideoInfo(ctx context.Context, s *config.SiteConfig, u string) (Info, error
 	}
 
 	infoCache.mu.Lock()
+
 	if infoCache.list == nil || len(infoCache.list) > 2000 {
 		infoCache.list = make(map[string]infoEntry)
 	}
@@ -560,17 +643,19 @@ func VideoInfo(ctx context.Context, s *config.SiteConfig, u string) (Info, error
 	return info, nil
 }
 
+type parseInfoVFormats struct {
+	Language string `json:"language"`
+	Acodec   string `json:"acodec"`
+	Height   int    `json:"height"`
+}
+
 // parseInfo reads yt-dlp's -J answer: the languages of the audio formats
 // (else the video's), the best height.
 func parseInfo(b []byte) (Info, error) {
 	var v struct {
-		Language string `json:"language"`
-		Height   int    `json:"height"`
-		Formats  []struct {
-			Language string `json:"language"`
-			Acodec   string `json:"acodec"`
-			Height   int    `json:"height"`
-		} `json:"formats"`
+		Language string              `json:"language"`
+		Height   int                 `json:"height"`
+		Formats  []parseInfoVFormats `json:"formats"`
 	}
 
 	if err := json.Unmarshal(b, &v); err != nil {
@@ -581,9 +666,11 @@ func parseInfo(b []byte) (Info, error) {
 
 	for i := range v.Formats {
 		f := &v.Formats[i]
+
 		info.Height = max(info.Height, f.Height)
 
-		if f.Language != "" && f.Acodec != "" && f.Acodec != "none" && !slices.Contains(info.Languages, f.Language) {
+		if f.Language != "" && f.Acodec != "" && f.Acodec != "none" &&
+			!slices.Contains(info.Languages, f.Language) {
 			info.Languages = append(info.Languages, f.Language)
 		}
 	}
@@ -620,20 +707,30 @@ func Download(ctx context.Context, s *config.SiteConfig, r *Result) ([]string, e
 
 	var args []string
 
-	target, out := r.URL, ""
+	target := r.URL
+
+	var out string
 
 	switch {
 	case r.URL == "" && s.Metadata != "" && r.Title != "":
 		target = fill(cmp.Or(s.AudioSearch, "ytsearch1:{artist} - {title} audio"),
 			map[string]string{"artist": r.Artist, "title": r.Title, "album": r.Album})
+
 		name := safeName(r.Title)
 
 		if r.Track > 0 {
 			name = logger.JoinStrings(fmt.Sprintf("%02d", r.Track), " - ", name)
 		}
 
-		out = filepath.Join(dir, safeName(r.Artist), safeName(cmp.Or(r.Album, r.Title)), logger.JoinStrings(name, ".%(ext)s"))
+		out = filepath.Join(
+			dir,
+			safeName(r.Artist),
+			safeName(cmp.Or(r.Album, r.Title)),
+			logger.JoinStrings(name, ".%(ext)s"),
+		)
+
 		args = append(args, "--playlist-items", "1")
+
 	case strings.HasPrefix(r.URL, "http://") || strings.HasPrefix(r.URL, "https://"):
 		args = append(args, "--no-playlist")
 
@@ -647,12 +744,19 @@ func Download(ctx context.Context, s *config.SiteConfig, r *Result) ([]string, e
 		switch {
 		case r.Name != "":
 			name := safeName(r.Name)
+
 			out = filepath.Join(dir, name, logger.JoinStrings(name, release, ".%(ext)s"))
+
 		case s.MediaType == "music":
 			out = filepath.Join(dir, "%(uploader,channel|Unknown)s", "%(title)s.%(ext)s")
 		default:
-			out = filepath.Join(dir, "%(title)s", logger.JoinStrings("%(title)s [%(id)s]", release, ".%(ext)s"))
+			out = filepath.Join(
+				dir,
+				"%(title)s",
+				logger.JoinStrings("%(title)s [%(id)s]", release, ".%(ext)s"),
+			)
 		}
+
 	default:
 		return nil, ErrBadResult
 	}
@@ -670,7 +774,16 @@ func Download(ctx context.Context, s *config.SiteConfig, r *Result) ([]string, e
 		return nil, err
 	}
 
-	args = append(args, "--windows-filenames", "-P", logger.JoinStrings("home:", dir), "-o", rel, "--print", "after_move:filepath")
+	args = append(
+		args,
+		"--windows-filenames",
+		"-P",
+		logger.JoinStrings("home:", dir),
+		"-o",
+		rel,
+		"--print",
+		"after_move:filepath",
+	)
 
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
@@ -742,6 +855,7 @@ func tagTrack(ctx context.Context, r *Result, files []string) {
 	}
 
 	var cover []byte
+
 	if r.Thumb != "" {
 		cover = fetchCover(ctx, r.Thumb)
 	}
@@ -761,7 +875,10 @@ func tagTrack(ctx context.Context, r *Result, files []string) {
 		}
 
 		if err := tags.WriteTags(ctx, files[i], t); err != nil {
-			logger.Logtype("warn", 0).Err(err).Str(logger.StrFile, files[i]).Msg("External sites: tags not written")
+			logger.Logtype("warn", 0).
+				Err(err).
+				Str(logger.StrFile, files[i]).
+				Msg("External sites: tags not written")
 		}
 	}
 }

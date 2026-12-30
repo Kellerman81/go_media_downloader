@@ -14,9 +14,22 @@ import (
 // fields, and the handler tests with the posted (unsaved) value.
 func TestGeneralTests(t *testing.T) {
 	items := []string{
-		"TheMovieDBApiKey", "OmdbAPIKey", "TraktClientID", "PlexServerURL", "PlexToken",
-		"JellyfinToken", "EmbyServerURL", "HeadlessChromeURL", "WhisperURL", "PhotoAIURL", "KaraokeSeparationURL",
-		"IGDBClientSecret", "OpenSubtitlesPassword", "ScreenScraperUser", "TheGamesDBKey", "ThePornDBAPIKey",
+		"TheMovieDBApiKey",
+		"OmdbAPIKey",
+		"TraktClientID",
+		"PlexServerURL",
+		"PlexToken",
+		"JellyfinToken",
+		"EmbyServerURL",
+		"HeadlessChromeURL",
+		"WhisperURL",
+		"PhotoAIURL",
+		"KaraokeSeparationURL",
+		"IGDBClientSecret",
+		"OpenSubtitlesPassword",
+		"ScreenScraperUser",
+		"TheGamesDBKey",
+		"ThePornDBAPIKey",
 	}
 	for itemIndex := range items {
 		f := items[itemIndex]

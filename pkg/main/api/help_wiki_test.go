@@ -91,7 +91,8 @@ func TestRenderHelpWiki(t *testing.T) {
 		t.Error("raw HTML of the wiki was rendered")
 	}
 
-	if doc.title != "Web Interface" || len(doc.headings) != 4 || doc.headings[1].id != "library-more" {
+	if doc.title != "Web Interface" || len(doc.headings) != 4 ||
+		doc.headings[1].id != "library-more" {
 		t.Errorf("title %q, headings %+v", doc.title, doc.headings)
 	}
 
@@ -101,7 +102,8 @@ func TestRenderHelpWiki(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if strings.Contains(doc.body, "/help/wiki/General") || !strings.Contains(doc.body, "link to General") {
+	if strings.Contains(doc.body, "/help/wiki/General") ||
+		!strings.Contains(doc.body, "link to General") {
 		t.Errorf("user page links an admin page: %s", doc.body)
 	}
 
@@ -117,7 +119,8 @@ func TestRenderHelpWiki(t *testing.T) {
 	}
 
 	doc, err = renderHelpWiki(admin, "Web", []byte(testWikiWeb), "tools--features")
-	if err != nil || !strings.Contains(doc.body, "Tools text") || strings.Contains(doc.body, "Second heading") {
+	if err != nil || !strings.Contains(doc.body, "Tools text") ||
+		strings.Contains(doc.body, "Second heading") {
 		t.Errorf("section tools: %v %s", err, doc.body)
 	}
 
@@ -172,12 +175,14 @@ func TestHelpWikiAccessAndSource(t *testing.T) {
 		}
 	}
 
-	if len(helpWikiContexts(nil)) != len(helpWikiAdminContexts) || len(helpWikiContexts(user)) != len(helpWikiUserContexts) {
+	if len(helpWikiContexts(nil)) != len(helpWikiAdminContexts) ||
+		len(helpWikiContexts(user)) != len(helpWikiUserContexts) {
 		t.Error("admin pages (no account) or accounts get the wrong context help")
 	}
 
 	general.HelpWikiURL = "off"
-	if helpWikiAllowed(admin, "Web") || helpWikiContexts(admin) != nil || helpWikiTab(admin) != nil {
+	if helpWikiAllowed(admin, "Web") || helpWikiContexts(admin) != nil ||
+		helpWikiTab(admin) != nil {
 		t.Error("help_wiki_url = off still shows the wiki")
 	}
 }
@@ -207,7 +212,7 @@ func TestHelpWikiMarkdownCache(t *testing.T) {
 	})
 
 	for range 2 {
-		if md, err := helpWikiMarkdown("Web"); err != nil || string(md) != "# Web\n" {
+		if md, err := helpWikiMarkdown(t.Context(), "Web"); err != nil || string(md) != "# Web\n" {
 			t.Fatalf("Web.md: %q %v", md, err)
 		}
 	}
@@ -216,7 +221,7 @@ func TestHelpWikiMarkdownCache(t *testing.T) {
 		t.Errorf("the wiki was asked %d times, want once (then the cache)", hits)
 	}
 
-	if _, err := helpWikiMarkdown("Missing"); err == nil {
+	if _, err := helpWikiMarkdown(t.Context(), "Missing"); err == nil {
 		t.Error("a missing page loaded")
 	}
 
@@ -229,7 +234,7 @@ func TestHelpWikiMarkdownCache(t *testing.T) {
 
 	srv.Close()
 
-	if md, err := helpWikiMarkdown("Web"); err != nil || string(md) != "# Web\n" {
+	if md, err := helpWikiMarkdown(t.Context(), "Web"); err != nil || string(md) != "# Web\n" {
 		t.Errorf("stale copy: %q %v", md, err)
 	}
 }
@@ -256,12 +261,16 @@ func TestHandleHelpWiki(t *testing.T) {
 
 	w := call(admin, "Web", "?panel=1&section=library")
 	if body := w.Body.String(); w.Code != http.StatusOK || !strings.Contains(body, "Details.") ||
-		strings.Contains(body, "Tools text") || !strings.Contains(body, `href="/help/wiki/Web#library"`) {
+		strings.Contains(
+			body,
+			"Tools text",
+		) || !strings.Contains(body, `href="/help/wiki/Web#library"`) {
 		t.Errorf("admin panel: %d %s", w.Code, body)
 	}
 
 	w = call(admin, "Web", "?part=1")
-	if body := w.Body.String(); !strings.Contains(body, "Tools text") || !strings.Contains(body, `href="#library-more"`) {
+	if body := w.Body.String(); !strings.Contains(body, "Tools text") ||
+		!strings.Contains(body, `href="#library-more"`) {
 		t.Errorf("admin part: %s", body)
 	}
 
@@ -271,7 +280,8 @@ func TestHandleHelpWiki(t *testing.T) {
 	}
 
 	w = call(user, helpWikiUserPage, "?panel=1&section=photos")
-	if body := w.Body.String(); !strings.Contains(body, "Pictures.") || strings.Contains(body, "Browse.") {
+	if body := w.Body.String(); !strings.Contains(body, "Pictures.") ||
+		strings.Contains(body, "Browse.") {
 		t.Errorf("user panel: %s", body)
 	}
 

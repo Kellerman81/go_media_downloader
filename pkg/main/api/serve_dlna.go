@@ -46,8 +46,9 @@ func dlnaAccess() *userAccess {
 		return adminAccess
 	}
 
+	// An unknown or not yet approved account sees nothing.
 	u, err := database.GetUserByName(&name)
-	if err != nil || u.ID == 0 {
+	if err != nil || u.ID == 0 || u.Role == database.RolePending {
 		return &userAccess{Name: name}
 	}
 
@@ -250,10 +251,14 @@ func soapReply(c *gin.Context, service, action, body string) {
 }
 
 func soapFault(c *gin.Context, code int, desc string) {
-	c.Data(http.StatusInternalServerError, `text/xml; charset="utf-8"`, []byte(logger.JoinStrings(xml.Header+
-		`<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">`+
-		`<s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail>`+
-		`<UPnPError xmlns="urn:schemas-upnp-org:control-1-0"><errorCode>`, strconv.Itoa(code), `</errorCode>`+`<errorDescription>`, desc, `</errorDescription></UPnPError></detail></s:Fault></s:Body></s:Envelope>`)))
+	c.Data(
+		http.StatusInternalServerError,
+		`text/xml; charset="utf-8"`,
+		[]byte(logger.JoinStrings(xml.Header+
+			`<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">`+
+			`<s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail>`+
+			`<UPnPError xmlns="urn:schemas-upnp-org:control-1-0"><errorCode>`, strconv.Itoa(code), `</errorCode>`+`<errorDescription>`, desc, `</errorDescription></UPnPError></detail></s:Fault></s:Body></s:Envelope>`)),
+	)
 }
 
 // dlnaProtocols are the formats DLNA lists as served.
@@ -281,14 +286,22 @@ func HandleDLNACMControl(c *gin.Context) {
 	case "GetProtocolInfo":
 		src := make([]string, len(dlnaProtocols))
 		for dlnaProtocolIndex := range dlnaProtocols {
-			src[dlnaProtocolIndex] = logger.JoinStrings("http-get:*:", dlnaProtocols[dlnaProtocolIndex], ":*")
+			src[dlnaProtocolIndex] = logger.JoinStrings(
+				"http-get:*:",
+				dlnaProtocols[dlnaProtocolIndex],
+				":*",
+			)
 		}
 
 		soapReply(
 			c,
 			"ConnectionManager",
 			action,
-			logger.JoinStrings("<Source>", logger.JoinStringsSep(src, ","), "</Source><Sink></Sink>"),
+			logger.JoinStrings(
+				"<Source>",
+				logger.JoinStringsSep(src, ","),
+				"</Source><Sink></Sink>",
+			),
 		)
 
 	case "GetCurrentConnectionIDs":
@@ -353,7 +366,15 @@ func HandleDLNACDControl(c *gin.Context) {
 			c,
 			"ContentDirectory",
 			action,
-			logger.JoinStrings("<Result>", xmlEscape(d.didl()), "</Result><NumberReturned>", strconv.Itoa(d.n), "</NumberReturned><TotalMatches>", strconv.Itoa(total), "</TotalMatches><UpdateID>1</UpdateID>"),
+			logger.JoinStrings(
+				"<Result>",
+				xmlEscape(d.didl()),
+				"</Result><NumberReturned>",
+				strconv.Itoa(d.n),
+				"</NumberReturned><TotalMatches>",
+				strconv.Itoa(total),
+				"</TotalMatches><UpdateID>1</UpdateID>",
+			),
 		)
 
 	default:
@@ -372,8 +393,12 @@ type dlnaBrowser struct {
 }
 
 func (d *dlnaBrowser) didl() string {
-	return logger.JoinStrings(`<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" `+
-		`xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/" xmlns:dlna="urn:schemas-dlna-org:metadata-1-0/">`, d.b.String(), `</DIDL-Lite>`)
+	return logger.JoinStrings(
+		`<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" `+
+			`xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/" xmlns:dlna="urn:schemas-dlna-org:metadata-1-0/">`,
+		d.b.String(),
+		`</DIDL-Lite>`,
+	)
 }
 
 func dlnaGroupKey(name string) string {
@@ -441,6 +466,7 @@ func (d *dlnaBrowser) item(id, parent, class string, it *jfItem, r *jfRow, playK
 	items := it.Genres
 	for itemIndex := range items {
 		g := items[itemIndex]
+
 		d.b.WriteString(`<upnp:genre>`)
 		d.b.WriteString(xmlEscape(g))
 		d.b.WriteString(`</upnp:genre>`)
@@ -485,6 +511,7 @@ func (d *dlnaBrowser) item(id, parent, class string, it *jfItem, r *jfRow, playK
 	for valueIndex := range values {
 		f := values[valueIndex]
 		ct := mediaContentType(f.Location)
+
 		if ct == "" {
 			ct = "application/octet-stream"
 		}
@@ -600,7 +627,14 @@ func (d *dlnaBrowser) emit(code byte, parent string, rows []jfRow, items []jfIte
 		case jfEpisode:
 			title := it.Name
 			if r.Idx > 0 {
-				title = logger.JoinStrings("S", twoDigits(r.Pidx), "E", twoDigits(r.Idx), " ", title)
+				title = logger.JoinStrings(
+					"S",
+					twoDigits(r.Pidx),
+					"E",
+					twoDigits(r.Idx),
+					" ",
+					title,
+				)
 			}
 
 			it.Name = title
@@ -685,10 +719,11 @@ func (d *dlnaBrowser) children(id string, start, count int) (int, bool) {
 
 	switch parts[0] {
 	case "0":
-		playlists := database.GetPlaylists(new(accName(accessOf(d.c))))
+		lists := len(database.GetPlaylists(new(accName(accessOf(d.c))))) +
+			len(savedViews(accessOf(d.c))) + len(djPlaylists(accessOf(d.c), d.lang))
 
 		total := len(d.groups)
-		if len(playlists) > 0 {
+		if lists > 0 {
 			total++
 		}
 
@@ -704,7 +739,7 @@ func (d *dlnaBrowser) children(id string, start, count int) (int, bool) {
 					"0",
 					trText(d.lang, t("Playlists")),
 					"object.container.storageFolder",
-					len(playlists),
+					lists,
 					"",
 				)
 
@@ -731,8 +766,9 @@ func (d *dlnaBrowser) children(id string, start, count int) (int, bool) {
 	case "pl":
 		user := accName(accessOf(d.c))
 		playlists, views := database.GetPlaylists(&user), savedViews(accessOf(d.c))
+		mixes := djPlaylists(accessOf(d.c), d.lang)
 
-		total := len(playlists) + len(views)
+		total := len(playlists) + len(views) + len(mixes)
 
 		end := total
 		if count > 0 {
@@ -740,6 +776,19 @@ func (d *dlnaBrowser) children(id string, start, count int) (int, bool) {
 		}
 
 		for endIndex2 := min(start, end); endIndex2 < end; endIndex2++ {
+			if mix := endIndex2 - len(playlists) - len(views); mix >= 0 {
+				d.container(
+					logger.JoinStrings("dj/", strconv.FormatUint(mixes[mix].ID, 10)),
+					"pl",
+					mixes[mix].Name,
+					"object.container.playlistContainer",
+					0,
+					"",
+				)
+
+				continue
+			}
+
 			if endIndex2 >= len(playlists) {
 				v := &views[endIndex2-len(playlists)]
 				d.container(
@@ -767,6 +816,26 @@ func (d *dlnaBrowser) children(id string, start, count int) (int, bool) {
 
 		return total, true
 
+	case "dj":
+		acc := accessOf(d.c)
+
+		p, ok := djPlaylistByID(acc, d.lang, num(1))
+		if !ok {
+			return 0, false
+		}
+
+		rows := djTracks(acc, djMix(acc, p.List, p.Style))
+
+		end := len(rows)
+		if count > 0 {
+			end = min(start+count, end)
+		}
+
+		page := rows[min(start, end):end]
+		d.emit(jfTrack, id, page, jfItems(jfKinds[jfTrack], page, "", d.lang))
+
+		return len(rows), true
+
 	case "sv":
 		v, ok := smartView(accessOf(d.c), num(1))
 		if !ok {
@@ -790,7 +859,11 @@ func (d *dlnaBrowser) children(id string, start, count int) (int, bool) {
 
 	case "p":
 		pid := uint(num(1))
-		if p, err := database.GetPlaylist(new(accName(accessOf(d.c))), &pid); err != nil || p.ID == 0 {
+		if p, err := database.GetPlaylist(
+			new(accName(accessOf(d.c))),
+			&pid,
+		); err != nil ||
+			p.ID == 0 {
 			return 0, false
 		}
 
@@ -940,7 +1013,14 @@ func (d *dlnaBrowser) metadata(id string) bool {
 
 	case parts[0] == "se" && len(parts) == 3:
 		n, _ := strconv.Atoi(parts[2])
-		d.container(id, logger.JoinStrings("s/", parts[1]), jfSeasonName(n), "object.container.storageFolder", 0, "")
+		d.container(
+			id,
+			logger.JoinStrings("s/", parts[1]),
+			jfSeasonName(n),
+			"object.container.storageFolder",
+			0,
+			"",
+		)
 
 		return true
 

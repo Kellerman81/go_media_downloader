@@ -47,8 +47,10 @@ func (item *LibraryItem) TMDbID() int {
 func (item *LibraryItem) Genres() string {
 	names := make([]string, 0, len(item.Genre))
 	items := item.Genre
+
 	for itemIndex := range items {
 		g := items[itemIndex]
+
 		names = append(names, g.Tag)
 	}
 
@@ -68,11 +70,13 @@ type libraryResponseMediaContainer struct {
 
 // libraryResponseMediaContainerDirectory is the Directory part of libraryResponseMediaContainer.
 type libraryResponseMediaContainerDirectory struct {
-	Key      string `json:"key"`
-	Type     string `json:"type"`
-	Location []struct {
-		Path string `json:"path"`
-	} `json:"Location"`
+	Key      string                                           `json:"key"`
+	Type     string                                           `json:"type"`
+	Location []libraryResponseMediaContainerDirectoryLocation `json:"Location"`
+}
+
+type libraryResponseMediaContainerDirectoryLocation struct {
+	Path string `json:"path"`
 }
 
 func (p *Provider) get(
@@ -302,12 +306,15 @@ func (p *Provider) Sections(ctx context.Context, serverURL, token string) ([]Sec
 
 	out := make([]Section, 0, len(r.MediaContainer.Directory))
 	items := r.MediaContainer.Directory
+
 	for itemIndex := range items {
 		d := items[itemIndex]
 		s := Section{Key: d.Key, Type: d.Type}
 		values := d.Location
+
 		for valueIndex := range values {
 			l := values[valueIndex]
+
 			s.Paths = append(s.Paths, l.Path)
 		}
 

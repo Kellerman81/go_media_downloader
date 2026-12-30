@@ -121,7 +121,8 @@ func TestVAAlbumRuntimeMatching(t *testing.T) {
 		showTrack := trackIndex2 < 5 || trackIndex2 >= len(tracks)-2
 		if !showTrack {
 			// Also show disc boundaries
-			if trackIndex2 > 0 && tracks[trackIndex2].DiscNumber != tracks[trackIndex2-1].DiscNumber {
+			if trackIndex2 > 0 &&
+				tracks[trackIndex2].DiscNumber != tracks[trackIndex2-1].DiscNumber {
 				showTrack = true
 			}
 		}
@@ -425,7 +426,13 @@ func TestVAAlbumRuntimeMatching(t *testing.T) {
 			}
 		}
 		pct := float64(matched) / float64(compareLen) * 100
-		t.Logf("  Tolerance %dms: %d/%d matched (%.0f%%)", tolerances[tolIndex], matched, compareLen, pct)
+		t.Logf(
+			"  Tolerance %dms: %d/%d matched (%.0f%%)",
+			tolerances[tolIndex],
+			matched,
+			compareLen,
+			pct,
+		)
 	}
 
 	// Step 13: Total runtime comparison

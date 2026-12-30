@@ -21,7 +21,9 @@ func TestDiscoverLookups(t *testing.T) {
 				t.Errorf("query = %q", r.URL.Query().Get("query"))
 			}
 
-			_, _ = w.Write([]byte(`{"results":[{"id":1,"name":"Lucasfilm Ltd.","origin_country":"US"}]}`))
+			_, _ = w.Write(
+				[]byte(`{"results":[{"id":1,"name":"Lucasfilm Ltd.","origin_country":"US"}]}`),
+			)
 		case "/3/genre/tv/list":
 			_, _ = w.Write([]byte(`{"genres":[{"id":10759,"name":"Action & Adventure"}]}`))
 		case "/3/network/213":
@@ -33,7 +35,10 @@ func TestDiscoverLookups(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	p := NewProviderWithConfig(base.ClientConfig{BaseURL: srv.URL + "/3", RateLimitCalls: 100, RateLimitSeconds: 1}, "key")
+	p := NewProviderWithConfig(
+		base.ClientConfig{BaseURL: srv.URL + "/3", RateLimitCalls: 100, RateLimitSeconds: 1},
+		"key",
+	)
 	ctx := context.Background()
 
 	got, err := p.SearchDiscoverIDs(ctx, "company", "Lucasfilm Ltd")

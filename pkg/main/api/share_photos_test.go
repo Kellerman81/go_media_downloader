@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -221,5 +223,58 @@ func TestSharePhotoFeedback(t *testing.T) {
 		) {
 			t.Errorf("page of %s: no %q", s.Title, want)
 		}
+	}
+}
+
+// TestSharePhotosZip: a gallery link that allows downloads answers /zip
+// with the ZIP (it was refused with 404 as a link without a media kind).
+func TestSharePhotosZip(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	useRememberSecret(t)
+
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "a.jpg"), []byte("jpeg"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	useTestConfig(t, config.MainConfig{
+		Paths: []config.PathsConfig{{Name: "bilder", Path: dir}},
+		Media: config.MediaConfig{Movies: mediaGroup("EN"), Pictures: []config.MediaTypeConfig{{
+			Name: "Bilder",
+			Data: []config.MediaDataConfig{{TemplatePath: "bilder"}},
+		}}},
+	})
+	clearShareCache()
+	t.Cleanup(clearShareCache)
+
+	loc := filepath.Join(dir, "a.jpg")
+	if err := database.ExecNErr(
+		`insert into pictures (media_group, location, folder, file_size, file_mtime, taken_at) values
+		('Bilder', ?, '', 4, 1, '2025-07-10 09:00:00')`, &loc,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	sel, _ := json.Marshal(photoShareSelection{Group: "Bilder", Allowed: true})
+	s := &database.ShareLink{
+		Token:     newShareToken(),
+		Kind:      shareKindPictures,
+		Title:     "Holiday",
+		CreatedBy: "admin",
+		Selection: string(sel),
+		ExpiresAt: time.Now().UTC().Add(time.Hour).Format(database.ShareTimeFormat),
+	}
+	if err := database.AddShareLink(s); err != nil {
+		t.Fatal(err)
+	}
+
+	r := gin.New()
+	r.GET("/share/:token/zip", HandleShareZip)
+
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/share/"+s.Token+"/zip", nil))
+
+	if w.Code != http.StatusOK || !strings.HasPrefix(w.Body.String(), "PK") {
+		t.Errorf("status %d, body %.20q", w.Code, w.Body.String())
 	}
 }

@@ -41,6 +41,7 @@ func NewProvider(apiKey, from string, to []string) (*Provider, error) {
 	p := &Provider{from: address{Email: f.Address, Name: f.Name}}
 	for toIndex := range to {
 		t := to[toIndex]
+
 		a, err := mail.ParseAddress(t)
 		if err != nil {
 			return nil, err
@@ -51,7 +52,10 @@ func NewProvider(apiKey, from string, to []string) (*Provider, error) {
 
 	cfg := base.ServiceConfig("sendgrid", apiURL)
 
-	cfg.AuthType, cfg.APIKeyHeader, cfg.APIKey = base.AuthAPIKeyHeader, "Authorization", logger.JoinStrings("Bearer ", apiKey)
+	cfg.AuthType, cfg.APIKeyHeader, cfg.APIKey = base.AuthAPIKeyHeader, "Authorization", logger.JoinStrings(
+		"Bearer ",
+		apiKey,
+	)
 	p.BaseClient = base.NewBaseClient(cfg)
 
 	return p, nil
@@ -97,11 +101,12 @@ func (p *Provider) SendNotification(
 			{Type: "text/html", Value: req.HTML},
 		}
 
-		var att []attachment
-
 		imgs := req.Inline
+		att := make([]attachment, 0, len(imgs))
+
 		for imgIndex := range imgs {
 			img := imgs[imgIndex]
+
 			att = append(att, attachment{
 				Content: base64.StdEncoding.EncodeToString(
 					img.Data,

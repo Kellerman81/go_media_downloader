@@ -47,7 +47,10 @@ var mailLayoutFonts = map[string]string{
 
 // mailLayoutFontNames name the fonts in the editor.
 var mailLayoutFontNames = map[string]string{
-	"system": "System (like the device)", "serif": "Serif (Georgia)", "humanist": "Humanist (Trebuchet, Verdana)", "mono": "Typewriter",
+	"system":   "System (like the device)",
+	"serif":    "Serif (Georgia)",
+	"humanist": "Humanist (Trebuchet, Verdana)",
+	"mono":     "Typewriter",
 }
 
 const mailLayoutMarker = "{{- /* gmd-layout: "
@@ -55,11 +58,26 @@ const mailLayoutMarker = "{{- /* gmd-layout: "
 // mailLayoutDefault are the settings of the program's layout.
 func mailLayoutDefault() *mailLayoutVisual {
 	return &mailLayoutVisual{
-		Background: "#f1f3f5", Card: "#ffffff", Text: "#212529", HeaderBack: "#222e3c", HeaderText: "#ffffff",
-		SubtitleText: "#adb5bd", Accent: mailBlueColor, FooterText: mailMutedColor, Font: "system",
-		Width: 560, Radius: 10, FontSize: 15, IconSize: 40, ShowIcon: true, ShowSubtitle: true,
+		Background:   "#f1f3f5",
+		Card:         "#ffffff",
+		Text:         "#212529",
+		HeaderBack:   "#222e3c",
+		HeaderText:   "#ffffff",
+		SubtitleText: "#adb5bd",
+		Accent:       mailBlueColor,
+		FooterText:   mailMutedColor,
+		Font:         "system",
+		Width:        560,
+		Radius:       10,
+		FontSize:     15,
+		IconSize:     40,
+		ShowIcon:     true,
+		ShowSubtitle: true,
 		Footer: []mailSpan{
-			{If: &mailCond{F: "URL", Op: "set"}, Kids: []mailSpan{{Href: "URL", Kids: []mailSpan{{F: "URL"}}}}},
+			{
+				If:   &mailCond{F: "URL", Op: "set"},
+				Kids: []mailSpan{{Href: "URL", Kids: []mailSpan{{F: "URL"}}}},
+			},
 			{If: &mailCond{F: "URL", Op: "unset"}, Kids: []mailSpan{{F: "Brand.Name"}}},
 		},
 	}
@@ -69,7 +87,16 @@ var errMailLayoutValue = errors.New("a layout setting is out of range")
 
 // mailLayoutSource is the layout of the settings.
 func mailLayoutSource(m *mailLayoutVisual) (string, error) {
-	colors := []string{m.Background, m.Card, m.Text, m.HeaderBack, m.HeaderText, m.SubtitleText, m.Accent, m.FooterText}
+	colors := []string{
+		m.Background,
+		m.Card,
+		m.Text,
+		m.HeaderBack,
+		m.HeaderText,
+		m.SubtitleText,
+		m.Accent,
+		m.FooterText,
+	}
 	for i := range colors {
 		if !mailColorRe.MatchString(colors[i]) {
 			return "", errors.New(logger.JoinStrings("not a color: ", colors[i]))
@@ -82,7 +109,11 @@ func mailLayoutSource(m *mailLayoutVisual) (string, error) {
 		return "", errMailLayoutValue
 	}
 
-	footer, err := mailSpansSourceLink(m.Footer, true, logger.JoinStrings("color:", m.Accent, ";text-decoration:none"))
+	footer, err := mailSpansSourceLink(
+		m.Footer,
+		true,
+		logger.JoinStrings("color:", m.Accent, ";text-decoration:none"),
+	)
 	if err != nil {
 		return "", err
 	}
@@ -116,17 +147,28 @@ func mailLayoutSource(m *mailLayoutVisual) (string, error) {
 
 	if m.ShowIcon {
 		b.WriteString(logger.JoinStrings(
-			"\n{{- if .Brand.Icon}}<td style=\"padding-right:12px\"><img src=\"{{.Brand.Icon}}\" width=\"", strconv.Itoa(m.IconSize),
-			"\" height=\"", strconv.Itoa(m.IconSize), "\" alt=\"\" style=\"display:block;border:0;border-radius:8px\"></td>{{end}}",
+			"\n{{- if .Brand.Icon}}<td style=\"padding-right:12px\"><img src=\"{{.Brand.Icon}}\" width=\"",
+			strconv.Itoa(m.IconSize),
+			"\" height=\"",
+			strconv.Itoa(m.IconSize),
+			"\" alt=\"\" style=\"display:block;border:0;border-radius:8px\"></td>{{end}}",
 		))
 	}
 
 	b.WriteString(logger.JoinStrings(
-		"\n<td style=\"color:", m.HeaderText, ";line-height:1.2\"><div style=\"font-size:19px;font-weight:600\">{{.Brand.Name}}</div>",
+		"\n<td style=\"color:",
+		m.HeaderText,
+		";line-height:1.2\"><div style=\"font-size:19px;font-weight:600\">{{.Brand.Name}}</div>",
 	))
 
 	if m.ShowSubtitle {
-		b.WriteString(logger.JoinStrings("{{with .Brand.Subtitle}}<div style=\"font-size:12px;color:", m.SubtitleText, "\">{{.}}</div>{{end}}"))
+		b.WriteString(
+			logger.JoinStrings(
+				"{{with .Brand.Subtitle}}<div style=\"font-size:12px;color:",
+				m.SubtitleText,
+				"\">{{.}}</div>{{end}}",
+			),
+		)
 	}
 
 	b.WriteString(logger.JoinStrings(`</td>
@@ -136,7 +178,11 @@ func mailLayoutSource(m *mailLayoutVisual) (string, error) {
 
 	if len(m.Footer) > 0 {
 		b.WriteString(logger.JoinStrings(
-			"\n<tr><td style=\"padding:14px 24px;border-top:1px solid #e9ecef;font-size:12px;color:", m.FooterText, "\">", footer, "\n</td></tr>",
+			"\n<tr><td style=\"padding:14px 24px;border-top:1px solid #e9ecef;font-size:12px;color:",
+			m.FooterText,
+			"\">",
+			footer,
+			"\n</td></tr>",
 		))
 	}
 
@@ -161,6 +207,7 @@ func mailLayoutImport(src string) (*mailLayoutVisual, error) {
 		}
 
 		var m mailLayoutVisual
+
 		if err := json.Unmarshal([]byte(settings), &m); err != nil {
 			return nil, errMailNotVisual
 		}
@@ -172,7 +219,11 @@ func mailLayoutImport(src string) (*mailLayoutVisual, error) {
 		return &m, nil
 	}
 
-	if def, err := providers.DefaultMailTemplate(providers.MailLayout, ""); err == nil && strings.TrimSpace(def) == strings.TrimSpace(src) {
+	if def, err := providers.DefaultMailTemplate(
+		providers.MailLayout,
+		"",
+	); err == nil &&
+		strings.TrimSpace(def) == strings.TrimSpace(src) {
 		return mailLayoutDefault(), nil
 	}
 

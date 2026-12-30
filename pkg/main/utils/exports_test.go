@@ -372,7 +372,11 @@ func TestExportServers(t *testing.T) {
 		`tmdb POST {"items":[{"media_type":"movie","media_id":102}]}`,
 	}
 	if !slices.Equal(log, want) {
-		t.Errorf("calls:\n%s\nwant:\n%s", logger.JoinStringsSep(log, "\n"), logger.JoinStringsSep(want, "\n"))
+		t.Errorf(
+			"calls:\n%s\nwant:\n%s",
+			logger.JoinStringsSep(log, "\n"),
+			logger.JoinStringsSep(want, "\n"),
+		)
 	}
 
 	if s := ExportStates()["plex"]; s.Added != 2 || s.Removed != 1 || s.Source != 2 {

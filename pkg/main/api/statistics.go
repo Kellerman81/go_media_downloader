@@ -333,7 +333,7 @@ func getLibraryStatistics(table, fileTable, fk string) MediaLibraryStats {
 	}
 
 	stats.Total = int(database.Getdatarow[uint](false,
-		fmt.Sprintf("SELECT COUNT(*) FROM %s", table)))
+		"SELECT COUNT(*) FROM "+table))
 
 	stats.Available = int(database.Getdatarow[uint](false,
 		fmt.Sprintf(
@@ -566,14 +566,16 @@ func collectStorageStatistics(ctx context.Context, progress *atomic.Int64) Stora
 	var wg sync.WaitGroup
 
 	for jobIndex := range jobs {
-		wg.Add(1)
-
-		go func(i int) {
-			defer wg.Done()
+		wg.Go(func() {
 			defer logger.HandlePanic()
 
-			results[i] = walkPath(ctx, jobs[i].path, jobs[i].mediaType, progress)
-		}(jobIndex)
+			results[jobIndex] = walkPath(
+				ctx,
+				jobs[jobIndex].path,
+				jobs[jobIndex].mediaType,
+				progress,
+			)
+		})
 	}
 
 	wg.Wait()
@@ -750,6 +752,7 @@ func isMediaFileForType(ext string, mediaType uint) bool {
 
 	default:
 		_, picture := photos.Extensions[ext]
+
 		return picture || videoExtensions[ext] || audioExtensions[ext] ||
 			audiobookExtensions[ext] || bookExtensions[ext] ||
 			parser_v2.IsVideoExtension(

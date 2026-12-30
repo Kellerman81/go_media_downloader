@@ -26,14 +26,19 @@ func TestSearchTracks(t *testing.T) {
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{"access_token":"tok","token_type":"Bearer","expires_in":3600}`))
 		case "/v1/search":
-			if r.Header.Get("Authorization") != "Bearer tok" || r.URL.Query().Get("q") != "daft punk one more time" {
+			if r.Header.Get("Authorization") != "Bearer tok" ||
+				r.URL.Query().Get("q") != "daft punk one more time" {
 				http.Error(w, "bad", http.StatusBadRequest)
 
 				return
 			}
 
-			_, _ = w.Write([]byte(`{"tracks":{"items":[{"id":"x1","name":"One More Time","duration_ms":320000,"track_number":1,"disc_number":1,
-				"artists":[{"name":"Daft Punk"}],"album":{"name":"Discovery","release_date":"2001-03-12","images":[{"url":"http://img/640","width":640}]}}]}}`))
+			_, _ = w.Write(
+				[]byte(
+					`{"tracks":{"items":[{"id":"x1","name":"One More Time","duration_ms":320000,"track_number":1,"disc_number":1,
+				"artists":[{"name":"Daft Punk"}],"album":{"name":"Discovery","release_date":"2001-03-12","images":[{"url":"http://img/640","width":640}]}}]}}`,
+				),
+			)
 		default:
 			http.NotFound(w, r)
 		}
@@ -48,8 +53,10 @@ func TestSearchTracks(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if len(res) != 1 || res[0].Title != "One More Time" || res[0].Artists[0] != "Daft Punk" || res[0].Album != "Discovery" ||
-			res[0].ReleaseYear != 2001 || res[0].CoverURL != "http://img/640" {
+		if len(res) != 1 || res[0].Title != "One More Time" || res[0].Artists[0] != "Daft Punk" ||
+			res[0].Album != "Discovery" ||
+			res[0].ReleaseYear != 2001 ||
+			res[0].CoverURL != "http://img/640" {
 			t.Fatalf("result %+v", res)
 		}
 	}

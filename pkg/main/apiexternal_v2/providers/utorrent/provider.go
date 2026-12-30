@@ -37,7 +37,10 @@ func NewProvider(baseURL, username, password string) (*Provider, error) {
 		return nil, err
 	}
 
-	cfg := base.ServiceConfig("utorrent", logger.JoinStrings(strings.TrimRight(baseURL, "/"), "/gui"))
+	cfg := base.ServiceConfig(
+		"utorrent",
+		logger.JoinStrings(strings.TrimRight(baseURL, "/"), "/gui"),
+	)
 
 	cfg.AuthType, cfg.Username, cfg.Password = base.AuthBasic, username, password
 
@@ -119,7 +122,7 @@ func (p *Provider) hashes(ctx context.Context, token string) (map[string]bool, e
 
 	out := make(map[string]bool, len(list.Torrents))
 	for tIndex := range list.Torrents {
-		if len(list.Torrents[tIndex]) <= 0 {
+		if len(list.Torrents[tIndex]) == 0 {
 			continue
 		}
 

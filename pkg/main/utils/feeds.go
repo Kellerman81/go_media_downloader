@@ -407,7 +407,9 @@ func tmdbMovieIMDbID(tmdbID int) (string, error) {
 // tmdbSerieTVDbID returns the TVDB ID of a TMDB series, 0 when unknown.
 func tmdbSerieTVDbID(tmdbID int) int {
 	if v, ok := tmdbTVDbIDs.Load(tmdbID); ok {
-		return v.(int)
+		if id, ok := v.(int); ok {
+			return id
+		}
 	}
 
 	provider := providers.GetTMDB()
@@ -1612,7 +1614,11 @@ func (d *feedResults) getmoviesitelist(
 		}
 
 		if imdb == "" {
-			unmatched = append(unmatched, fmt.Sprintf("%s (%d)", movies[movyIndex].Title, movies[movyIndex].Year))
+			unmatched = append(
+				unmatched,
+				fmt.Sprintf("%s (%d)", movies[movyIndex].Title, movies[movyIndex].Year),
+			)
+
 			continue
 		}
 
@@ -1875,8 +1881,25 @@ func (d *feedResults) scrapeChart(
 	}
 
 	// Pre-build query strings once; per-entry args are built inside the loop.
-	join := logger.JoinStrings(sc.table, " JOIN ", sc.dbTable, " ON ", sc.table, ".", sc.fkColumn, " = ", sc.dbTable, ".id")
-	titleMatch := logger.JoinStrings("LOWER(", sc.dbTable, ".title) = LOWER(?) AND ", sc.table, ".listname IN (?")
+	join := logger.JoinStrings(
+		sc.table,
+		" JOIN ",
+		sc.dbTable,
+		" ON ",
+		sc.table,
+		".",
+		sc.fkColumn,
+		" = ",
+		sc.dbTable,
+		".id",
+	)
+	titleMatch := logger.JoinStrings(
+		"LOWER(",
+		sc.dbTable,
+		".title) = LOWER(?) AND ",
+		sc.table,
+		".listname IN (?",
+	)
 	// Same as titleMatch plus the artist/author condition; used when the chart
 	// provides an artist so same-titled entries by other artists don't match.
 	titleArtistMatch := logger.JoinStrings(
@@ -1930,8 +1953,16 @@ func (d *feedResults) scrapeChart(
 			replaceQu,
 			")",
 		)
-		updateListnameQuery = logger.JoinStrings("UPDATE ", sc.table, " SET listname = ? WHERE id = ?")
-		updateListnameQualityQuery = logger.JoinStrings("UPDATE ", sc.table, " SET listname = ?, quality_profile = ? WHERE id = ?")
+		updateListnameQuery = logger.JoinStrings(
+			"UPDATE ",
+			sc.table,
+			" SET listname = ? WHERE id = ?",
+		)
+		updateListnameQualityQuery = logger.JoinStrings(
+			"UPDATE ",
+			sc.table,
+			" SET listname = ?, quality_profile = ? WHERE id = ?",
+		)
 	}
 
 	return fetchAndParseChartPage(ctx, cfglist.CfgList.URL, func(doc *html.Node) {
@@ -1956,6 +1987,7 @@ func (d *feedResults) scrapeChart(
 				cfglist.CfgList.ChartTitleXPath,
 				cfglist.CfgList.ChartTitleAttribute,
 			)
+
 			if title == "" {
 				continue
 			}

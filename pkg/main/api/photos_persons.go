@@ -140,7 +140,9 @@ func PhotoPersonsPage(c *gin.Context) {
 		cards = append(cards, html.Div(
 			html.Class("ph-person card border-0 shadow-sm"),
 			html.Img(
-				html.Src(logger.JoinStrings("/photos/face/", strconv.FormatUint(uint64(p.FaceID), 10))),
+				html.Src(
+					logger.JoinStrings("/photos/face/", strconv.FormatUint(uint64(p.FaceID), 10)),
+				),
 				html.Alt(""),
 				html.Class("card-img-top"),
 				gomponents.Attr("loading", "lazy"),
@@ -187,6 +189,7 @@ func PhotoPersonsPage(c *gin.Context) {
 
 	names := make([]gomponents.Node, 0)
 	values := database.PicturePersons()
+
 	for valueIndex := range values {
 		p := values[valueIndex]
 		if p.Name != "" {
@@ -226,7 +229,8 @@ func PhotoPersonsPage(c *gin.Context) {
 		html.DataList(html.ID("phPersonNames"), gomponents.Group(names)),
 		renderPhotoAIStatus(getCSRFToken(c), ""),
 		content,
-		html.Script(gomponents.Raw(logger.JoinStrings("var phCsrf = ", jsString(getCSRFToken(c)), ";\n"+`
+		html.Script(
+			gomponents.Raw(logger.JoinStrings("var phCsrf = ", jsString(getCSRFToken(c)), ";\n"+`
 function phNamePerson(f) {
 	var body = new URLSearchParams(new FormData(f));
 	body.append('csrf_token', phCsrf);
@@ -235,7 +239,8 @@ function phNamePerson(f) {
 		.then(function (d) { if (d.merged) { location.reload(); } else if (typeof showToaster === 'function') { showToaster('success', _t('Saved')); } })
 		.catch(function (e) { alert(e.message); });
 	return false;
-}`))),
+}`)),
+		),
 	))
 }
 
@@ -310,16 +315,19 @@ func HandlePhotoFaceName(c *gin.Context) {
 	case current == "" && name != "" && f.PersonID > 0:
 		database.NamePicturePerson(&f.PersonID, &name)
 	default:
-		if err := photos.MoveFace(&f.ID, &name); err != nil {
-			msg := err.Error()
-			if errors.Is(err, photos.ErrAnalyzing) {
-				msg = t("The picture analysis is running; try again when it is done.")
-			}
-
-			c.JSON(http.StatusConflict, gin.H{"error": msg})
-
-			return
+		err := photos.MoveFace(&f.ID, &name)
+		if err == nil {
+			break
 		}
+
+		msg := err.Error()
+		if errors.Is(err, photos.ErrAnalyzing) {
+			msg = t("The picture analysis is running; try again when it is done.")
+		}
+
+		c.JSON(http.StatusConflict, gin.H{"error": msg})
+
+		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{"ok": true})
@@ -406,7 +414,10 @@ func renderPhotoAIStatus(csrf, note string) gomponents.Node {
 				),
 				gomponents.Attr("aria-valuemin", "0"),
 				gomponents.Attr("aria-valuemax", "100"),
-				html.Div(html.Class("progress-bar"), html.Style(logger.JoinStrings("width:", strconv.Itoa(pct), "%"))),
+				html.Div(
+					html.Class("progress-bar"),
+					html.Style(logger.JoinStrings("width:", strconv.Itoa(pct), "%")),
+				),
 			),
 			html.Div(
 				html.Class("small d-flex flex-wrap gap-3"),

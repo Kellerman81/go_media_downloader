@@ -80,7 +80,7 @@ func RegisterOMDB(
 	// Create v2 provider
 	omdbConfig := base.ClientConfig{
 		Name:                      "omdb",
-		BaseURL:                   "http://www.omdbapi.com",
+		BaseURL:                   "https://www.omdbapi.com",
 		Timeout:                   time.Duration(timeoutseconds) * time.Second,
 		AuthType:                  base.AuthAPIKeyURL,
 		APIKey:                    apikey,

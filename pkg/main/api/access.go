@@ -86,6 +86,13 @@ func (a *userAccess) CanUpload() bool { return a.Has(database.FeatureUpload) }
 // CanShare: may create temporary share links of what it may see.
 func (a *userAccess) CanShare() bool { return a.Has(database.FeatureShare) }
 
+// CanEditPhotos: may use the picture editor and save edited pictures and
+// frames of live photos as new pictures.
+func (a *userAccess) CanEditPhotos() bool { return a.Has(database.FeaturePhotoEdit) }
+
+// CanSeePhotoInfo: may see where and with which camera a picture was taken.
+func (a *userAccess) CanSeePhotoInfo() bool { return a.Has(database.FeaturePhotoInfo) }
+
 // CanReport: may report files as wrong (requestdelete).
 func (a *userAccess) CanReport() bool { return a.Has(database.FeatureRequestDelete) }
 
@@ -108,6 +115,7 @@ func (a *userAccess) Lists() []string {
 	for itemIndex := range items {
 		g := items[itemIndex]
 		cfgp := config.GetSettingsMedia(g)
+
 		if cfgp == nil {
 			continue
 		}
@@ -150,8 +158,15 @@ func (a *userAccess) allowsEntry(k *libKind, id any) bool {
 
 	cond, args := a.entryCond(k, "e")
 
-	return database.Getdatarow[bool](false,
-		logger.JoinStrings("SELECT EXISTS(SELECT 1 FROM ", k.entryTable(), " e WHERE e.id = ? AND ", cond, ")"),
+	return database.Getdatarow[bool](
+		false,
+		logger.JoinStrings(
+			"SELECT EXISTS(SELECT 1 FROM ",
+			k.entryTable(),
+			" e WHERE e.id = ? AND ",
+			cond,
+			")",
+		),
 		append([]any{id}, args...)...)
 }
 
@@ -238,10 +253,12 @@ var userPaths = []string{
 	"/library/playlists",
 	"/library/playlists/",
 	"/library/playall",
+	"/library/party",
 	"/library/cover/",
 	"/library/thumb/",
 	"/library/artist-image/",
 	"/library/read/",
+	"/library/comic/", // the handlers check the account's media groups
 	"/library/play/",
 	"/library/download/",
 	"/library/download-entry/", // the handlers check the download feature
@@ -275,6 +292,7 @@ var requestPaths = []string{
 	"/add/book",
 	"/add/audiobook",
 	"/add/album",
+	"/add/comic",
 }
 
 // requestListFields are the form fields the Add Media calls name their
@@ -306,7 +324,11 @@ func (a *userAccess) allowsRequestTarget(c *gin.Context) bool {
 		}
 
 		// Only the group's default list, the one Add Media offers them.
-		cfgp, listid := findCfgpAndListID(name, logger.JoinStrings(kind, "_"), mediaEntriesForKind(kind))
+		cfgp, listid := findCfgpAndListID(
+			name,
+			logger.JoinStrings(kind, "_"),
+			mediaEntriesForKind(kind),
+		)
 		if cfgp == nil || listid < 0 || !a.wholeGroup(cfgp.NamePrefix) ||
 			!strings.EqualFold(cfgp.Lists[listid].Name, defaultRequestList(cfgp)) {
 			return false
@@ -341,6 +363,9 @@ func (a *userAccess) allowsPath(method, path string) bool {
 	case method == http.MethodPost && (path == "/library/play/fx" ||
 		(strings.HasPrefix(path, "/photos/fx/") && !strings.HasSuffix(path, "/save"))):
 		return true // the account's own filter settings; the handlers check the file
+	case method == http.MethodPost && ((strings.HasPrefix(path, "/photos/fx/") && strings.HasSuffix(path, "/save")) ||
+		strings.HasPrefix(path, "/photos/live/") || strings.HasPrefix(path, "/photos/edit/")):
+		return a.CanEditPhotos() // the handlers check the picture
 	case method == http.MethodPost && (path == "/library/play/progress" || path == "/library/watched" ||
 		path == "/library/watched-entry" || path == "/library/read/progress" ||
 		path == "/library/continue-drop" || path == "/library/rate" ||
@@ -348,6 +373,8 @@ func (a *userAccess) allowsPath(method, path string) bool {
 		return true
 	case method == http.MethodPost && strings.HasPrefix(path, "/library/playlists/"):
 		return true // own playlists only: the handlers check the owner and the entries
+	case method == http.MethodPost && strings.HasPrefix(path, "/library/party/"):
+		return a.CanShare() // the handlers check that the party is the account's own
 	case method == http.MethodPost && path == "/library/report":
 		return a.CanReport()
 	case method == http.MethodPost && (path == "/admin/shares/create" || path == "/admin/shares/delete" || path == "/photos/share"):
@@ -494,6 +521,7 @@ func (a *userAccess) allowsProxyPath(path string) bool {
 	for itemIndex := range items {
 		s := items[itemIndex]
 		m := s.re.FindStringSubmatch(path)
+
 		if m == nil {
 			continue
 		}
@@ -547,10 +575,20 @@ func mediaDisables(media *config.MediaTypeConfig, what string) bool {
 
 // groupNameDisables reports whether the media group (movie_EN) switches what off.
 func groupNameDisables(group, what string) bool {
+	// Picture and game groups aren't among those of RangeSettingsMedia.
+	switch {
+	case strings.HasPrefix(group, config.PicturePrefix):
+		g := config.GetSettingsPicture(group)
+		return g != nil && mediaDisables(g, what)
+	case strings.HasPrefix(group, config.GamePrefix):
+		g := config.GetSettingsGame(group)
+		return g != nil && mediaDisables(g, what)
+	}
+
 	off := false
 
 	config.RangeSettingsMedia(func(name string, media *config.MediaTypeConfig) error {
-		if name == group {
+		if strings.EqualFold(name, group) {
 			off = mediaDisables(media, what)
 		}
 
@@ -612,6 +650,27 @@ func fileEntryDisables(k *libKind, fileID *uint64, what string) bool {
 // mayDownload: the account may download the entry's files.
 func (a *userAccess) mayDownload(k *libKind, id any) bool {
 	return a.CanDownload() && !groupDisables(k, id, groupDownload)
+}
+
+// mayDownloadGroup is mayDownload for the pictures or games of a media group,
+// by its full name (picture_Family).
+func (a *userAccess) mayDownloadGroup(group string) bool {
+	return a.CanDownload() && !groupNameDisables(group, groupDownload)
+}
+
+// refuseGroupDownload answers a download the account may not make from the
+// media group (its full name), and reports whether it did.
+func refuseGroupDownload(c *gin.Context, group string) bool {
+	switch {
+	case !accessOf(c).CanDownload():
+		c.String(http.StatusForbidden, t("downloads are not enabled for this account"))
+	case groupNameDisables(group, groupDownload):
+		c.String(http.StatusForbidden, t("Downloads are switched off for this media group."))
+	default:
+		return false
+	}
+
+	return true
 }
 
 // mayShare: the account may create share links of the entry (they hand

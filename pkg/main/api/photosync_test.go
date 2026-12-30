@@ -126,7 +126,12 @@ func TestPhotoSync(t *testing.T) {
 		t.Errorf("album = %s", got)
 	}
 
-	paths := []string{"/family/notes.txt", "/family/.x.jpg", "/IMG_2.jpg", "/family/../../IMG_3.jpg"}
+	paths := []string{
+		"/family/notes.txt",
+		"/family/.x.jpg",
+		"/IMG_2.jpg",
+		"/family/../../IMG_3.jpg",
+	}
 	for pathIndex := range paths {
 		path := paths[pathIndex]
 		if w := do(http.MethodPut, base+path, []byte("x"), ""); w.Code != http.StatusForbidden {

@@ -4,9 +4,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
@@ -113,8 +117,18 @@ func TestUserAccessData(t *testing.T) {
 		{HandleLibraryItem, "type=movie&id=2", nil, http.StatusOK},
 		{HandleLibraryItem, "type=movie&id=1", nil, http.StatusNotFound},
 		{HandleLibraryPlaylist, "type=movie&id=1", nil, http.StatusNotFound},
-		{HandleLibraryCover, "", gin.Params{{Key: "type", Value: "movie"}, {Key: "id", Value: "1"}}, http.StatusNotFound},
-		{HandlePlayerInfo, "", gin.Params{{Key: "kind", Value: "movie"}, {Key: "id", Value: "11"}}, http.StatusNotFound},
+		{
+			HandleLibraryCover,
+			"",
+			gin.Params{{Key: "type", Value: "movie"}, {Key: "id", Value: "1"}},
+			http.StatusNotFound,
+		},
+		{
+			HandlePlayerInfo,
+			"",
+			gin.Params{{Key: "kind", Value: "movie"}, {Key: "id", Value: "11"}},
+			http.StatusNotFound,
+		},
 	}
 	for testCaseIndex := range tcs {
 		tc := tcs[testCaseIndex]
@@ -177,9 +191,11 @@ func TestUserAccessPaths(t *testing.T) {
 		{user, http.MethodGet, "/admin/paths/browse", false},
 		{user, http.MethodHead, "/games/rom/5/x.gba", true},
 		{user, http.MethodHead, "/admin/paths/browse", false},
+		{user, http.MethodGet, "/admin/paths/files", false},
 		{user, http.MethodPost, "/admin/findtool", false},
 		{user, http.MethodPost, "/library/continue-drop", true},
 		{user, http.MethodPost, "/library/delete", false},
+		{user, http.MethodPost, "/library/retag", false},
 		{user, http.MethodPost, "/games/favorite", true},
 		{user, http.MethodPost, "/library/rate", true},
 		{user, http.MethodPost, "/admin/suggestions/run", false},
@@ -195,6 +211,9 @@ func TestUserAccessPaths(t *testing.T) {
 		{searcher, http.MethodGet, "/metadata-search", false},
 		{requester, http.MethodGet, "/metadata-search", true},
 		{requester, http.MethodPost, "/add/movie", true},
+		{requester, http.MethodPost, "/add/comic", true},
+		{user, http.MethodGet, "/library/comic/7/pages", true},
+		{user, http.MethodGet, "/library/comic/7/page/2", true},
 		{requester, http.MethodPost, "/add/movie/manual", false},
 		{requester, http.MethodPost, "/add/audiobook/manual", false},
 		{requester, http.MethodPost, "/add/book/author", false},
@@ -377,10 +396,72 @@ func TestUserAccounts(t *testing.T) {
 		t.Error("the new password doesn't work")
 	}
 
-	post(HandleUserDelete, url.Values{"id": {strconv.FormatUint(uint64(u.ID), 10)}})
+	// A renamed account keeps its notes, private ones stay private.
+	if err := database.SetUserSetting(
+		new("anna"), new(database.NotePrivateSetting), new("1"),
+	); err != nil {
+		t.Fatal(err)
+	}
 
-	if _, ok := authenticateUser("anna", "Another12345"); ok {
+	if _, err := database.AddPictureNote(
+		new("Bilder"), new(database.NoteDay), new("2025-07-10"), new("anna"), new("secret"), new(false),
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	notes := func(viewer string) []database.PictureNote {
+		return database.PictureNotes(&viewer, new("Bilder"), new(database.NoteDay), "2025-07-10")
+	}
+
+	post(HandleUserSave, url.Values{
+		"id": {strconv.FormatUint(uint64(u.ID), 10)}, "username": {"annika"}, "role": {"user"},
+	})
+
+	if got := notes("annika"); len(got) != 1 || got[0].Username != "annika" {
+		t.Errorf("notes after the rename = %+v", got)
+	}
+
+	if got := notes("bob"); len(got) != 0 {
+		t.Errorf("private notes shown to others after the rename: %+v", got)
+	}
+
+	// The settings that name the account follow, others stay.
+	general := *config.GetSettingsGeneral()
+	general.DLNAUser, general.WatchedSyncUser = "Annika", "bob"
+
+	if err := config.UpdateCfgEntryAny(&general); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := config.UpdateCfgEntryAny([]config.ExportConfig{
+		{Name: "mine", MediaType: "movie", Source: "database", Target: "csv", TargetFile: "/tmp/x.csv", FilterAccount: "annika"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if body := post(HandleUserSave, url.Values{
+		"id": {strconv.FormatUint(uint64(u.ID), 10)}, "username": {"anne"}, "role": {"user"},
+	}); !strings.Contains(body, "dlna_user, filter_account of export mine") {
+		t.Error("the changed settings aren't named")
+	}
+
+	if g := config.GetSettingsGeneral(); g.DLNAUser != "anne" || g.WatchedSyncUser != "bob" ||
+		config.GetSettingsExportAll()[0].FilterAccount != "anne" {
+		t.Errorf("settings after the rename: %q %q %+v", g.DLNAUser, g.WatchedSyncUser, config.GetSettingsExportAll())
+	}
+
+	if body := post(
+		HandleUserDelete, url.Values{"id": {strconv.FormatUint(uint64(u.ID), 10)}},
+	); !strings.Contains(body, "These settings still name it: dlna_user") {
+		t.Error("the settings naming a deleted account aren't named")
+	}
+
+	if _, ok := authenticateUser("anne", "Another12345"); ok {
 		t.Error("a deleted account logged in")
+	}
+
+	if n := database.Getdatarow[int](false, "select count() from picture_notes"); n != 0 {
+		t.Errorf("%d notes left of a deleted account", n)
 	}
 }
 
@@ -512,5 +593,186 @@ func TestGroupSwitches(t *testing.T) {
 		!strings.Contains(out, `"files":1`) ||
 		!strings.Contains(out, `"canShare":true`) {
 		t.Errorf("menu in EN: %s", out)
+	}
+}
+
+// TestGroupDownloadSwitch: disable_download of a picture or game group stops
+// every way to the originals, for admins and on existing links too; the
+// pictures still show and the editor gets its file.
+func TestGroupDownloadSwitch(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	useRememberSecret(t)
+
+	dir := t.TempDir()
+	for _, name := range []string{"Party/ann/a.jpg", "game.sfc"} {
+		f := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := os.WriteFile(f, []byte("original"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	r := gin.New()
+	admin := r.Group("", asAdmin)
+	admin.GET("/photos/original/:id", HandlePhotoOriginal)
+	admin.POST("/photos/zip", HandlePhotoZip)
+	admin.POST("/photos/share", HandlePhotoShare)
+	admin.GET("/photos", PhotosPage)
+	admin.GET("/games/download/:id", HandleGameDownload)
+	r.GET("/share/:token/zip", HandleShareZip)
+	r.GET("/share/:token/original/:id", HandleSharePhotoOriginal)
+
+	do := func(method, path, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		if body != "" {
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		}
+
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+
+		return w
+	}
+
+	for _, off := range []bool{false, true} {
+		useTestConfig(t, config.MainConfig{
+			Paths: []config.PathsConfig{{Name: "p", Path: dir}},
+			Media: config.MediaConfig{
+				Movies: mediaGroup("EN"),
+				Pictures: []config.MediaTypeConfig{{
+					Name: "Bilder", DisableDownload: off,
+					Data:       []config.MediaDataConfig{{TemplatePath: "p"}},
+					DataImport: []config.MediaDataImportConfig{{TemplatePath: "p"}},
+				}},
+				Games: []config.MediaTypeConfig{{
+					Name: "retro", DisableDownload: off, Data: []config.MediaDataConfig{{TemplatePath: "p"}},
+				}},
+			},
+		})
+		clearShareCache()
+
+		if err := database.ExecNErr(
+			"insert into pictures (id, media_group, location, folder, file_size, file_mtime) values (1, 'Bilder', ?, '', 1, 1)",
+			new(filepath.Join(dir, "Party/ann/a.jpg")),
+		); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := database.UpsertGame(&database.Game{
+			MediaGroup: "retro", System: "snes", Title: "Game", Location: filepath.Join(dir, "game.sfc"),
+		}); err != nil {
+			t.Fatal(err)
+		}
+
+		game := database.Getdatarow[string](false, "select id from games")
+
+		// A link of before the switch.
+		link := &database.ShareLink{
+			Token: newShareToken(), Kind: shareKindPictures, Title: "Old", CreatedBy: "admin",
+			Selection: `{"group":"Bilder","download":true}`,
+			ExpiresAt: time.Now().UTC().Add(time.Hour).Format(database.ShareTimeFormat),
+		}
+		if err := database.AddShareLink(link); err != nil {
+			t.Fatal(err)
+		}
+
+		for name, path := range map[string]string{
+			"original":        "/photos/original/1",
+			"game":            "/games/download/" + game,
+			"shared original": "/share/" + link.Token + "/original/1",
+			"shared ZIP":      "/share/" + link.Token + "/zip",
+		} {
+			if code := do(http.MethodGet, path, "").Code; (code == http.StatusOK) == off {
+				t.Errorf("off %v: %s: %d", off, name, code)
+			}
+		}
+
+		if code := do(http.MethodPost, "/photos/zip", "group=Bilder&id=1").Code; (code == http.StatusOK) == off {
+			t.Errorf("off %v: ZIP: %d", off, code)
+		}
+
+		if w := do(http.MethodGet, "/photos/original/1?edit=1", ""); w.Code != http.StatusOK ||
+			w.Header().Get("Content-Disposition") != "" {
+			t.Errorf("off %v: the editor's file: %d", off, w.Code)
+		}
+
+		if page := do(http.MethodGet, "/photos?group=Bilder", "").Body.String(); strings.Contains(page, `onclick="phZipSelected()"`) == off ||
+			strings.Contains(page, "phDownload = true") == off {
+			t.Errorf("off %v: the page's download buttons", off)
+		}
+
+		if w := do(http.MethodPost, "/photos/share", "group=Bilder&id=1&expires=1d&title=New&download=1"); w.Code != http.StatusOK {
+			t.Errorf("off %v: share: %d %s", off, w.Code, w.Body)
+		}
+
+		if sel := database.Getdatarow[string](
+			false, "select selection from share_links where title = 'New'",
+		); strings.Contains(sel, `"download":true`) == off {
+			t.Errorf("off %v: new link %s", off, sel)
+		}
+
+		g := &database.PictureGallery{
+			MediaGroup: "Bilder", Name: "Party", Folder: "Party", Token: newShareToken(), AllowDownload: true,
+		}
+		if _, err := database.AddPictureGallery(g); err != nil {
+			t.Fatal(err)
+		}
+
+		// The others' folders of the gallery and the picture folders over WebDAV.
+		g, err := galleryByToken(&g.Token)
+		if err != nil || g.AllowDownload == off || (len(galleryFS(g, "bob").dirs["/"]) == 1) == off {
+			t.Errorf("off %v: gallery %+v, %v", off, g, err)
+		}
+
+		fsys := &davFS{dirs: map[string][]string{"/": nil}, roots: map[string]string{}, writable: map[string]bool{}}
+		davAddPictures(fsys, adminAccess)
+
+		if slices.Contains(fsys.dirs["/"], "picture_Bilder") == off {
+			t.Errorf("off %v: WebDAV folders %v", off, fsys.dirs["/"])
+		}
+	}
+
+	// The editor's address gives the file only to accounts that may edit.
+	for feature, want := range map[string]int{
+		database.FeatureDownload:  http.StatusForbidden,
+		database.FeaturePhotoEdit: http.StatusOK,
+	} {
+		kid := gin.New()
+		kid.GET("/photos/original/:id", func(c *gin.Context) {
+			setClientSession(c, &userAccess{Name: "kid", Role: database.RoleUser, Groups: []string{"picture_Bilder"},
+				Features: []string{feature}})
+		}, HandlePhotoOriginal)
+
+		w := httptest.NewRecorder()
+		kid.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/photos/original/1?edit=1", nil))
+
+		if w.Code != want {
+			t.Errorf("edit=1 with only the right %s: %d", feature, w.Code)
+		}
+	}
+}
+
+// TestCanEditPhotos: the right opens the calls of the picture editor and
+// nothing else; the account's own filters need none.
+func TestCanEditPhotos(t *testing.T) {
+	plain := &userAccess{Name: "a", Role: database.RoleUser}
+	editor := &userAccess{Name: "b", Role: database.RoleUser, Features: []string{database.FeaturePhotoEdit}}
+
+	for _, path := range []string{"/photos/fx/1/save", "/photos/live/1/frame", "/photos/edit/1/ai"} {
+		if plain.allowsPath(http.MethodPost, path) || !editor.allowsPath(http.MethodPost, path) {
+			t.Errorf("%s: without the right %v, with it %v", path,
+				plain.allowsPath(http.MethodPost, path), editor.allowsPath(http.MethodPost, path))
+		}
+	}
+
+	if !plain.allowsPath(http.MethodPost, "/photos/fx/1") {
+		t.Error("own filters need the right")
+	}
+
+	if editor.allowsPath(http.MethodPost, "/photos/delete") || editor.allowsPath(http.MethodPost, "/photos/upload") {
+		t.Error("the right allows more than editing")
 	}
 }

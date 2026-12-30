@@ -35,6 +35,7 @@ func jfGenreItems(genres []string) []jfNameID {
 	out := make([]jfNameID, 0, len(genres))
 	for genreIndex := range genres {
 		g := genres[genreIndex]
+
 		out = append(out, jfNameID{Name: g, ID: jfGenreID(g)})
 	}
 
@@ -52,6 +53,7 @@ func jfGenreCounts(groups []libGroup) map[string]int {
 	for groupIndex := range groups {
 		g := groups[groupIndex]
 		code, ok := jfGenreKinds[g.Kind.Type]
+
 		if !ok {
 			continue
 		}
@@ -117,6 +119,7 @@ func jfGenres(c *gin.Context, _ map[string]string) {
 	items := make([]jfItem, 0, len(names))
 	for nameIndex := range names {
 		n := names[nameIndex]
+
 		items = append(items, jfItem{
 			Name:              n,
 			ServerID:          jfServerID(),
@@ -249,10 +252,14 @@ func jfPersonCastCond(code byte, personIDs []uint64) (string, []any) {
 		args = append(args, personIDs[idIndex])
 	}
 
-	return logger.JoinStrings(" AND EXISTS (SELECT 1 FROM media_cast mc WHERE mc.kind = ? AND mc.db_id = x.db_id AND mc.person_id IN (?", strings.Repeat(
-		", ?",
-		len(personIDs)-1,
-	), "))"), args
+	return logger.JoinStrings(
+		" AND EXISTS (SELECT 1 FROM media_cast mc WHERE mc.kind = ? AND mc.db_id = x.db_id AND mc.person_id IN (?",
+		strings.Repeat(
+			", ?",
+			len(personIDs)-1,
+		),
+		"))",
+	), args
 }
 
 // jfPersons answers the people search (/Persons?searchTerm=): the cast
@@ -273,22 +280,30 @@ func jfPersons(c *gin.Context, _ map[string]string) {
 	for valueIndex := range values {
 		g := values[valueIndex]
 		parent := map[string]string{"movie": "movies m WHERE m.dbmovie_id", "series": "series m WHERE m.dbserie_id"}[g.Kind.Type]
+
 		if parent == "" || len(g.Lists) == 0 {
 			continue
 		}
 
 		conds = append(
 			conds,
-			logger.JoinStrings("(mc.kind = ? AND EXISTS (SELECT 1 FROM ", parent, " = mc.db_id AND m.listname COLLATE NOCASE IN (?", strings.Repeat(
-				", ?",
-				len(g.Lists)-1,
-			), ")))"),
+			logger.JoinStrings(
+				"(mc.kind = ? AND EXISTS (SELECT 1 FROM ",
+				parent,
+				" = mc.db_id AND m.listname COLLATE NOCASE IN (?",
+				strings.Repeat(
+					", ?",
+					len(g.Lists)-1,
+				),
+				")))",
+			),
 		)
 		args = append(args, g.Kind.Type)
 
 		entries := g.Lists
 		for entryIndex := range entries {
 			l := entries[entryIndex]
+
 			args = append(args, l)
 		}
 	}
@@ -323,6 +338,7 @@ func jfPersons(c *gin.Context, _ map[string]string) {
 	items := make([]jfItem, 0, len(rows))
 	for rowIndex := range rows {
 		r := rows[rowIndex]
+
 		items = append(
 			items,
 			jfPersonItem(uint64(r.PersonID), r.Name, r.Profile),
@@ -366,6 +382,7 @@ func jfAddDetails(c *gin.Context, it *jfItem, code byte, dbID uint64) {
 	items := e.Cast
 	for itemIndex := range items {
 		m := items[itemIndex]
+
 		if len(it.People) == jfMaxCast {
 			break
 		}
@@ -512,6 +529,7 @@ func movieCollections() map[uint64]movieCollectionRef {
 	out := make(map[uint64]movieCollectionRef, len(refs))
 	for referenceIndex := range refs {
 		r := refs[referenceIndex]
+
 		out[r.DbID] = r
 	}
 
@@ -529,6 +547,7 @@ func jfBoxSetsOf(groups []libGroup) []jfBoxSetGroup {
 	for rowIndex := range rows {
 		r := rows[rowIndex]
 		ref, ok := colls[r.DbID]
+
 		if !ok {
 			continue
 		}
@@ -571,7 +590,7 @@ func jfMovieGroups(groups []libGroup) []libGroup {
 }
 
 func jfBoxSetItem(g *jfBoxSetGroup) jfItem {
-	id := jfID(jfBoxSet, uint64(g.ID)) //nolint:gosec // TMDB IDs are positive
+	id := jfID(jfBoxSet, uint64(g.ID)) // TMDB IDs are positive
 	it := jfItem{
 		Name:         g.Name,
 		ServerID:     jfServerID(),

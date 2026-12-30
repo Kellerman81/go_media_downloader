@@ -118,7 +118,8 @@ func (ss *SessionStore) getSession(sessionID string) (*Session, bool) {
 	}
 
 	// The built-in admin's sessions end once an admin account exists.
-	expired := time.Now().After(session.ExpiresAt) || session.UserID == DefaultUsername && !builtinAdminLoginEnabled()
+	expired := time.Now().After(session.ExpiresAt) ||
+		session.UserID == DefaultUsername && !builtinAdminLoginEnabled()
 	if !expired {
 		return session, true
 	}
@@ -143,8 +144,11 @@ func (ss *SessionStore) deleteSession(sessionID string) {
 }
 
 // deleteUserSessions ends every session of an account (deleted, changed or
-// given a new password); its next request goes to the login page.
+// given a new password); its next request goes to the login page, and the
+// app logins checked before (clearClientLogins) are checked again.
 func (ss *SessionStore) deleteUserSessions(name string) {
+	clearClientLogins()
+
 	ss.mutex.Lock()
 	defer ss.mutex.Unlock()
 
@@ -152,6 +156,26 @@ func (ss *SessionStore) deleteUserSessions(name string) {
 		if strings.EqualFold(s.UserID, name) {
 			delete(ss.sessions, id)
 		}
+	}
+}
+
+// renameGroups gives the sessions the new names of media groups.
+func (ss *SessionStore) renameGroups(names map[string]string) {
+	ss.mutex.Lock()
+	defer ss.mutex.Unlock()
+
+	for id, s := range ss.sessions {
+		// A new session: requests in progress still read the old one.
+		renamed := *s
+
+		renamed.Groups = slices.Clone(s.Groups)
+		for i := range renamed.Groups {
+			if to, ok := names[renamed.Groups[i]]; ok {
+				renamed.Groups[i] = to
+			}
+		}
+
+		ss.sessions[id] = &renamed
 	}
 }
 
@@ -229,7 +253,10 @@ func renderGenerateAPIKeyButton(fieldName string) gomponents.Node {
 		html.Title("Fill in a random key; remember to save afterwards"),
 		html.I(html.Class("fa-solid fa-dice me-1")),
 		gomponents.Text("Generate"),
-		gomponents.Attr("onclick", logger.JoinStrings("gmdGenerateApiKey(", string(jsonValue(fieldName)), ")")),
+		gomponents.Attr(
+			"onclick",
+			logger.JoinStrings("gmdGenerateApiKey(", string(jsonValue(fieldName)), ")"),
+		),
 	)
 }
 
@@ -316,9 +343,23 @@ func accessOfUser(u *database.User) *userAccess {
 	return acc
 }
 
-// homePath is where an account lands after login: the dashboard for
-// admins, the Library for everyone else.
+// sessionHome is homePath for the request of a session.
+func sessionHome(c *gin.Context, s *Session) string {
+	acc := s.access()
+
+	acc.App = appMode(c)
+
+	return homePath(acc)
+}
+
+// homePath is where an account lands after login: the start page it chose,
+// else the dashboard for admins, the Library for everyone else.
 func homePath(acc *userAccess) string {
+	name := accName(acc)
+	if p := startPageAddress(acc, accountChoice(&name, settingStartPage)); p != "" {
+		return p
+	}
+
 	if acc.Admin() && !acc.App {
 		return "/admin"
 	}
@@ -446,15 +487,15 @@ func redirectToLogin(c *gin.Context) {
 func loginPage(c *gin.Context) {
 	// Check if already logged in
 	if sessionCookie, err := c.Cookie("session_id"); err == nil {
-		if _, exists := sessionStore.getSession(sessionCookie); exists {
-			c.Redirect(http.StatusFound, "/admin")
+		if s, exists := sessionStore.getSession(sessionCookie); exists {
+			c.Redirect(http.StatusFound, sessionHome(c, s))
 
 			return
 		}
 	}
 
-	if _, ok := restoreRememberedSession(c); ok {
-		c.Redirect(http.StatusFound, "/admin")
+	if s, ok := restoreRememberedSession(c); ok {
+		c.Redirect(http.StatusFound, sessionHome(c, s))
 
 		return
 	}
@@ -552,7 +593,12 @@ func loginPage(c *gin.Context) {
 												),
 												gomponents.If(
 													c.Query("info") == "adminreset",
-													createAlert(t("The new password is set. Sign in with it."), "success"),
+													createAlert(
+														t(
+															"The new password is set. Sign in with it.",
+														),
+														"success",
+													),
 												),
 												// Login form
 												html.Form(
@@ -634,8 +680,15 @@ func loginPage(c *gin.Context) {
 														!builtinAdminLoginEnabled(),
 														html.Div(
 															html.Class("small mt-2"),
-															html.A(html.Href("/login/admin-reset"), html.Class("text-muted"),
-																gomponents.Text(t("Admin: reset the password with the web API key"))),
+															html.A(
+																html.Href("/login/admin-reset"),
+																html.Class("text-muted"),
+																gomponents.Text(
+																	t(
+																		"Admin: reset the password with the web API key",
+																	),
+																),
+															),
 														),
 													),
 													gomponents.If(
@@ -848,11 +901,7 @@ func finishLogin(c *gin.Context, acc *userAccess, remember, temporary bool) stri
 	// The language of its mails while it keeps "lang" on "auto".
 	providers.RememberBrowserLang(&acc.Name, new(browserLanguage(c.GetHeader("Accept-Language"))))
 
-	home := homePath(acc)
-	if appMode(c) {
-		home = appHome
-	}
-
+	home := sessionHome(c, session)
 	if temporary {
 		home = "/account?pwreset=1"
 	}
@@ -1076,7 +1125,9 @@ func NotFoundPage(c *gin.Context) {
 					html.Name("viewport"),
 					html.Content("width=device-width, initial-scale=1, shrink-to-fit=no"),
 				),
-				html.TitleEl(gomponents.Text(logger.JoinStrings("404 - Page Not Found | ", brandFullName()))),
+				html.TitleEl(
+					gomponents.Text(logger.JoinStrings("404 - Page Not Found | ", brandFullName())),
+				),
 				faviconLinks(),
 				// AdminKit and the color mode of this browser, like every page.
 				themeHead(),
@@ -1148,13 +1199,12 @@ func NotFoundPage(c *gin.Context) {
 	)
 }
 
-// handleRootRedirect handles root path requests and redirects to admin or login.
+// handleRootRedirect handles root path requests and redirects to the start page or login.
 func handleRootRedirect(c *gin.Context) {
 	// Check if user is already authenticated
 	if sessionCookie, err := c.Cookie("session_id"); err == nil {
-		if _, exists := sessionStore.getSession(sessionCookie); exists {
-			// User is authenticated, redirect to admin panel
-			c.Redirect(http.StatusFound, "/admin")
+		if s, exists := sessionStore.getSession(sessionCookie); exists {
+			c.Redirect(http.StatusFound, sessionHome(c, s))
 
 			return
 		}

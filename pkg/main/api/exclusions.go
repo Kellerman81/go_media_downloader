@@ -62,9 +62,13 @@ func renderExclusionAdd(csrf string) gomponents.Node {
 	opts := make([]gomponents.Node, 0, len(groups))
 	for groupIndex := range groups {
 		g := groups[groupIndex]
+
 		opts = append(
 			opts,
-			html.Option(html.Value(g.Name), gomponents.Text(logger.JoinStrings(g.Name, " (", g.Kind.Label, ")"))),
+			html.Option(
+				html.Value(g.Name),
+				gomponents.Text(logger.JoinStrings(g.Name, " (", g.Kind.Label, ")")),
+			),
 		)
 	}
 
@@ -144,8 +148,12 @@ func HandleExclusionSearch(c *gin.Context) {
 		exclusionSearchLimit,
 	)
 	if len(found) == 0 {
-		c.String(http.StatusOK, renderComponentToString(html.P(html.Class("text-muted mb-0"),
-			gomponents.Text(logger.JoinStrings("Nothing found in the ", g.Kind.Label, " metadata.")))))
+		c.String(http.StatusOK, renderComponentToString(html.P(
+			html.Class("text-muted mb-0"),
+			gomponents.Text(
+				logger.JoinStrings("Nothing found in the ", g.Kind.Label, " metadata."),
+			),
+		)))
 
 		return
 	}
@@ -267,7 +275,13 @@ func HandleExclusionAdd(c *gin.Context) {
 			alert = renderAlert(err.Error(), "danger")
 		} else {
 			alert = renderAlert(
-				logger.JoinStrings("Excluded from ", g.Name, ": ", orDash(title), ". Its lists won't add it again."),
+				logger.JoinStrings(
+					"Excluded from ",
+					g.Name,
+					": ",
+					orDash(title),
+					". Its lists won't add it again.",
+				),
 				"success",
 			)
 		}
@@ -304,7 +318,9 @@ func renderExclusions(csrf, alert string) gomponents.Node {
 					hx.Post(
 						"/admin/exclusions/delete",
 					),
-					hx.Vals(logger.JoinStrings(`{"id": "`, strconv.FormatUint(uint64(e.ID), 10), `"}`)),
+					hx.Vals(
+						logger.JoinStrings(`{"id": "`, strconv.FormatUint(uint64(e.ID), 10), `"}`),
+					),
 					hx.Headers(
 						wizardCSRFHeader(csrf),
 					),

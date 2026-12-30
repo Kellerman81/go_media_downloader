@@ -2,7 +2,6 @@ package api
 
 import (
 	"cmp"
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -31,7 +30,10 @@ var (
 func metadataTitleLanguageChoices() []SelectOption {
 	options := make([]SelectOption, 0, len(config.LanguageNames)+4)
 	for code, name := range config.LanguageNames {
-		options = append(options, SelectOption{Value: code, Label: logger.JoinStrings(name, " (", code, ")")})
+		options = append(
+			options,
+			SelectOption{Value: code, Label: logger.JoinStrings(name, " (", code, ")")},
+		)
 	}
 
 	return append(options,
@@ -304,11 +306,21 @@ func renderMediaDataImportForm(
 		},
 	}
 
-	return renderArrayItemFormWithIndex(prefix, i, "Data Import", configv.TemplatePath, configv, fields)
+	return renderArrayItemFormWithIndex(
+		prefix,
+		i,
+		"Data Import",
+		configv.TemplatePath,
+		configv,
+		fields,
+	)
 }
 
 func renderMediaListsForm(prefix string, i int, configv *config.MediaListsConfig) gomponents.Node {
 	fields := []FormFieldDefinition{
+		{Type: "custom", Value: oldNameInput(
+			logger.JoinStrings(prefix, "_", strconv.Itoa(i)), configv.Name, false,
+		)},
 		{Name: "", Type: "removebutton", Value: "", Options: nil},
 		{Name: "Name", Type: "text", Value: configv.Name, Options: nil},
 		{Name: "DisplayName", Type: "text", Value: configv.DisplayName, Options: nil},
@@ -336,7 +348,14 @@ func renderMediaListsForm(prefix string, i int, configv *config.MediaListsConfig
 		{Name: "Addfound", Type: "checkbox", Value: configv.Addfound, Options: nil},
 	}
 
-	return renderArrayItemFormWithIndex(prefix, i, "List", cmp.Or(configv.DisplayName, configv.Name, configv.TemplateList), configv, fields)
+	return renderArrayItemFormWithIndex(
+		prefix,
+		i,
+		"List",
+		cmp.Or(configv.DisplayName, configv.Name, configv.TemplateList),
+		configv,
+		fields,
+	)
 }
 
 func renderMediaNotificationForm(
@@ -365,7 +384,14 @@ func renderMediaNotificationForm(
 		{Name: "ReplacedPrefix", Type: "text", Value: configv.ReplacedPrefix, Options: nil},
 	}
 
-	return renderArrayItemFormWithIndex(prefix, i, "Notification", mediaNotificationTitle(configv), configv, fields)
+	return renderArrayItemFormWithIndex(
+		prefix,
+		i,
+		"Notification",
+		mediaNotificationTitle(configv),
+		configv,
+		fields,
+	)
 }
 
 // mediaNotificationTitle is "event → notification" of a media group's
@@ -406,6 +432,11 @@ func renderMediaForm(
 			html.Class(ClassCollapse),
 			html.Div(
 				html.Class(ClassCardBody),
+				oldNameInput(
+					logger.JoinStrings("media_main_", typev, "_", strconv.Itoa(idx)),
+					configv.Name,
+					false,
+				),
 				// Organized media sections
 				renderMediaConfigSections(
 					configv,
@@ -436,36 +467,52 @@ func renderMediaConfigSections(
 	// Prepare sub-arrays
 	datav := make([]gomponents.Node, 0, len(configv.Data))
 	for dataIndex, mediaType := range configv.Data {
-		datav = append(datav, renderMediaDataForm(logger.JoinStrings(group, "_data"), dataIndex, &mediaType))
+		datav = append(
+			datav,
+			renderMediaDataForm(logger.JoinStrings(group, "_data"), dataIndex, &mediaType),
+		)
 	}
 
 	DataImport := make([]gomponents.Node, 0, len(configv.DataImport))
 	for dataImportIndex, mediaType := range configv.DataImport {
 		DataImport = append(
 			DataImport,
-			renderMediaDataImportForm(logger.JoinStrings(group, "_dataimport"), dataImportIndex, &mediaType),
+			renderMediaDataImportForm(
+				logger.JoinStrings(group, "_dataimport"),
+				dataImportIndex,
+				&mediaType,
+			),
 		)
 	}
 
 	Lists := make([]gomponents.Node, 0, len(configv.Lists))
 	for listIndex, mediaType := range configv.Lists {
-		Lists = append(Lists, renderMediaListsForm(logger.JoinStrings(group, "_lists"), listIndex, &mediaType))
+		Lists = append(
+			Lists,
+			renderMediaListsForm(logger.JoinStrings(group, "_lists"), listIndex, &mediaType),
+		)
 	}
 
 	Notification := make([]gomponents.Node, 0, len(configv.Notification))
 	for notificationIndex, mediaType := range configv.Notification {
 		Notification = append(
 			Notification,
-			renderMediaNotificationForm(logger.JoinStrings(group, "_notification"), notificationIndex, &mediaType),
+			renderMediaNotificationForm(
+				logger.JoinStrings(group, "_notification"),
+				notificationIndex,
+				&mediaType,
+			),
 		)
 	}
 
 	return html.Div(
 		html.Class("accordion"),
 		html.ID(accordionId),
-
 		// Basic Settings
-		renderConfigGroupWithParent("Basic Settings", logger.JoinStrings("basic-", typev, "-", configv.Name), true,
+		renderConfigGroupWithParent(
+			"Basic Settings",
+			logger.JoinStrings("basic-", typev, "-", configv.Name),
+			true,
 			[]FormFieldDefinition{
 				{Name: "", Type: "removebutton", Value: "", Options: nil},
 				{Name: "Name", Type: "text", Value: configv.Name, Options: nil},
@@ -480,7 +527,7 @@ func renderMediaConfigSections(
 				{Name: "DisableDownload", Type: "checkbox", Value: configv.DisableDownload},
 				{Name: "DisableShare", Type: "checkbox", Value: configv.DisableShare},
 				{Name: "DisableFileDelete", Type: "checkbox", Value: configv.DisableFileDelete},
-				{Name: "ArchivePath", Type: "text", Value: configv.ArchivePath, Options: nil},
+				{Name: "ArchivePath", Type: "folderpath", Value: configv.ArchivePath},
 				{Name: "IntroVideo", Type: "text", Value: configv.IntroVideo, Options: nil},
 				{
 					Name:    "SubtitleLanguages",
@@ -504,8 +551,12 @@ func renderMediaConfigSections(
 						"options": {"", "us", "uk", "ca", "au", "de", "fr", "it", "es", "in", "jp"},
 					}),
 				},
-			}, logger.JoinStrings("media_main_", typev, "_", idx), comments, displayNames, accordionId),
-
+			},
+			logger.JoinStrings("media_main_", typev, "_", idx),
+			comments,
+			displayNames,
+			accordionId,
+		),
 		// Quality & Templates
 		renderConfigGroupWithParent(
 			"Quality & Templates",
@@ -548,7 +599,6 @@ func renderMediaConfigSections(
 			displayNames,
 			accordionId,
 		),
-
 		// Metadata & Search Settings
 		renderConfigGroupWithParent(
 			"Metadata & Search",
@@ -583,7 +633,6 @@ func renderMediaConfigSections(
 			displayNames,
 			accordionId,
 		),
-
 		// Data Sources
 		renderMediaArraySection(
 			"Data Sources",
@@ -595,7 +644,6 @@ func renderMediaConfigSections(
 			accordionId,
 			"",
 		),
-
 		// Data Import (pictures are only scanned)
 		renderMediaArraySection(
 			"Data Import",
@@ -607,7 +655,6 @@ func renderMediaConfigSections(
 			accordionId,
 			typesIndexed,
 		),
-
 		// Lists (games and pictures have none)
 		renderMediaArraySection(
 			"Lists",
@@ -619,7 +666,6 @@ func renderMediaConfigSections(
 			accordionId,
 			typesDownload,
 		),
-
 		// Notifications
 		renderMediaArraySection(
 			"Notifications",
@@ -664,12 +710,12 @@ func renderMediaArraySection(
 				html.Type("button"),
 				gomponents.Attr("data-bs-toggle", "collapse"),
 				gomponents.Attr("data-bs-target", logger.JoinStrings("#collapse", id)),
-				gomponents.Attr("aria-expanded", fmt.Sprintf("%t", expanded)),
+				gomponents.Attr("aria-expanded", strconv.FormatBool(expanded)),
 				gomponents.Attr("aria-controls", logger.JoinStrings("collapse", id)),
 				gomponents.Text(title),
 				html.Span(
 					html.Class("badge text-bg-secondary ms-2"),
-					gomponents.Text(fmt.Sprintf("%d", len(items))),
+					gomponents.Text(strconv.Itoa(len(items))),
 				),
 			),
 		),
@@ -742,7 +788,10 @@ func renderMediaConfig(configv *config.MediaConfig, csrfToken string) gomponents
 
 	AudioBooks := make([]gomponents.Node, 0, len(configv.AudioBooks))
 	for audioBookIndex, mediaType := range configv.AudioBooks {
-		AudioBooks = append(AudioBooks, renderMediaForm("audiobooks", audioBookIndex, &mediaType, csrfToken))
+		AudioBooks = append(
+			AudioBooks,
+			renderMediaForm("audiobooks", audioBookIndex, &mediaType, csrfToken),
+		)
 	}
 
 	Music := make([]gomponents.Node, 0, len(configv.Music))

@@ -1,12 +1,13 @@
 package photos
 
 import (
-	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"html"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // XMP (embedded or the sidecar of darktable, digiKam, Lightroom, Picasa,
@@ -29,8 +30,8 @@ var (
 func xmpValue(b, prop string) string {
 	if i := strings.Index(b, logger.JoinStrings(prop, `="`)); i >= 0 {
 		rest := b[i+len(prop)+2:]
-		if j := strings.IndexByte(rest, '"'); j >= 0 {
-			return html.UnescapeString(rest[:j])
+		if before, _, ok := strings.Cut(rest, "\""); ok {
+			return html.UnescapeString(before)
 		}
 	}
 
@@ -99,6 +100,12 @@ func readXMP(b []byte, m *Meta, source string) {
 
 				continue
 
+			case "dc:subject":
+				// Flat keywords: "AC/DC" is one tag, not the tag "DC".
+				add(&m.Tags, v)
+
+				continue
+
 			case "lr:hierarchicalSubject", "mediapro:CatalogSets":
 				v = strings.ReplaceAll(v, "|", "/")
 			}
@@ -147,6 +154,7 @@ func xmpCoord(s string) (float64, bool) {
 	items := strings.Split(s[:len(s)-1], ",")
 	for itemIndex := range items {
 		p := items[itemIndex]
+
 		f, err := strconv.ParseFloat(strings.TrimSpace(p), 64)
 		if err != nil {
 			return 0, false

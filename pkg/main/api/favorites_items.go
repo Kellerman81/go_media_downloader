@@ -6,6 +6,7 @@ import (
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
+	"github.com/Kellerman81/go_media_downloader/pkg/main/providers"
 )
 
 // The favorite games and pictures of an account are kept in its settings
@@ -16,8 +17,18 @@ const (
 	favPhotosKey = "fav_photos"
 )
 
-// accountOwnedSettings are the settings only the server writes.
-var accountOwnedSettings = []string{favGamesKey, favPhotosKey, photoSyncGenKey}
+// accountOwnedSettings are the settings a page never changes in the copy
+// it sends whole: the server writes them, or a call of their own does.
+var accountOwnedSettings = []string{
+	favGamesKey,
+	favPhotosKey,
+	photoSyncGenKey,
+	photoSyncSkipKnownKey,
+	settingSuggestHidden,
+	settingMessagesRead,
+	database.NextUpHiddenSetting,
+	providers.PushTargetSetting,
+}
 
 // favoriteColumnTable is the table whose favorite column held the shared
 // favorites before they were per account.
@@ -38,7 +49,11 @@ func itemFavorites(user, key *string) []uint {
 		ids = database.GetrowsN[uint](
 			false,
 			0,
-			logger.JoinStrings("select id from ", favoriteColumnTable[*key], " where favorite = 1 order by id"),
+			logger.JoinStrings(
+				"select id from ",
+				favoriteColumnTable[*key],
+				" where favorite = 1 order by id",
+			),
 		)
 		if len(ids) > 0 {
 			_ = saveItemFavorites(user, key, ids)
@@ -93,7 +108,7 @@ func setItemFavorites(user, key *string, ids []uint, on bool) error {
 
 func saveItemFavorites(user, key *string, ids []uint) error {
 	if ids == nil {
-		ids = []uint{}
+		ids = make([]uint, 0)
 	}
 
 	b, err := json.Marshal(ids)

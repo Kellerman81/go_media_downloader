@@ -139,6 +139,7 @@ func (*MP3Handler) extractTags(tag *id3v2.Tag) (*AudioTags, error) {
 	for valueIndex := range values {
 		frame := values[valueIndex]
 		txxx, ok := frame.(id3v2.UserDefinedTextFrame)
+
 		if !ok {
 			continue
 		}
@@ -176,6 +177,7 @@ func (*MP3Handler) extractTags(tag *id3v2.Tag) (*AudioTags, error) {
 	for entryIndex := range entries {
 		frame := entries[entryIndex]
 		ufid, ok := frame.(id3v2.UFIDFrame)
+
 		if !ok || tags.MBRecordingID != "" ||
 			!strings.Contains(ufid.OwnerIdentifier, "musicbrainz.org") {
 			continue

@@ -18,6 +18,8 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/scheduler"
 	"github.com/gin-gonic/gin"
 	"maragu.dev/gomponents"
+	hx "maragu.dev/gomponents-htmx"
+	"maragu.dev/gomponents/html"
 )
 
 // Constants for common strings and values.
@@ -186,7 +188,11 @@ func processBatchOperation[T any](items []T, processor func(T) error) BatchOpera
 
 // getStringBuilder gets a string builder from the pool.
 func getStringBuilder() *strings.Builder {
-	sb := stringBuilderPool.Get().(*strings.Builder)
+	sb, ok := stringBuilderPool.Get().(*strings.Builder)
+	if !ok {
+		sb = &strings.Builder{}
+	}
+
 	sb.Reset()
 
 	return sb
@@ -197,17 +203,23 @@ func putStringBuilder(sb *strings.Builder) {
 	stringBuilderPool.Put(sb)
 }
 
-// getNodeSlice gets a Node slice from the pool.
-func getNodeSlice() []gomponents.Node {
-	p := nodeSlicePool.Get().(*[]gomponents.Node)
-	s := (*p)[:0]
-	return s
+// getNodeSlice gets an empty Node slice from the pool.
+func getNodeSlice() *[]gomponents.Node {
+	p, ok := nodeSlicePool.Get().(*[]gomponents.Node)
+	if !ok {
+		p = new([]gomponents.Node)
+	}
+
+	*p = (*p)[:0]
+
+	return p
 }
 
 // putNodeSlice returns a Node slice to the pool.
-func putNodeSlice(slice []gomponents.Node) {
-	if cap(slice) <= 100 { // Only pool reasonably sized slices
-		nodeSlicePool.Put(&slice)
+func putNodeSlice(p *[]gomponents.Node) {
+	if cap(*p) <= 100 { // Only pool reasonably sized slices
+		clear(*p)
+		nodeSlicePool.Put(p)
 	}
 }
 
@@ -273,6 +285,7 @@ func formRowIndexes(form url.Values, prefix, suffix string) []string {
 func nextFormRowIndex(form url.Values, prefix, suffix string) int {
 	next := 0
 	idxes := formRowIndexes(form, prefix, suffix)
+
 	for idxeIndex := range idxes {
 		idx := idxes[idxeIndex]
 		if n, _ := strconv.Atoi(idx); n >= next {
@@ -386,7 +399,7 @@ func formFieldPresent(c *gin.Context, key string) bool {
 func createDownloaderConfig(index string, c *gin.Context) (config.DownloaderConfig, error) {
 	var cfg config.DownloaderConfig
 
-	builder := NewConfigBuilder(c, fmt.Sprintf("downloader_%s", index), "")
+	builder := NewConfigBuilder(c, "downloader_"+index, "")
 
 	builder.
 		SetStringRequired(&cfg.Name, "Name").
@@ -421,7 +434,7 @@ func saveDownloaderConfigs(configs []config.DownloaderConfig) error {
 func createListsConfig(index string, c *gin.Context) (config.ListsConfig, error) {
 	var cfg config.ListsConfig
 
-	builder := NewConfigBuilder(c, fmt.Sprintf("lists_%s", index), "")
+	builder := NewConfigBuilder(c, "lists_"+index, "")
 
 	builder.
 		SetStringRequired(&cfg.Name, "Name").
@@ -514,16 +527,11 @@ func createListsConfig(index string, c *gin.Context) (config.ListsConfig, error)
 	return cfg, builder.Err()
 }
 
-// saveListsConfigs saves the lists configurations.
-func saveListsConfigs(configs []config.ListsConfig) error {
-	return saveConfig(configs)
-}
-
 // createIndexersConfig creates an IndexersConfig from form data.
 func createIndexersConfig(index string, c *gin.Context) (config.IndexersConfig, error) {
 	var cfg config.IndexersConfig
 
-	builder := NewConfigBuilder(c, fmt.Sprintf("indexers_%s", index), "")
+	builder := NewConfigBuilder(c, "indexers_"+index, "")
 
 	builder.
 		SetStringRequired(&cfg.Name, "Name").
@@ -572,7 +580,7 @@ func saveIndexersConfigs(configs []config.IndexersConfig) error {
 func createPathsConfig(index string, c *gin.Context) (config.PathsConfig, error) {
 	var cfg config.PathsConfig
 
-	builder := NewConfigBuilder(c, fmt.Sprintf("paths_%s", index), "")
+	builder := NewConfigBuilder(c, "paths_"+index, "")
 
 	builder.
 		SetStringRequired(&cfg.Name, "Name").
@@ -628,7 +636,7 @@ func savePathsConfigs(configs []config.PathsConfig) error {
 func createNotificationConfig(index string, c *gin.Context) (config.NotificationConfig, error) {
 	var cfg config.NotificationConfig
 
-	builder := NewConfigBuilder(c, fmt.Sprintf("notifications_%s", index), "")
+	builder := NewConfigBuilder(c, "notifications_"+index, "")
 
 	builder.
 		SetStringRequired(&cfg.Name, "Name").
@@ -698,6 +706,63 @@ func fieldNameToUserFriendly(fieldName string) string {
 	return result
 }
 
+// oldNameInput keeps the saved name of a form row (prefix_<index>), by which
+// a rename is noticed. oob replaces the one of the open page after a save.
+func oldNameInput(row, name string, oob bool) gomponents.Node {
+	id := logger.JoinStrings(row, "_OldName")
+
+	return html.Input(
+		html.Type("hidden"),
+		html.ID(id),
+		html.Name(id),
+		html.Value(name),
+		gomponents.If(oob, hx.SwapOOB("true")),
+	)
+}
+
+// renamedRows are the form's rows with another name than the saved one: old
+// to new name. saved reports whether an entry of a name exists.
+func renamedRows(c *gin.Context, prefix string, saved func(name string) bool) map[string]string {
+	out := make(map[string]string)
+	seen := make(map[string]bool)
+
+	indexes := formRowIndexes(c.Request.PostForm, prefix, "_Name")
+	for i := range indexes {
+		row := logger.JoinStrings(prefix, indexes[i])
+		from := c.PostForm(logger.JoinStrings(row, "_OldName"))
+		to := c.PostForm(logger.JoinStrings(row, "_Name"))
+
+		// An added row can have the proposed name of a saved one before it.
+		if from == "" || seen[from] || !saved(from) {
+			continue
+		}
+
+		seen[from] = true
+
+		// A list without a name isn't saved.
+		if from != to && strings.TrimSpace(to) != "" {
+			out[from] = to
+		}
+	}
+
+	return out
+}
+
+// oldNameUpdates are the rows' new saved names, for the page that saved them.
+func oldNameUpdates(c *gin.Context, prefix string) string {
+	var b strings.Builder
+
+	indexes := formRowIndexes(c.Request.PostForm, prefix, "_Name")
+	for i := range indexes {
+		row := logger.JoinStrings(prefix, indexes[i])
+		b.WriteString(renderComponentToString(
+			oldNameInput(row, c.PostForm(logger.JoinStrings(row, "_Name")), true),
+		))
+	}
+
+	return b.String()
+}
+
 // Save function (implement according to your storage method).
 func saveConfig(configv any) error {
 	logger.Logtype("info", 1).Str("type", fmt.Sprintf("%T", configv)).Msg("saving configuration")
@@ -709,7 +774,7 @@ func saveConfig(configv any) error {
 func createRegexConfig(index string, c *gin.Context) (config.RegexConfig, error) {
 	var cfg config.RegexConfig
 
-	builder := NewConfigBuilder(c, fmt.Sprintf("regex_%s", index), "")
+	builder := NewConfigBuilder(c, "regex_"+index, "")
 
 	builder.
 		SetStringRequired(&cfg.Name, "Name").
@@ -787,7 +852,11 @@ func createQualityIndexerConfigs(index string, c *gin.Context) []config.QualityI
 
 	var configs []config.QualityIndexerConfig
 
-	indexerIndexes := formRowIndexes(c.Request.PostForm, logger.JoinStrings(prefix, "_"), "_TemplateIndexer")
+	indexerIndexes := formRowIndexes(
+		c.Request.PostForm,
+		logger.JoinStrings(prefix, "_"),
+		"_TemplateIndexer",
+	)
 	for indexerIndexeIndex := range indexerIndexes {
 		indexerIndex := indexerIndexes[indexerIndexeIndex]
 		builder := NewConfigBuilder(c, logger.JoinStrings(prefix, "_", indexerIndex), "")
@@ -873,11 +942,6 @@ func createQualityConfig(index string, c *gin.Context) (config.QualityConfig, er
 	qualityConfig.Indexer = createQualityIndexerConfigs(index, c)
 
 	return qualityConfig, errors.Join(builder.Err(), err)
-}
-
-// saveQualityConfigs saves quality configurations.
-func saveQualityConfigs(configs []config.QualityConfig) error {
-	return saveConfig(configs)
 }
 
 // createSchedulerConfig creates a SchedulerConfig from form data.
@@ -1311,6 +1375,14 @@ func createSchedulerConfig(index string, c *gin.Context) (config.SchedulerConfig
 		addConfig.CronSuggestions = val
 	}
 
+	if val := interval("IntervalMusicAnalysis"); val != "" {
+		addConfig.IntervalMusicAnalysis = val
+	}
+
+	if val := getFormField(c, prefix, index, "CronMusicAnalysis"); val != "" {
+		addConfig.CronMusicAnalysis = val
+	}
+
 	return addConfig, validation
 }
 
@@ -1440,8 +1512,18 @@ func (cb *ConfigBuilder) SetStringFloatMap(
 		return cb
 	}
 
-	keys := getFormFieldArray(cb.context, cb.prefix, cb.index, logger.JoinStrings(fieldName, "_key"))
-	values := getFormFieldArray(cb.context, cb.prefix, cb.index, logger.JoinStrings(fieldName, "_value"))
+	keys := getFormFieldArray(
+		cb.context,
+		cb.prefix,
+		cb.index,
+		logger.JoinStrings(fieldName, "_key"),
+	)
+	values := getFormFieldArray(
+		cb.context,
+		cb.prefix,
+		cb.index,
+		logger.JoinStrings(fieldName, "_value"),
+	)
 
 	result := make(map[string]float64, len(keys))
 
@@ -1477,8 +1559,18 @@ func (cb *ConfigBuilder) SetKeepDays(target *[]string, fieldName string) *Config
 		return cb
 	}
 
-	keys := getFormFieldArray(cb.context, cb.prefix, cb.index, logger.JoinStrings(fieldName, "_key"))
-	values := getFormFieldArray(cb.context, cb.prefix, cb.index, logger.JoinStrings(fieldName, "_value"))
+	keys := getFormFieldArray(
+		cb.context,
+		cb.prefix,
+		cb.index,
+		logger.JoinStrings(fieldName, "_key"),
+	)
+	values := getFormFieldArray(
+		cb.context,
+		cb.prefix,
+		cb.index,
+		logger.JoinStrings(fieldName, "_value"),
+	)
 
 	result := make([]string, 0, len(keys))
 	seen := make([]string, 0, len(keys))
@@ -1650,8 +1742,10 @@ func (cb *ConfigBuilder) SetIntArray(target *[]int, fieldName string) *ConfigBui
 func imdbTitleTypeOptions() []SelectOption {
 	out := make([]SelectOption, 0, len(imdbTitleTypes))
 	items := imdbTitleTypes
+
 	for itemIndex := range items {
 		t := items[itemIndex]
+
 		out = append(out, SelectOption{Value: t.Value, Label: t.Label})
 	}
 

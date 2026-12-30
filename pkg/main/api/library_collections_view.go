@@ -52,7 +52,10 @@ func renderLibraryCollections(g *libGroup, q libQuery) gomponents.Node {
 		having,
 	)
 
-	total := database.Getdatarow[int](false, logger.JoinStrings("SELECT count() FROM (", grouped, ")"), args...)
+	total := database.Getdatarow[int](
+		false,
+		logger.JoinStrings("SELECT count() FROM (", grouped, ")"),
+		args...)
 	if total == 0 {
 		return html.P(
 			html.Class("text-muted text-center py-5"),

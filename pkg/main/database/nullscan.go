@@ -36,41 +36,52 @@ func (n *nullZero) Scan(src any) error {
 	switch n.field.Kind() {
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		var v sql.Null[int64]
+
 		if err := v.Scan(src); err != nil {
 			return err
 		}
 
 		n.field.SetInt(v.V)
+
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
 		var v sql.Null[uint64]
+
 		if err := v.Scan(src); err != nil {
 			return err
 		}
 
 		n.field.SetUint(v.V)
+
 	case reflect.Float32, reflect.Float64:
 		var v sql.Null[float64]
+
 		if err := v.Scan(src); err != nil {
 			return err
 		}
 
 		n.field.SetFloat(v.V)
+
 	case reflect.Bool:
 		var v sql.Null[bool]
+
 		if err := v.Scan(src); err != nil {
 			return err
 		}
 
 		n.field.SetBool(v.V)
+
 	case reflect.String:
 		var v sql.Null[string]
+
 		if err := v.Scan(src); err != nil {
 			return err
 		}
 
 		n.field.SetString(v.V)
+
 	default:
 		var v sql.NullTime
+
 		if err := v.Scan(src); err != nil {
 			return err
 		}
@@ -94,6 +105,7 @@ func structDests(cols []string, m *reflectx.Mapper, dst any) ([]any, error) {
 	}
 
 	v = v.Elem()
+
 	if m == nil {
 		m = mapper()
 	}

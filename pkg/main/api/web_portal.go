@@ -34,6 +34,7 @@ var webPortalPrefixes = append([]string{
 	"/logout",
 	"/share",
 	"/gallery",
+	"/party",
 	"/public",
 	"/cast",
 	"/castcover",

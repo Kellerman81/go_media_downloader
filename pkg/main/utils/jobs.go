@@ -101,6 +101,14 @@ var (
 		logger.CacheFilesAlbum,
 		logger.CacheHistoryURLAlbum,
 		logger.CacheHistoryTitleAlbum,
+		// Comic caches
+		logger.CacheComic,
+		logger.CacheDBComic,
+		logger.CacheTitlesComic,
+		logger.CacheUnmatchedComic,
+		logger.CacheFilesComic,
+		logger.CacheHistoryURLComic,
+		logger.CacheHistoryTitleComic,
 	}
 )
 
@@ -227,6 +235,8 @@ func InitialFill(mediaType uint) {
 			newfilesloop(ctx, media, &media.Data[idxi])
 		}
 
+		_ = readSongArtists(ctx, media)
+
 		return nil
 	})
 
@@ -315,19 +325,24 @@ func newfilesloop(
 				return nil
 			}
 
+			// Copies per branch: the address of the parameter would move it to
+			// the heap (the pool closure below captures it), and only the
+			// query arguments escape.
 			if config.GetSettingsGeneral().UseFileCache {
-				if database.SlicesCacheContains(cfgp.IsType, logger.CacheFiles, fpath) {
+				location := fpath
+				if database.SlicesCacheContains(cfgp.IsType, logger.CacheFiles, &location) {
 					return nil
 				}
 
-				if database.SlicesCacheContains(cfgp.IsType, logger.CacheUnmatched, fpath) {
+				if database.SlicesCacheContains(cfgp.IsType, logger.CacheUnmatched, &location) {
 					return nil
 				}
 			} else {
+				location := fpath
 				if database.Getdatarow[uint](
 					false,
 					mtstrings.GetStringsMap(cfgp.IsType, logger.DBCountFilesLocation),
-					fpath,
+					&location,
 				) >= 1 {
 					return nil
 				}
@@ -335,7 +350,7 @@ func newfilesloop(
 				if database.Getdatarow[uint](
 					false,
 					mtstrings.GetStringsMap(cfgp.IsType, logger.DBCountUnmatchedPath),
-					fpath,
+					&location,
 				) >= 1 {
 					return nil
 				}
@@ -391,7 +406,14 @@ func newfilesloop(
 					return // errors.New("listid not found")
 				}
 
-				err = jobImportParseCommon(ctx, m, new(fpath), cfgp, &cfgp.Lists[listid], data.AddFound)
+				err = jobImportParseCommon(
+					ctx,
+					m,
+					new(fpath),
+					cfgp,
+					&cfgp.Lists[listid],
+					data.AddFound,
+				)
 				if err != nil {
 					logger.Logtype("error", 1).
 						Str(logger.StrFile, fpath).
@@ -408,14 +430,14 @@ func newfilesloop(
 
 	errjobs := pl.Wait()
 	if errjobs != nil {
-		logger.Logtype("error", 1).
+		logger.Logtype(logger.ErrorLevel(errjobs), 1).
 			Str(logger.StrFile, data.CfgPath.Path).
 			Err(errjobs).
 			Msg("Error walking jobs")
 	}
 
 	if err != nil {
-		logger.Logtype("error", 1).
+		logger.Logtype(logger.ErrorLevel(err), 1).
 			Str(logger.StrFile, data.CfgPath.Path).
 			Err(err).
 			Msg("Error walking directory")
@@ -451,19 +473,24 @@ func newfilesloopBook(
 			}
 
 			// Check file cache
+			// Copies per branch: the address of the parameter would move it to
+			// the heap (the pool closure below captures it), and only the
+			// query arguments escape.
 			if config.GetSettingsGeneral().UseFileCache {
-				if database.SlicesCacheContains(cfgp.IsType, logger.CacheFiles, fpath) {
+				location := fpath
+				if database.SlicesCacheContains(cfgp.IsType, logger.CacheFiles, &location) {
 					return nil
 				}
 
-				if database.SlicesCacheContains(cfgp.IsType, logger.CacheUnmatched, fpath) {
+				if database.SlicesCacheContains(cfgp.IsType, logger.CacheUnmatched, &location) {
 					return nil
 				}
 			} else {
+				location := fpath
 				if database.Getdatarow[uint](
 					false,
 					mtstrings.GetStringsMap(cfgp.IsType, logger.DBCountFilesLocation),
-					fpath,
+					&location,
 				) >= 1 {
 					return nil
 				}
@@ -471,7 +498,7 @@ func newfilesloopBook(
 				if database.Getdatarow[uint](
 					false,
 					mtstrings.GetStringsMap(cfgp.IsType, logger.DBCountUnmatchedPath),
-					fpath,
+					&location,
 				) >= 1 {
 					return nil
 				}
@@ -574,7 +601,13 @@ func newfilesloopBook(
 				if comic {
 					err = jobImportParseComic(m, new(fpath), cfgp, &cfgp.Lists[listid])
 				} else {
-					err = jobImportParseBook(m, new(fpath), cfgp, &cfgp.Lists[listid], data.AddFound)
+					err = jobImportParseBook(
+						m,
+						new(fpath),
+						cfgp,
+						&cfgp.Lists[listid],
+						data.AddFound,
+					)
 				}
 
 				if err != nil {
@@ -702,7 +735,10 @@ func processAudioDirectory(
 	hasMultiDiscSubfolder := false
 
 	for entryIndex := range entries {
-		entryPath := logger.JoinStringsSepSkipEmpty([]string{*dirPath, entries[entryIndex].Name()}, pathSep)
+		entryPath := logger.JoinStringsSepSkipEmpty(
+			[]string{*dirPath, entries[entryIndex].Name()},
+			pathSep,
+		)
 
 		if entries[entryIndex].IsDir() {
 			// Check if it's a multi-disc subfolder (CD1, DISC1, Part1, Chapter1, etc.)
@@ -1018,7 +1054,7 @@ func processAudiobookFolder(
 	}
 
 	// Step 5: If still no match and addFound is enabled, try to import
-	listid := matchedListID(cfgp, "audiobooks", "dbaudiobook_id", album.DatabaseID)
+	listid := matchedListID(cfgp, "audiobooks", "dbaudiobook_id", &album.DatabaseID)
 	if listid == -1 {
 		listid = cfgp.GetMediaListsEntryListID(data.AddFoundList)
 	}
@@ -1094,7 +1130,7 @@ func processAudiobookFolder(
 	// Step 9: Add files to database
 	// Only add_found may put an audiobook into the add_found list; otherwise
 	// the files are recorded only for an audiobook that is already listed.
-	entryList := matchedListID(cfgp, "audiobooks", "dbaudiobook_id", album.DatabaseID)
+	entryList := matchedListID(cfgp, "audiobooks", "dbaudiobook_id", &album.DatabaseID)
 	if entryList == -1 && data.AddFound {
 		entryList = cfgp.GetMediaListsEntryListID(data.AddFoundList)
 	}
@@ -1137,7 +1173,14 @@ func searchMusicBrainzByMetadata(
 	}()
 
 	if err != nil {
-		logger.Logtype("error", 1).
+		// While MusicBrainz is paused every album would log the same error;
+		// the pause itself is an incident.
+		level := "error"
+		if errors.Is(err, logger.ErrCircuitOpen) {
+			level = "debug"
+		}
+
+		logger.Logtype(level, 1).
 			Err(err).
 			Str("artist", artist).
 			Str("album", album).
@@ -1412,7 +1455,7 @@ func processMusicFolder(
 	}
 
 	// Step 4: If still no match and addFound is enabled, try to import via MusicBrainz
-	listid := matchedListID(cfgp, "albums", "dbalbum_id", album.DatabaseID)
+	listid := matchedListID(cfgp, "albums", "dbalbum_id", &album.DatabaseID)
 	if listid == -1 {
 		listid = cfgp.GetMediaListsEntryListID(data.AddFoundList)
 	}
@@ -1555,7 +1598,9 @@ func processMusicFolder(
 			if data.AddFound {
 				trackInfos := make([]parser_v2.TrackInfo, 0, len(files))
 				for fileIndex2 := range files {
-					if tags := parser_v2.ReadTagsForFirstFile([]string{files[fileIndex2]}); tags != nil {
+					if tags := parser_v2.ReadTagsForFirstFile(
+						[]string{files[fileIndex2]},
+					); tags != nil {
 						trackInfos = append(trackInfos, parser_v2.TrackInfo{Artist: tags.Artist})
 						parser_v2.PutTrackInfo(tags)
 					}
@@ -1667,7 +1712,7 @@ func processMusicFolder(
 	// Step 8: Add files to database (no language validation for music)
 	// Only add_found may put an album into the add_found list; otherwise the
 	// files are recorded only for an album that is already listed.
-	entryList := matchedListID(cfgp, "albums", "dbalbum_id", album.DatabaseID)
+	entryList := matchedListID(cfgp, "albums", "dbalbum_id", &album.DatabaseID)
 	if entryList == -1 && data.AddFound {
 		entryList = cfgp.GetMediaListsEntryListID(data.AddFoundList)
 	}
@@ -1678,12 +1723,12 @@ func processMusicFolder(
 // matchedListID returns the index of the config list that already tracks the
 // matched db entry (table.dbCol = dbID), or -1. Mirrors how movies/series
 // derive the list from the match instead of only from data.AddFoundList.
-func matchedListID(cfgp *config.MediaTypeConfig, table, dbCol string, dbID uint) int {
-	if dbID == 0 || cfgp == nil || cfgp.ListsLen == 0 {
+func matchedListID(cfgp *config.MediaTypeConfig, table, dbCol string, dbID *uint) int {
+	if *dbID == 0 || cfgp == nil || cfgp.ListsLen == 0 {
 		return -1
 	}
 
-	args := append([]any{&dbID}, configListArgs(cfgp)...)
+	args := append([]any{dbID}, configListArgs(cfgp)...)
 
 	listname := database.Getdatarow[string](
 		false,
@@ -1734,7 +1779,8 @@ func verifyAndSortTracks(album *parser_v2.AlbumInfo) bool {
 
 	pos := 0
 	for trackIndex := range album.Tracks {
-		if trackIndex == 0 || album.Tracks[trackIndex].DiscNumber != album.Tracks[trackIndex-1].DiscNumber {
+		if trackIndex == 0 ||
+			album.Tracks[trackIndex].DiscNumber != album.Tracks[trackIndex-1].DiscNumber {
 			pos = 0
 		}
 
@@ -1852,7 +1898,11 @@ func addAudiobookFilesToDatabase(
 
 		// Step 6b: Tag file if added (add to cache)
 		if config.GetSettingsGeneral().UseFileCache {
-			database.AppendCacheMap(cfgp.IsType, logger.CacheFiles, album.Tracks[trackIndex].Filepath)
+			database.AppendCacheMap(
+				cfgp.IsType,
+				logger.CacheFiles,
+				album.Tracks[trackIndex].Filepath,
+			)
 		}
 	}
 
@@ -1973,6 +2023,7 @@ func addAlbumFilesToDatabase(
 			Extension:      album.Tracks[trackIndex].Extension,
 			Format:         album.Tracks[trackIndex].Format,
 			QualityProfile: album.Tracks[trackIndex].QualityProfile,
+			Artist:         strings.TrimSpace(album.Tracks[trackIndex].Artist),
 			FileSize:       album.Tracks[trackIndex].FileSize,
 			Bitrate:        album.Tracks[trackIndex].Bitrate,
 			SampleRate:     album.Tracks[trackIndex].SampleRate,
@@ -2000,7 +2051,11 @@ func addAlbumFilesToDatabase(
 
 		// Step 6b: Tag file if added (add to cache)
 		if config.GetSettingsGeneral().UseFileCache {
-			database.AppendCacheMap(cfgp.IsType, logger.CacheFiles, album.Tracks[trackIndex].Filepath)
+			database.AppendCacheMap(
+				cfgp.IsType,
+				logger.CacheFiles,
+				album.Tracks[trackIndex].Filepath,
+			)
 		}
 	}
 
@@ -2150,6 +2205,8 @@ func SingleJobs(
 			err = runjobAllLists(rootctx, job, cfgp, key)
 		} else if idxlist, ok := cfgp.ListsMapIdx[listname]; ok {
 			err = runjoblistfunc(rootctx, job, cfgp, idxlist)
+		} else {
+			err = errListNotFound
 		}
 
 	default:
@@ -2158,7 +2215,7 @@ func SingleJobs(
 	}
 
 	if err != nil {
-		logger.Logtype("error", 0).
+		logger.Logtype(logger.ErrorLevel(err), 0).
 			Str("job", job).
 			Uint32("key", key).
 			Err(err).
@@ -2225,7 +2282,7 @@ func runjobAllLists(
 			continue
 		}
 
-		logger.Logtype("error", 0).
+		logger.Logtype(logger.ErrorLevel(err), 0).
 			Str("job", job).
 			Uint32("key", key).
 			Str(logger.StrListname, cfgp.Lists[listIndex].Name).
@@ -2262,7 +2319,10 @@ func logjob(act, cfgp, listname, job string) {
 // or movies.
 func Refreshcache(isType uint) {
 	for cacheRefreshKeyIndex := range cacheRefreshKeys {
-		database.RefreshCached(mtstrings.GetStringsMap(isType, cacheRefreshKeys[cacheRefreshKeyIndex]), false)
+		database.RefreshCached(
+			mtstrings.GetStringsMap(isType, cacheRefreshKeys[cacheRefreshKeyIndex]),
+			false,
+		)
 	}
 }
 
@@ -2296,6 +2356,10 @@ func runjoblistfunc(
 			if errsub := newfilesloop(rootctx, cfgp, data); errsub != nil {
 				err = errsub
 			}
+		}
+
+		if errsub := readSongArtists(rootctx, cfgp); errsub != nil {
+			err = errsub
 		}
 
 		return err
@@ -2703,6 +2767,7 @@ func checkmissingfiles(
 
 	for entryIndex := range entries {
 		entry := entries[entryIndex]
+
 		logger.Logtype("info", 1).
 			Str(logger.StrFile, *row).
 			Msg("File was removed")
@@ -2831,7 +2896,9 @@ func LoadGlobalSchedulerConfig() {
 			logger.Logtype("info", 0).Msg("Starting scheduled cache refresh")
 
 			for allCacheTypeIndex := range allCacheTypes {
-				logger.Logtype("debug", 0).Str("type", allCacheTypes[allCacheTypeIndex]).Msg("Refreshing cache")
+				logger.Logtype("debug", 0).
+					Str("type", allCacheTypes[allCacheTypeIndex]).
+					Msg("Refreshing cache")
 				database.RefreshCached(allCacheTypes[allCacheTypeIndex], true)
 			}
 

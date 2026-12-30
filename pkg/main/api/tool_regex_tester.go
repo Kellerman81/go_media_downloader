@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/config"
@@ -40,6 +41,7 @@ func renderRegexTesterPage(csrfToken, pattern string, patternTab bool) gomponent
 	for regexCfgIndex := range regexCfgs {
 		rc := regexCfgs[regexCfgIndex]
 		label := rc.Name
+
 		if profiles := usedBy[rc.Name]; len(profiles) > 0 {
 			label = logger.JoinStrings(label, " (", logger.JoinStringsSep(profiles, ", "), ")")
 		}
@@ -210,8 +212,10 @@ var rtSnippets = []struct{ Label, Insert, Title string }{
 func renderRegexPatternBuilder(csrfToken, pattern string) gomponents.Node {
 	snippets := make([]gomponents.Node, 0, len(rtSnippets))
 	sns := rtSnippets
+
 	for snIndex := range sns {
 		sn := sns[snIndex]
+
 		snippets = append(
 			snippets,
 			html.Button(
@@ -305,6 +309,7 @@ func rtSampleNames() []string {
 	tables := []string{"movie_histories", "serie_episode_histories"}
 	for tableIndex := range tables {
 		table := tables[tableIndex]
+
 		names = append(
 			names,
 			database.GetrowsN[string](
@@ -385,7 +390,7 @@ func HandleRegexPattern(ctx *gin.Context) {
 				continue
 			}
 
-			label := fmt.Sprint(g)
+			label := strconv.Itoa(g)
 			if names[g] != "" {
 				label = names[g]
 			}
@@ -534,8 +539,13 @@ func rtBadge(class, text string) gomponents.Node {
 func rtCard(title, icon string, body ...gomponents.Node) gomponents.Node {
 	return html.Div(
 		html.Class("card border-0 shadow-sm mb-4"),
-		html.Div(html.Class("card-header bg-transparent fw-semibold"),
-			html.I(html.Class(logger.JoinStrings("fa-solid ", icon, " me-2 text-primary"))), gomponents.Text(title)),
+		html.Div(
+			html.Class("card-header bg-transparent fw-semibold"),
+			html.I(
+				html.Class(logger.JoinStrings("fa-solid ", icon, " me-2 text-primary")),
+			),
+			gomponents.Text(title),
+		),
 		html.Div(html.Class("card-body"), gomponents.Group(body)),
 	)
 }
@@ -781,6 +791,7 @@ func rtQualities(s string) gomponents.Node {
 	rows := make([]gomponents.Node, 0, len(groups))
 	for groupIndex := range groups {
 		g := groups[groupIndex]
+
 		var found []gomponents.Node
 
 		for entryIndex := range g.entries {
@@ -844,7 +855,10 @@ func rtQualities(s string) gomponents.Node {
 
 	note := "Entries are listed in the order the parser checks them; for a name part, the first match wins."
 	if !stringMatch {
-		note = logger.JoinStrings(note, " String matching is switched off (disable_parser_string_match), so only regex entries count.")
+		note = logger.JoinStrings(
+			note,
+			" String matching is switched off (disable_parser_string_match), so only regex entries count.",
+		)
 	}
 
 	return rtCard("Qualities", "fa-star",
@@ -861,6 +875,7 @@ func rtParserPatterns(s string, showAll bool) gomponents.Node {
 	for itemIndex := range items {
 		p := items[itemIndex]
 		m := rtFind(p.Regex, s, p.Last, p.Group)
+
 		if !m.matched() && !showAll {
 			continue
 		}

@@ -30,6 +30,9 @@ const (
 	healthSeriesIMDb = "tt0903747"
 )
 
+// newznabItem is an item of a Newznab answer (only counted).
+type newznabItem struct{}
+
 // detailedServiceChecks runs the detailed test of an online service.
 func detailedServiceChecks(service *ServiceInfo, timeout time.Duration) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout*3)
@@ -43,10 +46,13 @@ func detailedServiceChecks(service *ServiceInfo, timeout time.Duration) {
 	case "Metadata":
 		err = metadataDetailedChecks(ctx, service)
 	case "Indexer":
-		if idx := config.GetSettingsIndexer(service.Name); idx != nil {
-			if err = indexerDetailedChecks(ctx, service, idx); err != nil {
-				err = errors.New(maskAPIKey(err.Error(), idx.Apikey))
-			}
+		idx := config.GetSettingsIndexer(service.Name)
+		if idx == nil {
+			break
+		}
+
+		if err = indexerDetailedChecks(ctx, service, idx); err != nil {
+			err = errors.New(maskAPIKey(err.Error(), idx.Apikey))
 		}
 
 	default:
@@ -91,47 +97,72 @@ func metadataDetailedChecks(ctx context.Context, service *ServiceInfo) error {
 	switch service.Name {
 	case "TMDB":
 		label = fmt.Sprintf("Movie %d", healthMovieTMDB)
-		if p := providers.GetTMDB(); p != nil {
-			m, e := p.GetMovieByID(ctx, healthMovieTMDB)
-			if err = e; m != nil {
-				title = m.Title
-			}
+
+		p := providers.GetTMDB()
+
+		if p == nil {
+			break
+		}
+
+		m, e := p.GetMovieByID(ctx, healthMovieTMDB)
+		if err = e; m != nil {
+			title = m.Title
 		}
 
 	case "OMDB":
 		label = "Movie " + healthMovieIMDb
-		if p := providers.GetOMDB(); p != nil {
-			r, e := p.FindMovieByIMDbID(ctx, healthMovieIMDb)
-			if err = e; r != nil && len(r.MovieResults) > 0 {
-				title = r.MovieResults[0].Title
-			}
+
+		p := providers.GetOMDB()
+
+		if p == nil {
+			break
+		}
+
+		r, e := p.FindMovieByIMDbID(ctx, healthMovieIMDb)
+		if err = e; r != nil && len(r.MovieResults) > 0 {
+			title = r.MovieResults[0].Title
 		}
 
 	case "Trakt":
 		label = "Movie " + healthMovieIMDb
-		if p := providers.GetTrakt(); p != nil {
-			r, e := p.FindMovieByIMDbID(ctx, healthMovieIMDb)
-			if err = e; r != nil && len(r.MovieResults) > 0 {
-				title = r.MovieResults[0].Title
-			}
+
+		p := providers.GetTrakt()
+
+		if p == nil {
+			break
+		}
+
+		r, e := p.FindMovieByIMDbID(ctx, healthMovieIMDb)
+		if err = e; r != nil && len(r.MovieResults) > 0 {
+			title = r.MovieResults[0].Title
 		}
 
 	case "TVDB":
 		label = fmt.Sprintf("Series %d", healthSeriesTVDB)
-		if p := providers.GetTVDB(); p != nil {
-			r, e := p.GetSeriesByID(ctx, healthSeriesTVDB, "")
-			if err = e; r != nil {
-				title = r.Name
-			}
+
+		p := providers.GetTVDB()
+
+		if p == nil {
+			break
+		}
+
+		r, e := p.GetSeriesByID(ctx, healthSeriesTVDB, "")
+		if err = e; r != nil {
+			title = r.Name
 		}
 
 	case "TVmaze":
 		label = "Series " + healthSeriesIMDb
-		if p := providers.GetTVMaze(); p != nil {
-			r, e := p.FindSeriesByIMDbID(ctx, healthSeriesIMDb)
-			if err = e; r != nil && len(r.TVResults) > 0 {
-				title = r.TVResults[0].Name
-			}
+
+		p := providers.GetTVMaze()
+
+		if p == nil {
+			break
+		}
+
+		r, e := p.FindSeriesByIMDbID(ctx, healthSeriesIMDb)
+		if err = e; r != nil && len(r.TVResults) > 0 {
+			title = r.TVResults[0].Name
 		}
 
 	default:
@@ -157,21 +188,27 @@ func metadataDetailedChecks(ctx context.Context, service *ServiceInfo) error {
 type newznabCaps struct {
 	XMLName xml.Name
 	// Code and Description of an <error> answer.
-	Code        string `xml:"code,attr"`
-	Description string `xml:"description,attr"`
-	Server      struct {
-		Title string `xml:"title,attr"`
-	} `xml:"server"`
-	Searching struct {
-		Search      newznabCapsMode `xml:"search"`
-		TVSearch    newznabCapsMode `xml:"tv-search"`
-		MovieSearch newznabCapsMode `xml:"movie-search"`
-		BookSearch  newznabCapsMode `xml:"book-search"`
-		AudioSearch newznabCapsMode `xml:"audio-search"`
-	} `xml:"searching"`
-	Categories []struct {
-		Name string `xml:"name,attr"`
-	} `xml:"categories>category"`
+	Code        string                  `xml:"code,attr"`
+	Description string                  `xml:"description,attr"`
+	Server      newznabCapsServer       `xml:"server"`
+	Searching   newznabCapsSearching    `xml:"searching"`
+	Categories  []newznabCapsCategories `xml:"categories>category"`
+}
+
+type newznabCapsCategories struct {
+	Name string `xml:"name,attr"`
+}
+
+type newznabCapsSearching struct {
+	Search      newznabCapsMode `xml:"search"`
+	TVSearch    newznabCapsMode `xml:"tv-search"`
+	MovieSearch newznabCapsMode `xml:"movie-search"`
+	BookSearch  newznabCapsMode `xml:"book-search"`
+	AudioSearch newznabCapsMode `xml:"audio-search"`
+}
+
+type newznabCapsServer struct {
+	Title string `xml:"title,attr"`
 }
 
 type newznabCapsMode struct {
@@ -266,9 +303,9 @@ func indexerDetailedChecks(
 
 	var rss struct {
 		XMLName     xml.Name
-		Code        string     `xml:"code,attr"`
-		Description string     `xml:"description,attr"`
-		Items       []struct{} `xml:"channel>item"`
+		Code        string        `xml:"code,attr"`
+		Description string        `xml:"description,attr"`
+		Items       []newznabItem `xml:"channel>item"`
 	}
 
 	if err := xml.Unmarshal(body, &rss); err != nil {

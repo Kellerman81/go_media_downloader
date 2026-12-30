@@ -2,6 +2,7 @@ package providers
 
 import (
 	"errors"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -85,7 +86,11 @@ func SetNotifyChannels(username *string, event string, channels []string) error 
 		v = notifyNone
 	}
 
-	return database.SetUserSetting(username, new(logger.JoinStrings(notifySettingPrefix, event)), &v)
+	return database.SetUserSetting(
+		username,
+		new(logger.JoinStrings(notifySettingPrefix, event)),
+		&v,
+	)
 }
 
 // PushNotification is the [[notification]] that pushes to accounts and the
@@ -172,7 +177,17 @@ func NotifyUsersFromAdmin(
 			}
 
 			if len(extra) > 0 {
-				notifyUserOnChannels(&username, extra, subject, message, new(""), "", "notification", nil, nil)
+				notifyUserOnChannels(
+					&username,
+					extra,
+					subject,
+					message,
+					new(""),
+					"",
+					"notification",
+					nil,
+					nil,
+				)
 			}
 		}
 	}
@@ -243,29 +258,32 @@ func notifyUserOnChannels(
 		return
 	}
 
-	if target := database.GetUserSetting(&user, new(string(PushTargetSetting))); target != "" {
-		// The push is the template's subject and text (the mail's text
-		// part), else the message as it is.
-		ptitle, ptext := *title, body
-		if t, x, err := PushText(mailKind, all); err == nil && x != "" {
-			ptitle, ptext = t, x
-		}
-
-		enqueueSend(func() {
-			if err := sendPush(
-				target,
-				ptitle,
-				ptext,
-				abs,
-			); err != nil &&
-				!errors.Is(err, errNotificationNotRegistered) {
-				logger.Logtype("warn", 0).
-					Err(err).
-					Str("user", user).
-					Msg("User push not sent")
-			}
-		})
+	target := database.GetUserSetting(&user, new(string(PushTargetSetting)))
+	if target == "" {
+		return
 	}
+
+	// The push is the template's subject and text (the mail's text
+	// part), else the message as it is.
+	ptitle, ptext := *title, body
+	if t, x, err := PushText(mailKind, all); err == nil && x != "" {
+		ptitle, ptext = t, x
+	}
+
+	enqueueSend(func() {
+		if err := sendPush(
+			target,
+			ptitle,
+			ptext,
+			abs,
+		); err != nil &&
+			!errors.Is(err, errNotificationNotRegistered) {
+			logger.Logtype("warn", 0).
+				Err(err).
+				Str("user", user).
+				Msg("User push not sent")
+		}
+	})
 }
 
 func notificationTemplateFields(
@@ -278,9 +296,7 @@ func notificationTemplateFields(
 		"Link":    link,
 		"Lang":    userLang(username),
 	}
-	for fieldKey, v := range fields {
-		all[fieldKey] = v
-	}
+	maps.Copy(all, fields)
 
 	return all
 }
@@ -348,9 +364,7 @@ func RememberBrowserLang(username *string, lang *string) {
 // withLang adds the account's language to mail fields (.Lang).
 func withLang(username string, fields map[string]any) map[string]any {
 	out := map[string]any{"Lang": userLang(username)}
-	for fieldKey, v := range fields {
-		out[fieldKey] = v
-	}
+	maps.Copy(out, fields)
 
 	return out
 }
@@ -370,6 +384,7 @@ func MailUser(username *string, kind string, fields map[string]any) bool {
 	}
 
 	user := *username
+
 	m, err := buildMail(cfg, kind, withLang(user, fields))
 	if err != nil {
 		logger.Logtype("warn", 0).
@@ -460,9 +475,26 @@ func RequestMediaArrived(kind *string, entryID *uint) {
 	items := database.TakeApprovedRequests(kind, entryID)
 	for itemIndex := range items {
 		r := items[itemIndex]
-		NotifyUserMail(&r.Username, EventAvailable, new(logger.JoinStrings("Now available: ", r.Title)),
-			new(logger.JoinStrings(r.Title, " you requested was downloaded and can be played in the Library.")),
-			new(logger.JoinStrings("/library#", *kind, "/", strconv.FormatUint(uint64(*entryID), 10))),
-			"available", map[string]any{"Item": r.Title})
+		NotifyUserMail(
+			&r.Username,
+			EventAvailable,
+			new(logger.JoinStrings("Now available: ", r.Title)),
+			new(
+				logger.JoinStrings(
+					r.Title,
+					" you requested was downloaded and can be played in the Library.",
+				),
+			),
+			new(
+				logger.JoinStrings(
+					"/library#",
+					*kind,
+					"/",
+					strconv.FormatUint(uint64(*entryID), 10),
+				),
+			),
+			"available",
+			map[string]any{"Item": r.Title},
+		)
 	}
 }

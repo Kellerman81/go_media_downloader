@@ -921,7 +921,11 @@ func TestFetchAPIPageRefreshesCSRFToken(t *testing.T) {
 		cancel()
 
 		if err != nil {
-			t.Fatalf("status %d: expected retry with fresh token to succeed, got %v", statusList[statusIndex], err)
+			t.Fatalf(
+				"status %d: expected retry with fresh token to succeed, got %v",
+				statusList[statusIndex],
+				err,
+			)
 		}
 
 		if got := len(s.extractResults(data)); got != 1 {

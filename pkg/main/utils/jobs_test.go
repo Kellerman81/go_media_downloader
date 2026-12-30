@@ -131,9 +131,16 @@ func TestVerifyAndSortTracksFilenameFallbackPerDisc(t *testing.T) {
 	for wantIndex := range want {
 		w := &want[wantIndex]
 
-		if album.Tracks[wantIndex].DiscNumber != w.disc || album.Tracks[wantIndex].TrackNumber != w.track {
-			t.Errorf("track %d = disc %d track %d; want %d/%d", wantIndex,
-				album.Tracks[wantIndex].DiscNumber, album.Tracks[wantIndex].TrackNumber, w.disc, w.track)
+		if album.Tracks[wantIndex].DiscNumber != w.disc ||
+			album.Tracks[wantIndex].TrackNumber != w.track {
+			t.Errorf(
+				"track %d = disc %d track %d; want %d/%d",
+				wantIndex,
+				album.Tracks[wantIndex].DiscNumber,
+				album.Tracks[wantIndex].TrackNumber,
+				w.disc,
+				w.track,
+			)
 		}
 	}
 }
@@ -153,7 +160,11 @@ func TestVerifyAndSortTracksRestoresTaggedNumbers(t *testing.T) {
 
 	for trackIndex := range album.Tracks {
 		if album.Tracks[trackIndex].TrackNumber != 3 {
-			t.Errorf("track %d number = %d; want the tagged 3", trackIndex, album.Tracks[trackIndex].TrackNumber)
+			t.Errorf(
+				"track %d number = %d; want the tagged 3",
+				trackIndex,
+				album.Tracks[trackIndex].TrackNumber,
+			)
 		}
 	}
 }

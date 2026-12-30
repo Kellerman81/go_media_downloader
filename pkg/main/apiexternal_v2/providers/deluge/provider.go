@@ -124,10 +124,12 @@ func (p *Provider) AddTorrent(
 		params []any
 	)
 
-	if strings.HasPrefix(request.URL, "magnet:") {
+	switch {
+	case strings.HasPrefix(request.URL, "magnet:"):
 		method = "core.add_torrent_magnet"
 		params = []any{request.URL, options}
-	} else if len(request.TorrentData) > 0 {
+
+	case len(request.TorrentData) > 0:
 		// core.add_torrent_file(filename, filedump, options): filedump is the
 		// base64-encoded .torrent content.
 		method = "core.add_torrent_file"
@@ -136,7 +138,8 @@ func (p *Provider) AddTorrent(
 			base64.StdEncoding.EncodeToString(request.TorrentData),
 			options,
 		}
-	} else {
+
+	default:
 		method = "core.add_torrent_url"
 		params = []any{request.URL, options}
 	}

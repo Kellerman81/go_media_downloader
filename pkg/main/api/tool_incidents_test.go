@@ -172,7 +172,13 @@ func TestIncidentMute(t *testing.T) {
 		step := steps[stepIndex]
 		problems, _, announce := alerts.update([]StoragePathInfo{step.p}, at(step.d), muted)
 		if announce != step.announce || len(problems) != step.problems {
-			t.Errorf("at %v (%s): announce %v, %d problems", step.d, step.p.Status, announce, len(problems))
+			t.Errorf(
+				"at %v (%s): announce %v, %d problems",
+				step.d,
+				step.p.Status,
+				announce,
+				len(problems),
+			)
 		}
 	}
 

@@ -163,7 +163,7 @@ func (p *Provider) SendNotification(
 func (p *Provider) TestConnection(ctx context.Context) error {
 	req, err := http.NewRequestWithContext(
 		ctx,
-		"GET",
+		http.MethodGet,
 		"https://api.pushbullet.com/v2/users/me",
 		nil,
 	)

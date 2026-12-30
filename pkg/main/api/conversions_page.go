@@ -32,8 +32,11 @@ func ConversionsPage(c *gin.Context) {
 
 	pageNode := page(c, "Conversions", false, false, true, html.Div(
 		html.Class("config-section-enhanced"),
-		renderEnhancedPageHeader("", "Conversions",
-			"The file being converted now, the files waiting for their turn and the Library's queued conversion jobs. One conversion runs at a time."),
+		renderEnhancedPageHeader(
+			"",
+			"Conversions",
+			"The file being converted now, the files waiting for their turn and the Library's queued conversion jobs. One conversion runs at a time.",
+		),
 		html.Div(
 			html.ID("conv-region"),
 			hx.Get("/admin/conversions/partial"),
@@ -63,14 +66,20 @@ func HandleConversionsPartial(c *gin.Context) {
 func HandleConversionCancel(c *gin.Context) {
 	if id, err := strconv.ParseUint(c.PostForm("conv"), 10, 64); err == nil {
 		if convert.Cancel(id) {
-			logger.Logtype("info", 0).Uint64("conversion", id).Str("user", accName(accessOf(c))).Msg("conversion cancelled")
+			logger.Logtype("info", 0).
+				Uint64("conversion", id).
+				Str("user", accName(accessOf(c))).
+				Msg("conversion cancelled")
 		}
 	}
 
 	if id, err := strconv.ParseUint(c.PostForm("job"), 10, 32); err == nil {
 		if job, ok := worker.GetQueues()[uint32(id)]; ok && conversionJob(&job) {
 			worker.CancelQueueEntry(uint32(id))
-			logger.Logtype("info", 0).Str(logger.StrJob, job.Name).Str("user", accName(accessOf(c))).Msg("conversion job cancelled")
+			logger.Logtype("info", 0).
+				Str(logger.StrJob, job.Name).
+				Str("user", accName(accessOf(c))).
+				Msg("conversion job cancelled")
 		}
 	}
 
@@ -93,8 +102,17 @@ func renderConversions(csrf string) gomponents.Node {
 		cancel := conversionCancelButton(csrf, "conv", strconv.FormatUint(j.ID, 10),
 			"Cancel: the file stays as it is (the import and picture groups take it unconverted)")
 
-		file := html.Td(html.Span(html.Class("fw-semibold"), html.Title(j.Path), gomponents.Text(filepath.Base(j.Path))),
-			html.Div(html.Class("small text-muted text-break"), gomponents.Text(filepath.Dir(j.Path))))
+		file := html.Td(
+			html.Span(
+				html.Class("fw-semibold"),
+				html.Title(j.Path),
+				gomponents.Text(filepath.Base(j.Path)),
+			),
+			html.Div(
+				html.Class("small text-muted text-break"),
+				gomponents.Text(filepath.Dir(j.Path)),
+			),
+		)
 
 		if j.Running() {
 			running = append(running, html.Tr(
@@ -149,8 +167,11 @@ func renderConversions(csrf string) gomponents.Node {
 			html.Td(gomponents.Text(q.Name)),
 			html.Td(state),
 			html.Td(gomponents.Text(q.Added.Format("2006-01-02 15:04:05"))),
-			html.Td(html.Class("text-end"), conversionCancelButton(csrf, "job", strconv.FormatUint(uint64(ids[i]), 10),
-				"Cancel the job: its files not converted yet stay as they are")),
+			html.Td(
+				html.Class("text-end"),
+				conversionCancelButton(csrf, "job", strconv.FormatUint(uint64(ids[i]), 10),
+					"Cancel the job: its files not converted yet stay as they are"),
+			),
 		))
 	}
 
@@ -162,23 +183,40 @@ func renderConversions(csrf string) gomponents.Node {
 		conversionCard("fa-list-ol", "Library conversion jobs", "No conversion job is queued.",
 			[]string{"Job", "State", "Added", ""}, jobs),
 		html.P(html.Class("small text-muted"), gomponents.Text(
-			"A Library job converts its files one after the other: its file being converted or waiting is listed above, the files after it aren't yet. Cancelling a file skips it; cancelling the job skips its remaining files.")),
+			"A Library job converts its files one after the other: its file being converted or waiting is listed above, the files after it aren't yet. Cancelling a file skips it; cancelling the job skips its remaining files.",
+		)),
 	)
 }
 
-func conversionCard(icon, title, empty string, heads []string, rows []gomponents.Node) gomponents.Node {
+func conversionCard(
+	icon, title, empty string,
+	heads []string,
+	rows []gomponents.Node,
+) gomponents.Node {
 	th := make([]gomponents.Node, 0, len(heads))
 	for i := range heads {
 		th = append(th, html.Th(gomponents.Text(heads[i])))
 	}
 
 	return html.Div(html.Class("card mb-3"),
-		html.Div(html.Class("card-header d-flex align-items-center"),
-			html.H5(html.Class("card-title mb-0"), html.I(html.Class(logger.JoinStrings("fa-solid ", icon, " me-2 text-primary"))),
-				gomponents.Text(title)),
-			html.Span(html.Class("badge bg-secondary ms-2"), gomponents.Text(strconv.Itoa(len(rows))))),
-		html.Div(html.Class("card-body p-0"),
-			gomponents.If(len(rows) == 0, html.P(html.Class("text-muted m-3"), gomponents.Text(empty))),
+		html.Div(
+			html.Class("card-header d-flex align-items-center"),
+			html.H5(
+				html.Class("card-title mb-0"),
+				html.I(html.Class(logger.JoinStrings("fa-solid ", icon, " me-2 text-primary"))),
+				gomponents.Text(title),
+			),
+			html.Span(
+				html.Class("badge bg-secondary ms-2"),
+				gomponents.Text(strconv.Itoa(len(rows))),
+			),
+		),
+		html.Div(
+			html.Class("card-body p-0"),
+			gomponents.If(
+				len(rows) == 0,
+				html.P(html.Class("text-muted m-3"), gomponents.Text(empty)),
+			),
 			gomponents.If(len(rows) > 0, html.Div(html.Class("table-responsive"),
 				html.Table(html.Class("table table-sm table-hover align-middle mb-0"),
 					html.THead(html.Tr(th...)),
@@ -197,12 +235,25 @@ func conversionProgress(j *convert.Job) gomponents.Node {
 
 	return html.Div(
 		html.Div(html.Class("progress"), html.Style("height: 1rem"),
-			html.Div(html.Class("progress-bar"), html.Role("progressbar"),
+			html.Div(
+				html.Class("progress-bar"),
+				html.Role("progressbar"),
 				html.Style(fmt.Sprintf("width: %d%%", pct)),
-				gomponents.Attr("aria-valuenow", strconv.Itoa(pct)), gomponents.Attr("aria-valuemin", "0"), gomponents.Attr("aria-valuemax", "100"),
-				gomponents.Text(logger.JoinStrings(strconv.Itoa(pct), " %")))),
+				gomponents.Attr(
+					"aria-valuenow",
+					strconv.Itoa(pct),
+				),
+				gomponents.Attr("aria-valuemin", "0"),
+				gomponents.Attr("aria-valuemax", "100"),
+				gomponents.Text(logger.JoinStrings(strconv.Itoa(pct), " %")),
+			)),
 		html.Div(html.Class("small text-muted"), gomponents.Text(logger.JoinStrings(
-			formatDuration(int64(j.Position.Seconds())), " of ", formatDuration(int64(j.Duration.Seconds()))))),
+			formatDuration(
+				int64(j.Position.Seconds()),
+			),
+			" of ",
+			formatDuration(int64(j.Duration.Seconds())),
+		))),
 	)
 }
 

@@ -51,9 +51,13 @@ func HandleQualityReorderRules(c *gin.Context) {
 	if qualityConfig == nil {
 		c.String(
 			http.StatusOK,
-			logger.JoinStrings(`<p class="text-danger mb-0 text-center">Quality profile "<strong>`, stdhtml.EscapeString(
-				selectedProfile,
-			), `</strong>" not found.</p>`),
+			logger.JoinStrings(
+				`<p class="text-danger mb-0 text-center">Quality profile "<strong>`,
+				stdhtml.EscapeString(
+					selectedProfile,
+				),
+				`</strong>" not found.</p>`,
+			),
 		)
 
 		return
@@ -150,7 +154,7 @@ func HandleQualityReorderRules(c *gin.Context) {
 func HandleQualityReorderAddRule(c *gin.Context) {
 	// Generate a new rule template
 	ruleHTML := logger.JoinStrings(`
-	<div class="row mb-2 border rounded p-2 bg-white" data-rule-id="`, fmt.Sprintf("%d", time.Now().Unix()), `">
+	<div class="row mb-2 border rounded p-2 bg-white" data-rule-id="`, strconv.FormatInt(time.Now().Unix(), 10), `">
 		<div class="col-md-2">
 			<select class="form-select form-select-sm" name="rule_type">
 				<option value="">Select Type</option>
@@ -236,7 +240,10 @@ func previewCombinedReorder(
 
 func HandleQualityReorder(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
-		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"))
+		c.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"),
+		)
 
 		return
 	}
@@ -276,7 +283,10 @@ func HandleQualityReorder(c *gin.Context) {
 		var tempRules []TempReorderRule
 
 		if err := json.Unmarshal([]byte(reorderRulesJSON), &tempRules); err != nil {
-			c.String(http.StatusOK, renderAlert(logger.JoinStrings("Invalid reorder rules: ", err.Error()), "danger"))
+			c.String(
+				http.StatusOK,
+				renderAlert(logger.JoinStrings("Invalid reorder rules: ", err.Error()), "danger"),
+			)
 
 			return
 		}
@@ -284,6 +294,7 @@ func HandleQualityReorder(c *gin.Context) {
 		items := tempRules
 		for itemIndex := range items {
 			tempRule := items[itemIndex]
+
 			tempReorderRules = append(tempReorderRules, config.QualityReorderConfig{
 				Name:        tempRule.Name,
 				ReorderType: tempRule.Type,
@@ -296,7 +307,10 @@ func HandleQualityReorder(c *gin.Context) {
 	if originalConfig == nil {
 		c.String(
 			http.StatusOK,
-			renderAlert(logger.JoinStrings("Quality profile not found: ", selectedQuality), "danger"),
+			renderAlert(
+				logger.JoinStrings("Quality profile not found: ", selectedQuality),
+				"danger",
+			),
 		)
 
 		return
@@ -550,18 +564,30 @@ func HandleQualityReorder(c *gin.Context) {
 		}
 
 		// Build priority breakdown
-		priorityBreakdown := fmt.Sprintf("%d", combo.ResoPriority)
+		priorityBreakdown := strconv.Itoa(combo.ResoPriority)
 		if combo.QualPriority >= 0 {
-			priorityBreakdown = logger.JoinStrings(priorityBreakdown, fmt.Sprintf("+%d", combo.QualPriority))
+			priorityBreakdown = logger.JoinStrings(
+				priorityBreakdown,
+				fmt.Sprintf("+%d", combo.QualPriority),
+			)
 		} else {
-			priorityBreakdown = logger.JoinStrings(priorityBreakdown, fmt.Sprintf("%d", combo.QualPriority))
+			priorityBreakdown = logger.JoinStrings(
+				priorityBreakdown,
+				strconv.Itoa(combo.QualPriority),
+			)
 		}
 
 		if combo.AudioFormatPriority != 0 {
 			if combo.AudioFormatPriority >= 0 {
-				priorityBreakdown = logger.JoinStrings(priorityBreakdown, fmt.Sprintf("+%d", combo.AudioFormatPriority))
+				priorityBreakdown = logger.JoinStrings(
+					priorityBreakdown,
+					fmt.Sprintf("+%d", combo.AudioFormatPriority),
+				)
 			} else {
-				priorityBreakdown = logger.JoinStrings(priorityBreakdown, fmt.Sprintf("%d", combo.AudioFormatPriority))
+				priorityBreakdown = logger.JoinStrings(
+					priorityBreakdown,
+					strconv.Itoa(combo.AudioFormatPriority),
+				)
 			}
 		}
 
@@ -573,19 +599,22 @@ func HandleQualityReorder(c *gin.Context) {
 			changeClass   string
 		)
 
-		if priorityChange > 0 {
+		switch {
+		case priorityChange > 0:
 			changeDisplay = html.Span(
 				html.Class("text-success"),
 				gomponents.Text(fmt.Sprintf("+%d", priorityChange)),
 			)
 			changeClass = "table-success"
-		} else if priorityChange < 0 {
+
+		case priorityChange < 0:
 			changeDisplay = html.Span(
 				html.Class("text-danger"),
-				gomponents.Text(fmt.Sprintf("%d", priorityChange)),
+				gomponents.Text(strconv.Itoa(priorityChange)),
 			)
 			changeClass = "table-warning"
-		} else {
+
+		default:
 			changeDisplay = html.Span(html.Class("text-muted"), gomponents.Text("0"))
 			changeClass = ""
 		}
@@ -596,12 +625,12 @@ func HandleQualityReorder(c *gin.Context) {
 				html.Class("text-center"),
 				html.Span(
 					html.Class("badge bg-secondary"),
-					gomponents.Text(fmt.Sprintf("%d", combinationIndex+1)),
+					gomponents.Text(strconv.Itoa(combinationIndex+1)),
 				),
 			),
 			html.Td(gomponents.Text(combinationDisplay)),
-			html.Td(gomponents.Text(fmt.Sprintf("%d", combo.OriginalTotalPriority))),
-			html.Td(gomponents.Text(fmt.Sprintf("%d", combo.TotalPriority))),
+			html.Td(gomponents.Text(strconv.Itoa(combo.OriginalTotalPriority))),
+			html.Td(gomponents.Text(strconv.Itoa(combo.TotalPriority))),
 			html.Td(html.Class("text-center"), changeDisplay),
 			html.Td(html.Class("small text-muted"), gomponents.Text(priorityBreakdown)),
 		))
@@ -612,7 +641,7 @@ func HandleQualityReorder(c *gin.Context) {
 	// Build filter info
 	filterInfo := ""
 	if filterResolution != "" && filterResolution != "all" {
-		filterInfo = logger.JoinStrings(filterInfo, fmt.Sprintf("Resolution: %s", filterResolution))
+		filterInfo = logger.JoinStrings(filterInfo, "Resolution: "+filterResolution)
 	}
 
 	if filterQuality != "" && filterQuality != "all" {
@@ -620,7 +649,7 @@ func HandleQualityReorder(c *gin.Context) {
 			filterInfo = logger.JoinStrings(filterInfo, ", ")
 		}
 
-		filterInfo = logger.JoinStrings(filterInfo, fmt.Sprintf("Quality: %s", filterQuality))
+		filterInfo = logger.JoinStrings(filterInfo, "Quality: "+filterQuality)
 	}
 
 	wantedInfo := fmt.Sprintf("Wanted Resolutions: %d, Wanted Qualities: %d",
@@ -636,16 +665,18 @@ func HandleQualityReorder(c *gin.Context) {
 
 	var rulesInfo string
 
-	if rulesProvided {
+	switch {
+	case rulesProvided:
 		rulesInfo = fmt.Sprintf(
 			"Reorder Rules: %d configured, %d active in this preview (%d from the editor)",
 			originalRulesCount,
 			totalRulesCount,
 			tempRulesCount,
 		)
-	} else if originalRulesCount > 0 {
+
+	case originalRulesCount > 0:
 		rulesInfo = fmt.Sprintf("Reorder Rules: %d configured", originalRulesCount)
-	} else {
+	default:
 		rulesInfo = "No reorder rules configured - using default priorities"
 	}
 
@@ -701,9 +732,15 @@ func HandleQualityReorder(c *gin.Context) {
 			html.Class("card border-0 shadow-sm"),
 			html.Div(
 				html.Class("card-header bg-body-tertiary"),
-				html.H5(html.Class("card-title mb-0"),
+				html.H5(
+					html.Class("card-title mb-0"),
 					html.I(html.Class("fas fa-list-ol me-2 text-primary")),
-					gomponents.Text(logger.JoinStrings("Wanted Quality Priority Combinations: ", selectedQuality)),
+					gomponents.Text(
+						logger.JoinStrings(
+							"Wanted Quality Priority Combinations: ",
+							selectedQuality,
+						),
+					),
 				),
 				html.P(
 					html.Class("text-muted mb-0 mt-1"),
@@ -766,6 +803,7 @@ func HandleQualityProfileRules(c *gin.Context) {
 	items := qualityConfig.QualityReorder
 	for itemIndex := range items {
 		rule := items[itemIndex]
+
 		rules = append(rules, RuleResponse{
 			Name:        rule.Name,
 			Type:        rule.ReorderType,
@@ -788,6 +826,7 @@ func renderQualityReorderPage(csrfToken string) gomponents.Node {
 	)
 	for qualityConfigIndex := range qualityConfigs {
 		qc := qualityConfigs[qualityConfigIndex]
+
 		qualityOptions = append(
 			qualityOptions,
 			html.Option(html.Value(qc.Name), gomponents.Text(qc.Name)),

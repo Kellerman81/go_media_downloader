@@ -847,3 +847,49 @@ func TestComicInfoParse(t *testing.T) {
 		t.Fatalf("release name opened the file: %+v", m)
 	}
 }
+
+// TestVideoParserCodecAudioWholeTokens: the fallback codec and audio
+// patterns take whole tokens only ("DD" is not read from "Addams").
+func TestVideoParserCodecAudioWholeTokens(t *testing.T) {
+	vp := NewVideoParser()
+	tests := []struct{ in, codec, audio string }{
+		{"The.Addams.Family.1991.1080p.BluRay.x264-GRP", "x264", ""},
+		{"Movie.2020.1080p.WEB-DL.DDP5.1.H.264-GRP", "x264", "DD+"},
+		{"Movie.2019.720p.HDTV.AAC2.0.x265-GRP", "x265", "AAC"},
+	}
+
+	for i := range tests {
+		tt := &tests[i]
+
+		m := vp.Parse(tt.in)
+		if m.Codec != tt.codec || m.Audio != tt.audio {
+			t.Errorf("%q: codec=%q audio=%q, want %q %q", tt.in, m.Codec, m.Audio, tt.codec, tt.audio)
+		}
+	}
+}
+
+// TestAudioParseInfoFormat: music and audiobook release names fill the
+// audio format the search filter and priority use.
+func TestAudioParseInfoFormat(t *testing.T) {
+	var m database.ParseInfo
+
+	parseMusicFileToParseInfo("Artist - Album (2014) [MP3 320]", false, false, nil, 0, &m)
+
+	if m.AudioFormat != "mp3" || m.AudioBitrate != 320 {
+		t.Errorf("music: format %q bitrate %d", m.AudioFormat, m.AudioBitrate)
+	}
+
+	m = database.ParseInfo{}
+	parseAudiobookFileToParseInfo("Author - Title (2020) [M4B]", false, false, nil, 0, &m)
+
+	if m.AudioFormat != "m4b" {
+		t.Errorf("audiobook: format %q", m.AudioFormat)
+	}
+
+	m = database.ParseInfo{}
+	parseAudiobookFileToParseInfo("Author - The Opus", false, false, nil, 0, &m)
+
+	if m.AudioFormat != "" {
+		t.Errorf("audiobook title word read as format %q", m.AudioFormat)
+	}
+}

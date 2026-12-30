@@ -52,10 +52,16 @@ func favoriteColumn(kind string) string {
 // favoriteCond is the SQL condition "idExpr is a favorite of the account"
 // for items of a playlist kind, with its arguments.
 func favoriteCond(user, kind, idExpr string) (string, []any) {
-	return logger.JoinStrings("EXISTS (SELECT 1 FROM playlist_items fi INNER JOIN playlists fp ON fp.id = fi.playlist_id WHERE fp.username = ? "+
-		"AND fp.name = ? AND fi.kind = ? AND fi.", favoriteColumn(
-		kind,
-	), " = ", idExpr, ")"), []any{
+	return logger.JoinStrings(
+		"EXISTS (SELECT 1 FROM playlist_items fi INNER JOIN playlists fp ON fp.id = fi.playlist_id WHERE fp.username = ? "+
+			"AND fp.name = ? AND fi.kind = ? AND fi.",
+		favoriteColumn(
+			kind,
+		),
+		" = ",
+		idExpr,
+		")",
+	), []any{
 		user,
 		favoritesName,
 		kind,
@@ -75,6 +81,7 @@ func favoriteSet(user string) map[string]map[uint]bool {
 	for itIndex := range its {
 		it := its[itIndex]
 		n := it.EntryID
+
 		if favoriteColumn(it.Kind) == "item_id" {
 			n = it.ItemID
 		}

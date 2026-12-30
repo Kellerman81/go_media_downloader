@@ -73,11 +73,16 @@ func renderNamingTestPage(csrfToken string) gomponents.Node {
 
 	systems := make([]gomponents.Node, 0, len(games.Systems()))
 	items := games.Systems()
+
 	for itemIndex := range items {
 		sys := items[itemIndex]
+
 		systems = append(
 			systems,
-			html.Option(html.Value(sys.ID), gomponents.Text(logger.JoinStrings(sys.Title, " (", sys.ID, ")"))),
+			html.Option(
+				html.Value(sys.ID),
+				gomponents.Text(logger.JoinStrings(sys.Title, " (", sys.ID, ")")),
+			),
 		)
 	}
 
@@ -127,14 +132,15 @@ func renderNamingTestPage(csrfToken string) gomponents.Node {
 						"options": lists,
 					}),
 
-					renderFormGroup("naming", map[string]string{
+					renderFormGroupAddon("naming", map[string]string{
 						"FilePath": fmt.Sprintf(
-							"Example file path to test (e.g., '/downloads/Movie.%d.1080p.BluRay.mkv')",
+							"Example file path to test (e.g., '/downloads/Movie.%d.1080p.BluRay.mkv'), or browse for a file in the configured paths",
 							time.Now().Year(),
 						),
 					}, map[string]string{
 						"FilePath": "File Path",
-					}, "FilePath", "text", "/downloads/The.Matrix.1999.1080p.BluRay.x264-RARBG.mkv", nil),
+					}, "FilePath", "text", "/downloads/The.Matrix.1999.1080p.BluRay.x264-RARBG.mkv", nil,
+						fileBrowseAddon("naming_FilePath")),
 				),
 
 				html.Div(
@@ -330,7 +336,7 @@ func renderNamingTestPage(csrfToken string) gomponents.Node {
 					),
 					html.Li(
 						html.Class("mb-2"),
-						gomponents.Text("3. Enter a sample file path to test"),
+						gomponents.Text("3. Enter a sample file path to test, or browse for a file"),
 					),
 					html.Li(
 						html.Class("mb-2"),
@@ -550,7 +556,10 @@ func namingPreviewProbe(
 // HandleNamingTest handles naming convention test requests.
 func HandleNamingTest(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
-		c.String(200, renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"))
+		c.String(
+			200,
+			renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"),
+		)
 
 		return
 	}
@@ -612,7 +621,10 @@ func HandleNamingTest(c *gin.Context) {
 
 		movieID, err = strconv.Atoi(movieIDStr)
 		if err != nil {
-			c.String(200, renderAlert(logger.JoinStrings("Invalid Movie ID: ", err.Error()), "danger"))
+			c.String(
+				200,
+				renderAlert(logger.JoinStrings("Invalid Movie ID: ", err.Error()), "danger"),
+			)
 
 			return
 		}
@@ -626,7 +638,10 @@ func HandleNamingTest(c *gin.Context) {
 
 		serieID, err = strconv.Atoi(serieIDStr)
 		if err != nil {
-			c.String(200, renderAlert(logger.JoinStrings("Invalid Series ID: ", err.Error()), "danger"))
+			c.String(
+				200,
+				renderAlert(logger.JoinStrings("Invalid Series ID: ", err.Error()), "danger"),
+			)
 
 			return
 		}
@@ -1028,7 +1043,7 @@ func renderNamingResults(
 				),
 				html.Tr(
 					html.Td(gomponents.Text("Parsed Year:")),
-					html.Td(gomponents.Text(fmt.Sprintf("%d", parseInfo.Year))),
+					html.Td(gomponents.Text(strconv.FormatUint(uint64(parseInfo.Year), 10))),
 				),
 				html.Tr(
 					html.Td(gomponents.Text("Parsed Quality:")),
@@ -1054,11 +1069,11 @@ func renderNamingResults(
 					resultRows,
 					html.Tr(
 						html.Td(gomponents.Text("Season:")),
-						html.Td(gomponents.Text(fmt.Sprintf("%d", parseInfo.Season))),
+						html.Td(gomponents.Text(strconv.Itoa(parseInfo.Season))),
 					),
 					html.Tr(
 						html.Td(gomponents.Text("Episode:")),
-						html.Td(gomponents.Text(fmt.Sprintf("%d", parseInfo.Episode))),
+						html.Td(gomponents.Text(strconv.Itoa(parseInfo.Episode))),
 					),
 				)
 			}
@@ -1142,17 +1157,20 @@ func renderNamingResults(
 
 	var alertClass, message, icon, color string
 
-	if foldername != "" && filename != "" {
+	switch {
+	case foldername != "" && filename != "":
 		alertClass = "card border-0 shadow-sm border-success mb-4"
 		message = "Naming Test Completed Successfully"
 		icon = "fas fa-check-circle"
 		color = "#28a745"
-	} else if foldername != "" || filename != "" {
+
+	case foldername != "" || filename != "":
 		alertClass = "card border-0 shadow-sm border-warning mb-4"
 		message = "Naming Test Partially Successful"
 		icon = "fas fa-exclamation-circle"
 		color = "#ffc107"
-	} else {
+
+	default:
 		alertClass = "card border-0 shadow-sm border-danger mb-4"
 		message = "Naming Test Failed"
 		icon = "fas fa-times-circle"
@@ -1266,7 +1284,8 @@ func renderNamingResults(
 					),
 				),
 				func() gomponents.Node {
-					if foldername == "" && filename == "" {
+					switch {
+					case foldername == "" && filename == "":
 						return html.P(
 							html.Class("mt-2 text-warning"),
 							html.Strong(gomponents.Text("Note: ")),
@@ -1274,7 +1293,8 @@ func renderNamingResults(
 								"No names were generated. Check your naming templates and ensure the media exists in your database.",
 							),
 						)
-					} else if foldername == "" {
+
+					case foldername == "":
 						return html.P(
 							html.Class("mt-2 text-warning"),
 							html.Strong(gomponents.Text("Note: ")),
@@ -1282,7 +1302,8 @@ func renderNamingResults(
 								"Folder name not generated. Check your folder naming template configuration.",
 							),
 						)
-					} else if filename == "" {
+
+					case filename == "":
 						return html.P(
 							html.Class("mt-2 text-warning"),
 							html.Strong(gomponents.Text("Note: ")),
@@ -1311,7 +1332,10 @@ func renderNamingResults(
 func namingTestGame(c *gin.Context, configKey, filePath string) {
 	g := config.GetSettingsGame(strings.TrimPrefix(configKey, config.GamePrefix))
 	if g == nil {
-		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Unknown game group ", configKey), "danger"))
+		c.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("Unknown game group ", configKey), "danger"),
+		)
 
 		return
 	}
@@ -1335,7 +1359,10 @@ func namingTestGame(c *gin.Context, configKey, filePath string) {
 	if err != nil {
 		c.String(
 			http.StatusOK,
-			renderAlert(logger.JoinStrings("No folder of the group takes this system: ", err.Error()), "danger"),
+			renderAlert(
+				logger.JoinStrings("No folder of the group takes this system: ", err.Error()),
+				"danger",
+			),
 		)
 
 		return

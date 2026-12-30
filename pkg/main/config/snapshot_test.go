@@ -1,11 +1,12 @@
 package config
 
 import (
-	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 func TestLoadToleratesUnnamedAndDuplicateEntries(t *testing.T) {
@@ -172,11 +173,26 @@ func TestCheckSites(t *testing.T) {
 	cfg := &MainConfig{
 		Media: MediaConfig{Movies: []MediaTypeConfig{{Name: "EN"}}},
 		Sites: []SiteConfig{
-			{Name: "ok", SearchURL: "ytsearch20:{query}", MediaType: "movie", MediaGroup: "EN", MaxResolution: 1080, VideoCodec: "h264"},
 			{
-				Name: "bad", SearchURL: "ytsearch20:{query}", MediaType: "movie", MediaGroup: "EN", MaxResolution: 1000,
-				VideoCodec: "mpeg2", Container: "avi", AudioTracks: "language", Subtitles: "languages",
-				Username: "me", CookiesFile: "/nonexistent/cookies.txt",
+				Name:          "ok",
+				SearchURL:     "ytsearch20:{query}",
+				MediaType:     "movie",
+				MediaGroup:    "EN",
+				MaxResolution: 1080,
+				VideoCodec:    "h264",
+			},
+			{
+				Name:          "bad",
+				SearchURL:     "ytsearch20:{query}",
+				MediaType:     "movie",
+				MediaGroup:    "EN",
+				MaxResolution: 1000,
+				VideoCodec:    "mpeg2",
+				Container:     "avi",
+				AudioTracks:   "language",
+				Subtitles:     "languages",
+				Username:      "me",
+				CookiesFile:   "/nonexistent/cookies.txt",
 			},
 		},
 	}

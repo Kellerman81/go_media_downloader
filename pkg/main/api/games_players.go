@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -290,7 +291,10 @@ func renderScummVMPage(c *gin.Context, g *database.Game) {
 			),
 			html.Div(
 				html.ID("start"),
-				html.Button(html.Type("button"), gomponents.Text(logger.JoinStrings("▶ ", t("Start")))),
+				html.Button(
+					html.Type("button"),
+					gomponents.Text(logger.JoinStrings("▶ ", t("Start"))),
+				),
 				html.P(
 					gomponents.Text(
 						t(
@@ -394,6 +398,24 @@ func HandleGameBoxedwine(c *gin.Context) {
 	}
 }
 
+// boxedwineShellTag is the script tag of boxedwine-shell.js in Boxedwine's
+// page; the game's setup goes right after it.
+var boxedwineShellTag = regexp.MustCompile(`<script\s+src="?boxedwine-shell\.js"?\s*></script>`)
+
+// injectBoxedwinePage puts the game's setup after Boxedwine's shell script
+// and the bar at the top of the body; false for a page without the shell
+// (26R2's page is minified: src=boxedwine-shell.js without quotes).
+func injectBoxedwinePage(page, setup, bar []byte) ([]byte, bool) {
+	loc := boxedwineShellTag.FindIndex(page)
+	if loc == nil {
+		return nil, false
+	}
+
+	page = slices.Concat(page[:loc[1]], []byte("\n"), setup, page[loc[1]:])
+
+	return bytes.Replace(page, []byte("<body>"), append([]byte("<body>\n"), bar...), 1), true
+}
+
 // renderBoxedwinePage is Boxedwine's own page with the game set: its zip,
 // the program (and its folder as working folder), started by its Start
 // button (sound needs a click).
@@ -453,6 +475,7 @@ func renderBoxedwinePage(c *gin.Context, g *database.Game) {
 		opts := make([]gomponents.Node, 0, len(progs))
 		for progIndex := range progs {
 			p := progs[progIndex]
+
 			opts = append(
 				opts,
 				html.Option(
@@ -493,6 +516,8 @@ setConfiguration = function () {
 	Config.WorkingDir = gmdWorkDir;
 	if (gmdEnv) { Config.envProp = gmdEnv; }
 	if (gmdOverlay) { Config.extraZipFiles = ['gmdwin.zip']; }
+	// 26R2 (Wine 11) asks to install Wine Mono and Gecko unless told not to.
+	if (typeof WINE_OVERRIDE_PRESETS !== 'undefined' && !Config.dllOverrides) { Config.dllOverrides = WINE_OVERRIDE_PRESETS.nomono; }
 	Config.isAutoRunSet = false;
 };
 // Wine's log stays hidden unless asked for.
@@ -501,15 +526,12 @@ document.addEventListener('DOMContentLoaded', function () {
 	if (log && log.checked) { log.checked = false; if (typeof toggleConsole === 'function') { toggleConsole(); } }
 });`))).Render(&setup)
 
-	shell := []byte(`<script src="boxedwine-shell.js"></script>`)
-	if !bytes.Contains(page, shell) {
+	page, ok := injectBoxedwinePage(page, setup.Bytes(), bar.Bytes())
+	if !ok {
 		c.String(http.StatusBadGateway, "boxedwine: unexpected page")
 
 		return
 	}
-
-	page = bytes.Replace(page, shell, append(append(shell, '\n'), setup.Bytes()...), 1)
-	page = bytes.Replace(page, []byte("<body>"), append([]byte("<body>\n"), bar.Bytes()...), 1)
 
 	c.Header("Cache-Control", "private, no-cache")
 	c.Data(http.StatusOK, "text/html; charset=utf-8", page)

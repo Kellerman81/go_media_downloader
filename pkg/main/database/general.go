@@ -207,10 +207,15 @@ func InitDB(dbloglevel string) error {
 	if mysqlSelected() {
 		db, err := openMySQL(config.GetSettingsGeneral().DatabaseDSN, 25)
 		if err != nil {
-			return fmt.Errorf("main database %s: %w", mysqlDSNRedacted(config.GetSettingsGeneral().DatabaseDSN), err)
+			return fmt.Errorf(
+				"main database %s: %w",
+				mysqlDSNRedacted(config.GetSettingsGeneral().DatabaseDSN),
+				err,
+			)
 		}
 
 		dbData = db
+
 		SetDBLogLevel(strings.ToLower(dbloglevel))
 
 		return nil
@@ -282,7 +287,11 @@ func InitImdbdb() error {
 	if mysqlSelected() {
 		db, err := openMySQL(config.GetSettingsGeneral().ImdbDatabaseDSN, 10)
 		if err != nil {
-			return fmt.Errorf("imdb database %s: %w", mysqlDSNRedacted(config.GetSettingsGeneral().ImdbDatabaseDSN), err)
+			return fmt.Errorf(
+				"imdb database %s: %w",
+				mysqlDSNRedacted(config.GetSettingsGeneral().ImdbDatabaseDSN),
+				err,
+			)
 		}
 
 		dbImdb = db
@@ -414,7 +423,9 @@ func SetVars() {
 	}
 
 	for getresolutionsInIndex := range DBConnect.GetresolutionsIn {
-		totalResolutionCap += len(DBConnect.GetresolutionsIn[getresolutionsInIndex].StringsLowerSplitted)
+		totalResolutionCap += len(
+			DBConnect.GetresolutionsIn[getresolutionsInIndex].StringsLowerSplitted,
+		)
 	}
 
 	DBConnect.AudioStrIn = make([]string, 0, totalAudioCap)
@@ -495,7 +506,7 @@ func SetVars() {
 	)
 
 	globalCache.addStaticXStmt(
-		"select count() from movie_file_unmatcheds where (last_checked > datetime('now','-'||?||' hours') or last_checked is null)",
+		"select count() from movie_file_unmatcheds "+mtstrings.UnmatchedFresh,
 		false,
 	)
 	globalCache.addStaticXStmt(
@@ -503,7 +514,7 @@ func SetVars() {
 		false,
 	)
 	globalCache.addStaticXStmt(
-		"select filepath from movie_file_unmatcheds where (last_checked > datetime('now','-'||?||' hours') or last_checked is null)",
+		"select filepath from movie_file_unmatcheds "+mtstrings.UnmatchedFresh,
 		false,
 	)
 	globalCache.addStaticXStmt(
@@ -520,12 +531,12 @@ func SetVars() {
 	)
 	globalCache.addStaticXStmt("delete from movie_file_unmatcheds where filepath = ?", false)
 	globalCache.addStaticXStmt(
-		"delete from movie_file_unmatcheds where (last_checked < datetime('now','-'||?||' hours') and last_checked is not null)",
+		"delete from movie_file_unmatcheds "+mtstrings.UnmatchedOld,
 		false,
 	)
 
 	globalCache.addStaticXStmt(
-		"select count() from serie_file_unmatcheds where (last_checked > datetime('now','-'||?||' hours') or last_checked is null)",
+		"select count() from serie_file_unmatcheds "+mtstrings.UnmatchedFresh,
 		false,
 	)
 	globalCache.addStaticXStmt(
@@ -533,7 +544,7 @@ func SetVars() {
 		false,
 	)
 	globalCache.addStaticXStmt(
-		"select filepath from serie_file_unmatcheds where (last_checked > datetime('now','-'||?||' hours') or last_checked is null)",
+		"select filepath from serie_file_unmatcheds "+mtstrings.UnmatchedFresh,
 		false,
 	)
 	globalCache.addStaticXStmt(
@@ -550,7 +561,7 @@ func SetVars() {
 	)
 	globalCache.addStaticXStmt("delete from serie_file_unmatcheds where filepath = ?", false)
 	globalCache.addStaticXStmt(
-		"delete from serie_file_unmatcheds where (last_checked < datetime('now','-'||?||' hours') and last_checked is not null)",
+		"delete from serie_file_unmatcheds "+mtstrings.UnmatchedOld,
 		false,
 	)
 
@@ -1310,7 +1321,11 @@ func Backup(backupPath *string, maxbackups int) error {
 
 		t = timeFromName(files[fileIndex].Name(), "data.db.")
 		if !t.Equal(tu) {
-			backupFiles = append(backupFiles, backupInfo{timestamp: t, path: files[fileIndex].Name()})
+			backupFiles = append(
+				backupFiles,
+				backupInfo{timestamp: t, path: files[fileIndex].Name()},
+			)
+
 			continue
 		}
 	}
@@ -1345,7 +1360,11 @@ func UpgradeDB() error {
 	if mysqlSelected() {
 		v, err := migrateMySQL(config.GetSettingsGeneral().DatabaseDSN, "./schema/mysqldb")
 		if err != nil {
-			return fmt.Errorf("main database %s: %w", mysqlDSNRedacted(config.GetSettingsGeneral().DatabaseDSN), err)
+			return fmt.Errorf(
+				"main database %s: %w",
+				mysqlDSNRedacted(config.GetSettingsGeneral().DatabaseDSN),
+				err,
+			)
 		}
 
 		DBVersion = strconv.FormatUint(uint64(v), 10)
@@ -1519,7 +1538,10 @@ func populateTableSlugs(tableName, nameColumn string, force bool) {
 // runs the Up() method to apply any necessary changes. Any errors are printed.
 func UpgradeIMDB() {
 	if mysqlSelected() {
-		if _, err := migrateMySQL(config.GetSettingsGeneral().ImdbDatabaseDSN, "./schema/mysqlimdbdb"); err != nil {
+		if _, err := migrateMySQL(
+			config.GetSettingsGeneral().ImdbDatabaseDSN,
+			"./schema/mysqlimdbdb",
+		); err != nil {
 			logger.Logtype("error", 1).Err(err).Msg("migration failed")
 		}
 

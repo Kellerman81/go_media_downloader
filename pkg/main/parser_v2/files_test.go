@@ -575,7 +575,14 @@ func diagAddFoundGates(t *testing.T, offset, n int) {
 			asinDisp = "(none)"
 		}
 
-		t.Logf("%-6d  %-52s  %-14s  %-5d  %s", offsetIndex+1, folderDisp, asinDisp, fileCount, status)
+		t.Logf(
+			"%-6d  %-52s  %-14s  %-5d  %s",
+			offsetIndex+1,
+			folderDisp,
+			asinDisp,
+			fileCount,
+			status,
+		)
 	}
 
 	total := min2(n, len(dirs)-offset)
@@ -705,7 +712,10 @@ func TestNormalizeFromFilenames(t *testing.T) {
 	mk := func(names ...string) []TrackInfo {
 		tracks := make([]TrackInfo, len(names))
 		for nameIndex := range names {
-			tracks[nameIndex] = TrackInfo{Filepath: "/music/Album/" + names[nameIndex], TrackNumber: 1}
+			tracks[nameIndex] = TrackInfo{
+				Filepath:    "/music/Album/" + names[nameIndex],
+				TrackNumber: 1,
+			}
 		}
 
 		return tracks
@@ -719,8 +729,14 @@ func TestNormalizeFromFilenames(t *testing.T) {
 		w := &want[wantIndex]
 
 		if tracks[wantIndex].DiscNumber != w[0] || tracks[wantIndex].TrackNumber != w[1] {
-			t.Errorf("%s: disc/track = %d/%d, want %d/%d",
-				tracks[wantIndex].Filepath, tracks[wantIndex].DiscNumber, tracks[wantIndex].TrackNumber, w[0], w[1])
+			t.Errorf(
+				"%s: disc/track = %d/%d, want %d/%d",
+				tracks[wantIndex].Filepath,
+				tracks[wantIndex].DiscNumber,
+				tracks[wantIndex].TrackNumber,
+				w[0],
+				w[1],
+			)
 		}
 	}
 
@@ -767,7 +783,8 @@ func TestEnrichTracksWithTagsKeepsOrderAndFallback(t *testing.T) {
 	}
 
 	for gotIndex := range got {
-		if got[gotIndex].Filepath != tracks[gotIndex].Filepath || got[gotIndex].TrackNumber != tracks[gotIndex].TrackNumber {
+		if got[gotIndex].Filepath != tracks[gotIndex].Filepath ||
+			got[gotIndex].TrackNumber != tracks[gotIndex].TrackNumber {
 			t.Errorf(
 				"slot %d = %q #%d, want %q #%d",
 				gotIndex,

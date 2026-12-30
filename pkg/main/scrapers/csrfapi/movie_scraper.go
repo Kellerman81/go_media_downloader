@@ -141,9 +141,18 @@ func (s *MovieScraper) Scrape(ctx context.Context, maxPages int) ([]string, erro
 		Str("url", s.config.StartURL).
 		Msg("Starting CSRF API movie scrape")
 
-	// First, extract CSRF token
+	// A public API sets no cookie and needs no token (movie lists have no
+	// skip_csrf like the series scraper): the scrape goes on without one,
+	// and a rejection then names the missing cookie.
 	if err := s.extractCSRFToken(ctx); err != nil {
-		return nil, fmt.Errorf("failed to extract CSRF token: %w", err)
+		if !errors.Is(err, errCSRFCookieMissing) {
+			return nil, fmt.Errorf("failed to extract CSRF token: %w", err)
+		}
+
+		logger.Logtype("debug", 1).
+			Str("site", s.config.SiteName).
+			Str("cookie", s.config.CSRFCookieName).
+			Msg("No CSRF cookie, scraping without a token")
 	}
 
 	if maxPages == 0 {
@@ -154,7 +163,7 @@ func (s *MovieScraper) Scrape(ctx context.Context, maxPages int) ([]string, erro
 	for page := range maxPages {
 		// Build page URL
 		pageNum := s.config.PageStartIndex + page
-		apiURL := strings.ReplaceAll(s.config.APIURLPattern, "{page}", fmt.Sprintf("%d", pageNum))
+		apiURL := strings.ReplaceAll(s.config.APIURLPattern, "{page}", strconv.Itoa(pageNum))
 
 		logger.Logtype("debug", 1).
 			Int("page", page+1).
@@ -186,7 +195,7 @@ func (s *MovieScraper) Scrape(ctx context.Context, maxPages int) ([]string, erro
 		}
 
 		for movyIndex := range movies {
-			imdbIDs = s.appendMovieImdbID(imdbIDs, seenIDs, &movies[movyIndex])
+			imdbIDs = s.appendMovieImdbID(ctx, imdbIDs, seenIDs, &movies[movyIndex])
 		}
 
 		// Page spacing is enforced per site in getAPI (sitethrottle).
@@ -243,6 +252,7 @@ func normalizeImdbID(raw string) (string, bool) {
 // appendMovieImdbID appends the movie's IMDb id - taken directly, or found via
 // a TMDB title/year search when the item carries none - unless already seen.
 func (s *MovieScraper) appendMovieImdbID(
+	ctx context.Context,
 	imdbIDs []string,
 	seenIDs map[string]bool,
 	movie *MovieData,
@@ -269,7 +279,7 @@ func (s *MovieScraper) appendMovieImdbID(
 		return imdbIDs
 	}
 
-	imdbID, err := s.searchIMDBID(movie.Title, movie.Year)
+	imdbID, err := s.searchIMDBID(ctx, movie.Title, movie.Year)
 	if err == nil {
 		imdbID, _ = normalizeImdbID(imdbID)
 	}
@@ -299,7 +309,7 @@ func (s *MovieScraper) appendMovieImdbID(
 
 // extractCSRFToken visits the start URL and extracts the CSRF token from cookies.
 func (s *MovieScraper) extractCSRFToken(ctx context.Context) error {
-	req, err := http.NewRequestWithContext(ctx, "GET", s.config.StartURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.config.StartURL, nil)
 	if err != nil {
 		return fmt.Errorf("failed to create request: %w", err)
 	}
@@ -337,14 +347,26 @@ func (s *MovieScraper) extractCSRFToken(ctx context.Context) error {
 		return nil
 	}
 
-	return fmt.Errorf("CSRF cookie '%s' not found", s.config.CSRFCookieName)
+	return fmt.Errorf("%w: %s", errCSRFCookieMissing, s.config.CSRFCookieName)
 }
+
+// errCSRFCookieMissing: the start page set no cookie of the configured name.
+var errCSRFCookieMissing = errors.New("CSRF cookie not found")
 
 // scrapePage fetches and parses a single API page, returning movie data.
 func (s *MovieScraper) scrapePage(ctx context.Context, apiURL string) ([]MovieData, error) {
 	body, status, err := s.getAPI(ctx, apiURL)
 	if err != nil {
 		return nil, err
+	}
+
+	if isCSRFRejection(status) && s.csrfToken == "" {
+		return nil, fmt.Errorf(
+			"status %d without a CSRF token: %w: %s",
+			status,
+			errCSRFCookieMissing,
+			s.config.CSRFCookieName,
+		)
 	}
 
 	// The token is fetched once per scrape and can expire mid-run.
@@ -400,7 +422,9 @@ func (s *MovieScraper) getAPI(ctx context.Context, apiURL string) ([]byte, int, 
 	}
 
 	base.SetUserAgent(req, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
-	req.Header.Set(s.config.CSRFHeaderName, s.csrfToken)
+	if s.csrfToken != "" {
+		req.Header.Set(s.config.CSRFHeaderName, s.csrfToken)
+	}
 
 	// Enforce the configured delay per site (host), shared across all scraper
 	// configs targeting the same site. Mirrors Scraper.getAPI.
@@ -452,7 +476,10 @@ func (s *MovieScraper) extractResultsArray(
 	for partIndex := range parts {
 		m, ok := current.(map[string]any)
 		if !ok {
-			return nil, fmt.Errorf("invalid path at '%s'", logger.JoinStringsSepSkipEmpty(parts[:partIndex+1], "."))
+			return nil, fmt.Errorf(
+				"invalid path at '%s'",
+				logger.JoinStringsSepSkipEmpty(parts[:partIndex+1], "."),
+			)
 		}
 
 		current = m[parts[partIndex]]
@@ -552,14 +579,18 @@ func (s *MovieScraper) extractMovieData(data map[string]any) MovieData {
 			movie.ReleaseDate = strings.TrimSpace(date)
 			// Try to parse year from release date if year not already set
 			if movie.Year == 0 && movie.ReleaseDate != "" {
+				// The configured format, else the layouts the series scraper
+				// knows: a movie without IMDb id and year is dropped.
+				layouts := []string{time.RFC3339, "2006-01-02", "2006-01-02 15:04:05"}
 				if s.config.DateFormat != "" {
-					if t, err := time.Parse(s.config.DateFormat, movie.ReleaseDate); err == nil {
+					layouts = append([]string{s.config.DateFormat}, layouts...)
+				}
+
+				for i := range layouts {
+					if t, err := time.Parse(layouts[i], movie.ReleaseDate); err == nil {
 						movie.Year = t.Year()
-					}
-				} else {
-					// Try ISO 8601 format
-					if t, err := time.Parse("2006-01-02", movie.ReleaseDate); err == nil {
-						movie.Year = t.Year()
+
+						break
 					}
 				}
 			}
@@ -570,13 +601,13 @@ func (s *MovieScraper) extractMovieData(data map[string]any) MovieData {
 }
 
 // searchIMDBID searches for an IMDB ID using title and year via TMDB.
-func (*MovieScraper) searchIMDBID(title string, year int) (string, error) {
+func (*MovieScraper) searchIMDBID(ctx context.Context, title string, year int) (string, error) {
 	logger.Logtype("debug", 1).
 		Str("title", title).
 		Int("year", year).
 		Msg("Searching for IMDB ID via TMDB")
 
-	imdbID, err := providers.TMDBMovieIMDbID(context.Background(), title, year)
+	imdbID, err := providers.TMDBMovieIMDbID(ctx, title, year)
 	if err != nil {
 		return "", err
 	}

@@ -1382,7 +1382,7 @@ func BenchmarkQuery14(b *testing.B) {
 	ctx := context.Background()
 	defer ctx.Done()
 	for b.Loop() {
-		structure.OrganizeSingleFolder(ctx, cfgFolder, cfgp, cfgimport, "en movies", true, false, 0)
+		structure.OrganizeSingleFolder(ctx, cfgFolder, cfgp, cfgimport, "en movies", true, false, false, 0)
 	}
 }
 
@@ -2292,7 +2292,11 @@ func TestMusicAlbumDatabaseLookup(t *testing.T) {
 
 				switch m.DbalbumID {
 				case 0:
-					t.Logf("FAILED to find: %s (expected DbalbumID: %d)", nzbFormats[nzbTitleIndex], album.Num)
+					t.Logf(
+						"FAILED to find: %s (expected DbalbumID: %d)",
+						nzbFormats[nzbTitleIndex],
+						album.Num,
+					)
 				case album.Num:
 					t.Logf("SUCCESS: Found album with title format: %s", nzbFormats[nzbTitleIndex])
 				default:
@@ -2516,9 +2520,16 @@ func TestAudiobookDatabaseLookup(t *testing.T) {
 
 				switch m.DbaudiobookID {
 				case 0:
-					t.Logf("FAILED to find: %s (expected DbaudiobookID: %d)", nzbFormats[nzbTitleIndex], book.Num)
+					t.Logf(
+						"FAILED to find: %s (expected DbaudiobookID: %d)",
+						nzbFormats[nzbTitleIndex],
+						book.Num,
+					)
 				case book.Num:
-					t.Logf("SUCCESS: Found audiobook with title format: %s", nzbFormats[nzbTitleIndex])
+					t.Logf(
+						"SUCCESS: Found audiobook with title format: %s",
+						nzbFormats[nzbTitleIndex],
+					)
 				default:
 					t.Logf(
 						"PARTIAL: Found different audiobook ID %d (expected %d) for: %s",
@@ -2884,13 +2895,24 @@ func TestAudiobooksGetDBIDsFull(t *testing.T) {
 				for patternIndex := range cleanPatterns {
 					sepList := []string{" ", "-"}
 					for sepIndex := range sepList {
-						if idx := strings.LastIndex(upperTitle, sepList[sepIndex]+cleanPatterns[patternIndex]); idx != -1 {
-							endIdx := idx + len(sepList[sepIndex]) + len(cleanPatterns[patternIndex])
+						if idx := strings.LastIndex(
+							upperTitle,
+							sepList[sepIndex]+cleanPatterns[patternIndex],
+						); idx != -1 {
+							endIdx := idx + len(
+								sepList[sepIndex],
+							) + len(
+								cleanPatterns[patternIndex],
+							)
 							if endIdx == len(cleanedTitle) ||
 								(endIdx < len(cleanedTitle) && (cleanedTitle[endIdx] == ' ' || cleanedTitle[endIdx] == '-')) {
 								cleanedTitle = cleanedTitle[:idx]
 								upperTitle = strings.ToUpper(cleanedTitle)
-								t.Logf("Debug: Removed '%s' -> '%s'", cleanPatterns[patternIndex], cleanedTitle)
+								t.Logf(
+									"Debug: Removed '%s' -> '%s'",
+									cleanPatterns[patternIndex],
+									cleanedTitle,
+								)
 							}
 						}
 					}
@@ -3366,7 +3388,11 @@ func TestMusicSearcherFlow(t *testing.T) {
 				err := music.Handler.GetDBIDsFull(m, cfgp, true, false)
 
 				if err != nil {
-					t.Logf("FAILED: GetDBIDsFull error for '%s': %v", nzbFormats[nzbTitleIndex], err)
+					t.Logf(
+						"FAILED: GetDBIDsFull error for '%s': %v",
+						nzbFormats[nzbTitleIndex],
+						err,
+					)
 					// Debug: check if DbalbumID was found
 					t.Logf(
 						"  Debug: DbalbumID=%d, AlbumID=%d, ListID=%d",
@@ -3397,7 +3423,11 @@ func TestMusicSearcherFlow(t *testing.T) {
 						t.Logf("  Debug: Config list[0].Name='%s'", cfgp.Lists[0].Name)
 					}
 				} else if m.DbalbumID == album.Num {
-					t.Logf("SUCCESS: Found correct album (ID=%d) for '%s'", m.DbalbumID, nzbFormats[nzbTitleIndex])
+					t.Logf(
+						"SUCCESS: Found correct album (ID=%d) for '%s'",
+						m.DbalbumID,
+						nzbFormats[nzbTitleIndex],
+					)
 				} else if m.DbalbumID != 0 {
 					t.Logf(
 						"PARTIAL: Found album ID %d (expected %d) for '%s'",

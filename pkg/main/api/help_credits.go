@@ -1,8 +1,9 @@
 package api
 
 import (
-	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"strings"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // helpCredits is the section naming the services the metadata, pictures
@@ -74,10 +75,30 @@ func helpCredits() helpSection {
 			),
 			src("Trakt", "trakt.png", "https://trakt.tv", "trakt.tv",
 				logger.JoinStrings(movies, ": ", t("lists, series data and watch history.")), ""),
-			src("OMDb API", "omdb.png", "https://www.omdbapi.com", "omdbapi.com",
-				logger.JoinStrings(movies, ": ", t("ratings and details.")), "Licensed under CC BY-NC 4.0."),
-			src("TVmaze", "tvmaze.png", "https://www.tvmaze.com", "tvmaze.com",
-				logger.JoinStrings(movies, ": ", t("series and episode data.")), "Licensed under CC BY-SA 4.0."),
+			src(
+				"OMDb API",
+				"omdb.png",
+				"https://www.omdbapi.com",
+				"omdbapi.com",
+				logger.JoinStrings(
+					movies,
+					": ",
+					t("ratings and details."),
+				),
+				"Licensed under CC BY-NC 4.0.",
+			),
+			src(
+				"TVmaze",
+				"tvmaze.png",
+				"https://www.tvmaze.com",
+				"tvmaze.com",
+				logger.JoinStrings(
+					movies,
+					": ",
+					t("series and episode data."),
+				),
+				"Licensed under CC BY-SA 4.0.",
+			),
 			src(
 				"ThePornDB",
 				"fa-film",
@@ -90,10 +111,30 @@ func helpCredits() helpSection {
 			),
 			src("MusicBrainz", "musicbrainz.png", "https://musicbrainz.org", "musicbrainz.org",
 				logger.JoinStrings(music, ": ", t("artists, albums and tracks.")), ""),
-			src("AcoustID", "acoustid.png", "https://acoustid.org", "acoustid.org",
-				logger.JoinStrings(music, ": ", t("recognizing tracks by their sound.")), "Licensed under CC BY-SA 3.0."),
-			src("Discogs", "discogs.png", "https://www.discogs.com", "discogs.com",
-				logger.JoinStrings(music, ": ", t("releases and covers.")), "Data provided by Discogs."),
+			src(
+				"AcoustID",
+				"acoustid.png",
+				"https://acoustid.org",
+				"acoustid.org",
+				logger.JoinStrings(
+					music,
+					": ",
+					t("recognizing tracks by their sound."),
+				),
+				"Licensed under CC BY-SA 3.0.",
+			),
+			src(
+				"Discogs",
+				"discogs.png",
+				"https://www.discogs.com",
+				"discogs.com",
+				logger.JoinStrings(
+					music,
+					": ",
+					t("releases and covers."),
+				),
+				"Data provided by Discogs.",
+			),
 			src(
 				"Last.fm",
 				"lastfm.png",
@@ -275,7 +316,9 @@ func helpCredits() helpSection {
 			{
 				title: t("Tools"),
 				icon:  "fa-screwdriver-wrench",
-				text:  t("Files are read, tagged, unpacked, backed up and downloaded from video and audio sites with:"),
+				text: t(
+					"Files are read, tagged, unpacked, backed up and downloaded from video and audio sites with:",
+				),
 				links: [][3]string{
 					{"https://ffmpeg.org", "FFmpeg / ffprobe", creditIcon("fa-film")},
 					{"https://mediaarea.net/MediaInfo", "MediaInfo", creditIcon("fa-circle-info")},
@@ -294,7 +337,11 @@ func helpCredits() helpSection {
 						creditIcon("fa-file-zipper"),
 					},
 					{"https://www.gnu.org/software/tar/", "GNU tar", creditIcon("fa-box-archive")},
-					{"https://github.com/yt-dlp/yt-dlp", "yt-dlp", creditIcon("fa-brands fa-youtube")},
+					{
+						"https://github.com/yt-dlp/yt-dlp",
+						"yt-dlp",
+						creditIcon("fa-brands fa-youtube"),
+					},
 					{"https://deno.com", "Deno", creditIcon("fa-brands fa-js")},
 				},
 			},

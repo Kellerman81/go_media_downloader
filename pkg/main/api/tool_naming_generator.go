@@ -187,8 +187,10 @@ func renderNamingGeneratorPage(csrfToken, dataType, template string) gomponents.
 
 	typeOptions := make([]gomponents.Node, 0, len(ngTypes))
 	items := ngTypes
+
 	for itemIndex := range items {
 		t := items[itemIndex]
+
 		typeOptions = append(
 			typeOptions,
 			html.Option(html.Value(t.Value), gomponents.If(t.Value == dataType, html.Selected()),
@@ -198,6 +200,7 @@ func renderNamingGeneratorPage(csrfToken, dataType, template string) gomponents.
 
 	placeholder := ""
 	values := ngExamples
+
 	for valueIndex := range values {
 		e := values[valueIndex]
 		if e.DataType == dataType {
@@ -210,8 +213,10 @@ func renderNamingGeneratorPage(csrfToken, dataType, template string) gomponents.
 		html.Option(html.Value(""), gomponents.Text("Start from an example…")),
 	}
 	entries := ngTypes
+
 	for entryIndex := range entries {
 		t := entries[entryIndex]
+
 		var opts []gomponents.Node
 
 		items2 := ngExamples
@@ -449,6 +454,7 @@ func renderNamingFields(dataType string) gomponents.Node {
 	structItems := make([]gomponents.Node, 0, len(structures))
 	for structureIndex := range structures {
 		st := structures[structureIndex]
+
 		structItems = append(
 			structItems,
 			item(st.Name, st.Template, st.Description, st.Example, ""),
@@ -476,6 +482,7 @@ func renderNamingFields(dataType string) gomponents.Node {
 
 	for orderIndex := range order {
 		c := order[orderIndex]
+
 		sections = append(sections, section(c, byCategory[c]))
 	}
 
@@ -509,7 +516,10 @@ func HandleNamingCheck(ctx *gin.Context) {
 	)
 
 	if !ngKnownType(dataType) {
-		ctx.String(http.StatusOK, renderAlert(logger.JoinStrings("Unknown template type ", dataType), "danger"))
+		ctx.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("Unknown template type ", dataType), "danger"),
+		)
 
 		return
 	}
@@ -544,6 +554,7 @@ func HandleNamingCheck(ctx *gin.Context) {
 		lis := make([]gomponents.Node, 0, len(items))
 		for itemIndex := range items {
 			it := items[itemIndex]
+
 			lis = append(lis, html.Li(gomponents.Text(it)))
 		}
 
@@ -2847,6 +2858,7 @@ func verifyGoTemplate(templateStr, dataType string) TemplateVerification {
 	// Add nested fields
 	for fieldIndex := range fields {
 		field := fields[fieldIndex]
+
 		validFields[field.Name] = true
 	}
 
@@ -2905,7 +2917,13 @@ func verifyGoTemplate(templateStr, dataType string) TemplateVerification {
 			if suggestion != "" {
 				verification.Suggestions = append(
 					verification.Suggestions,
-					logger.JoinStrings("Did you mean '", suggestion, "' instead of '", fieldName, "'?"),
+					logger.JoinStrings(
+						"Did you mean '",
+						suggestion,
+						"' instead of '",
+						fieldName,
+						"'?",
+					),
 				)
 			}
 		}
@@ -2958,7 +2976,10 @@ func verifyGoTemplate(templateStr, dataType string) TemplateVerification {
 
 		if err != nil {
 			verification.Valid = false
-			verification.Errors = append(verification.Errors, logger.JoinStrings("Template error: ", err.Error()))
+			verification.Errors = append(
+				verification.Errors,
+				logger.JoinStrings("Template error: ", err.Error()),
+			)
 		}
 	}
 

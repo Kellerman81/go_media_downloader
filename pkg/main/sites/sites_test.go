@@ -60,18 +60,41 @@ func setup(t *testing.T) (dir, argsFile string) {
 		General: config.GeneralConfig{ExternalTools: config.ExternalTools{YtdlpPath: bin}},
 		Paths:   []config.PathsConfig{{Name: "imp", Path: dir}},
 		Media: config.MediaConfig{
-			Music: []config.MediaTypeConfig{{
-				Name: "Music", Data: []config.MediaDataConfig{{TemplatePath: "imp"}}, DataImport: []config.MediaDataImportConfig{{TemplatePath: "imp"}},
-			}},
+			Music: []config.MediaTypeConfig{
+				{
+					Name:       "Music",
+					Data:       []config.MediaDataConfig{{TemplatePath: "imp"}},
+					DataImport: []config.MediaDataImportConfig{{TemplatePath: "imp"}},
+				},
+			},
 			Movies: []config.MediaTypeConfig{
 				{Name: "EN", Data: []config.MediaDataConfig{{TemplatePath: "imp"}}},
-				{Name: "Web", Data: []config.MediaDataConfig{{TemplatePath: "imp"}}, DataImport: []config.MediaDataImportConfig{{TemplatePath: "imp"}}},
+				{
+					Name:       "Web",
+					Data:       []config.MediaDataConfig{{TemplatePath: "imp"}},
+					DataImport: []config.MediaDataImportConfig{{TemplatePath: "imp"}},
+				},
 			},
 		},
 		Sites: []config.SiteConfig{
-			{Name: "Tube", SearchURL: "ytsearch20:{query}", MediaType: "music", MediaGroup: "Music"},
-			{Name: "Vids", SearchURL: "https://example.org/s?q={query}", MediaType: "movie", MediaGroup: "EN"},
-			{Name: "You Tube", SearchURL: "ytsearch20:{query}", MediaType: "movie", MediaGroup: "Web"},
+			{
+				Name:       "Tube",
+				SearchURL:  "ytsearch20:{query}",
+				MediaType:  "music",
+				MediaGroup: "Music",
+			},
+			{
+				Name:       "Vids",
+				SearchURL:  "https://example.org/s?q={query}",
+				MediaType:  "movie",
+				MediaGroup: "EN",
+			},
+			{
+				Name:       "You Tube",
+				SearchURL:  "ytsearch20:{query}",
+				MediaType:  "movie",
+				MediaGroup: "Web",
+			},
 		},
 	}
 
@@ -114,8 +137,10 @@ func TestSearch(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if len(res) != 2 || res[0].Title != "First" || res[0].By != "Chan" || res[0].Duration != 125 || res[0].Thumb != "http://t/1" ||
-		res[1].URL != "https://vimeo.com/2" || res[1].By != "Up" {
+	if len(res) != 2 || res[0].Title != "First" || res[0].By != "Chan" || res[0].Duration != 125 ||
+		res[0].Thumb != "http://t/1" ||
+		res[1].URL != "https://vimeo.com/2" ||
+		res[1].By != "Up" {
 		t.Fatalf("results %+v", res)
 	}
 
@@ -136,7 +161,11 @@ func TestSearch(t *testing.T) {
 func TestDownload(t *testing.T) {
 	dir, argsFile := setup(t)
 
-	files, err := Download(context.Background(), Find("Tube"), &Result{URL: "https://www.youtube.com/watch?v=a1"})
+	files, err := Download(
+		context.Background(),
+		Find("Tube"),
+		&Result{URL: "https://www.youtube.com/watch?v=a1"},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,8 +195,13 @@ func TestDownload(t *testing.T) {
 	// go to the page, not into the files.
 	var progress []Progress
 
-	files, err = Download(WithProgress(context.Background(), func(p Progress) { progress = append(progress, p) }), Find("Tube"), &Result{URL: "https://www.youtube.com/watch?v=a1", Name: "Daft Punk - Discovery"})
-	if err != nil || len(files) != 1 || files[0] != filepath.Join(dir, "Daft Punk - Discovery", "Daft Punk - Discovery.m4a") {
+	files, err = Download(
+		WithProgress(context.Background(), func(p Progress) { progress = append(progress, p) }),
+		Find("Tube"),
+		&Result{URL: "https://www.youtube.com/watch?v=a1", Name: "Daft Punk - Discovery"},
+	)
+	if err != nil || len(files) != 1 ||
+		files[0] != filepath.Join(dir, "Daft Punk - Discovery", "Daft Punk - Discovery.m4a") {
 		t.Errorf("named: %v %v", files, err)
 	}
 
@@ -177,17 +211,33 @@ func TestDownload(t *testing.T) {
 
 	// A video is named like a release (height, WEB-DL, the site as group),
 	// and its audio is marked unknown instead of the site's language.
-	files, err = Download(context.Background(), Find("You Tube"), &Result{URL: "https://www.youtube.com/watch?v=a1", Name: "Movie (2026)"})
-	if err != nil || len(files) != 1 || files[0] != filepath.Join(dir, "Movie (2026)", "Movie (2026) 1080p WEB-DL-YouTube.m4a") {
+	files, err = Download(
+		context.Background(),
+		Find("You Tube"),
+		&Result{URL: "https://www.youtube.com/watch?v=a1", Name: "Movie (2026)"},
+	)
+	if err != nil || len(files) != 1 ||
+		files[0] != filepath.Join(dir, "Movie (2026)", "Movie (2026) 1080p WEB-DL-YouTube.m4a") {
 		t.Errorf("video: %v %v", files, err)
 	}
 
-	if a := strings.Join(args(t, argsFile), " "); !strings.Contains(a, "--postprocessor-args Metadata+ffmpeg_o:-metadata:s:a language=und") {
+	if a := strings.Join(
+		args(t, argsFile),
+		" ",
+	); !strings.Contains(
+		a,
+		"--postprocessor-args Metadata+ffmpeg_o:-metadata:s:a language=und",
+	) {
 		t.Errorf("args %q keep the site's language", a)
 	}
 
-	files, err = Download(context.Background(), Find("You Tube"), &Result{URL: "https://www.youtube.com/watch?v=a1"})
-	if err != nil || len(files) != 1 || files[0] != filepath.Join(dir, "Video", "Video [a1] 1080p WEB-DL-YouTube.m4a") {
+	files, err = Download(
+		context.Background(),
+		Find("You Tube"),
+		&Result{URL: "https://www.youtube.com/watch?v=a1"},
+	)
+	if err != nil || len(files) != 1 ||
+		files[0] != filepath.Join(dir, "Video", "Video [a1] 1080p WEB-DL-YouTube.m4a") {
 		t.Errorf("video by title: %v %v", files, err)
 	}
 
@@ -195,7 +245,11 @@ func TestDownload(t *testing.T) {
 	site := Find("Tube")
 	site.Metadata, site.AudioSearch = "deezer", ""
 
-	files, err = Download(context.Background(), site, &Result{Title: "One More Time", Artist: "Daft Punk", Album: "Discovery", Track: 1})
+	files, err = Download(
+		context.Background(),
+		site,
+		&Result{Title: "One More Time", Artist: "Daft Punk", Album: "Discovery", Track: 1},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,23 +262,39 @@ func TestDownload(t *testing.T) {
 		t.Errorf("audio search %q", a[len(a)-1])
 	}
 
-	if _, err := Download(context.Background(), Find("Vids"), &Result{URL: "file:///etc/passwd"}); err == nil {
+	if _, err := Download(
+		context.Background(),
+		Find("Vids"),
+		&Result{URL: "file:///etc/passwd"},
+	); err == nil {
 		t.Error("a file URL was downloaded")
 	}
 
-	if _, err := Download(context.Background(), Find("Vids"), &Result{URL: "https://example.org/v"}); err != ErrNoImport {
+	if _, err := Download(
+		context.Background(),
+		Find("Vids"),
+		&Result{URL: "https://example.org/v"},
+	); err != ErrNoImport {
 		t.Errorf("group without import folder: %v", err)
 	}
 
 	t.Setenv("FAIL", "1")
 
-	if _, err := Download(context.Background(), Find("Tube"), &Result{URL: "https://www.youtube.com/watch?v=a1"}); err == nil ||
+	if _, err := Download(
+		context.Background(),
+		Find("Tube"),
+		&Result{URL: "https://www.youtube.com/watch?v=a1"},
+	); err == nil ||
 		!strings.Contains(err.Error(), "DRM protected") {
 		t.Errorf("error = %v", err)
 	}
 
 	// A failed download leaves no empty entry folder.
-	if _, err := Download(context.Background(), Find("Tube"), &Result{URL: "https://www.youtube.com/watch?v=a1", Name: "Failed Entry"}); err == nil {
+	if _, err := Download(
+		context.Background(),
+		Find("Tube"),
+		&Result{URL: "https://www.youtube.com/watch?v=a1", Name: "Failed Entry"},
+	); err == nil {
 		t.Error("no error")
 	}
 
@@ -239,7 +309,11 @@ func TestDownload(t *testing.T) {
 
 	t.Setenv("UPLOADER", "New Chan")
 
-	if _, err := Download(context.Background(), Find("Tube"), &Result{URL: "https://www.youtube.com/watch?v=a2"}); err == nil {
+	if _, err := Download(
+		context.Background(),
+		Find("Tube"),
+		&Result{URL: "https://www.youtube.com/watch?v=a2"},
+	); err == nil {
 		t.Error("no error")
 	}
 
@@ -299,12 +373,17 @@ func TestParseInfo(t *testing.T) {
 	info, err := parseInfo([]byte(`{"language":"en","height":720,"formats":[` +
 		`{"language":"hi","acodec":"mp4a.40.2","vcodec":"none"},{"language":"de","acodec":"opus","vcodec":"none"},` +
 		`{"language":"hi","acodec":"opus"},{"language":"en","acodec":"none","height":1080}]}`))
-	if err != nil || len(info.Languages) != 2 || info.Languages[0] != "hi" || info.Languages[1] != "de" || info.Height != 1080 {
+	if err != nil || len(info.Languages) != 2 || info.Languages[0] != "hi" ||
+		info.Languages[1] != "de" ||
+		info.Height != 1080 {
 		t.Fatalf("%+v %v", info, err)
 	}
 
 	// Without audio languages: the video's.
-	if info, _ := parseInfo([]byte(`{"language":"en","height":480}`)); len(info.Languages) != 1 || info.Languages[0] != "en" || info.Height != 480 {
+	if info, _ := parseInfo(
+		[]byte(`{"language":"en","height":480}`),
+	); len(info.Languages) != 1 || info.Languages[0] != "en" ||
+		info.Height != 480 {
 		t.Errorf("%+v", info)
 	}
 }
@@ -369,11 +448,23 @@ func TestVideoArgs(t *testing.T) {
 		}
 	}
 
-	if got := strings.Join(audioArgs(&config.SiteConfig{AudioFormat: "mp3", AudioQuality: "best"}), " "); !strings.Contains(got, "-x --audio-format mp3 --audio-quality 0") {
+	if got := strings.Join(
+		audioArgs(&config.SiteConfig{AudioFormat: "mp3", AudioQuality: "best"}),
+		" ",
+	); !strings.Contains(
+		got,
+		"-x --audio-format mp3 --audio-quality 0",
+	) {
 		t.Errorf("audio: %q", got)
 	}
 
-	if got := strings.Join(audioArgs(&config.SiteConfig{AudioQuality: "192K"}), " "); !strings.Contains(got, "bestaudio[ext=m4a]/bestaudio/best -x --audio-format m4a --audio-quality 192K") {
+	if got := strings.Join(
+		audioArgs(&config.SiteConfig{AudioQuality: "192K"}),
+		" ",
+	); !strings.Contains(
+		got,
+		"bestaudio[ext=m4a]/bestaudio/best -x --audio-format m4a --audio-quality 192K",
+	) {
 		t.Errorf("audio: %q", got)
 	}
 }
@@ -396,14 +487,22 @@ func TestRunLogin(t *testing.T) {
 		t.Errorf("search args %q lack the login", a)
 	}
 
-	if _, err := Download(context.Background(), Find("You Tube"), &Result{URL: "https://www.youtube.com/watch?v=a1"}); err != nil {
+	if _, err := Download(
+		context.Background(),
+		Find("You Tube"),
+		&Result{URL: "https://www.youtube.com/watch?v=a1"},
+	); err != nil {
 		t.Fatal(err)
 	}
 
 	site := Find("You Tube")
 	site.Args = []string{"-f", "worst"}
 
-	if _, err := Download(context.Background(), site, &Result{URL: "https://www.youtube.com/watch?v=a1"}); err != nil {
+	if _, err := Download(
+		context.Background(),
+		site,
+		&Result{URL: "https://www.youtube.com/watch?v=a1"},
+	); err != nil {
 		t.Fatal(err)
 	}
 

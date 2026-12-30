@@ -125,6 +125,7 @@ func cachedReleases(parent, prefix, entryFile string) string {
 	for directoryIndex := range dirs {
 		dir := dirs[directoryIndex]
 		version, matches := strings.CutPrefix(dir.Name(), prefix)
+
 		if !dir.IsDir() || !matches {
 			continue
 		}
@@ -141,8 +142,13 @@ func cachedReleases(parent, prefix, entryFile string) string {
 }
 
 func cacheVersionFile(path string) bool {
-	st, err := os.Stat(path)
+	st, err := os.Stat(path) //nolint:gosec // path is built from the cache folder listing
 	return err == nil && st.Mode().IsRegular()
+}
+
+type latestBrowserReleaseReleaseAssets struct {
+	Name string `json:"name"`
+	URL  string `json:"browser_download_url"`
 }
 
 // latestBrowserRelease uses the stable GitHub release. When checking
@@ -172,13 +178,10 @@ func latestBrowserRelease(
 	}
 
 	type release struct {
-		Tag        string `json:"tag_name"`
-		Draft      bool   `json:"draft"`
-		Prerelease bool   `json:"prerelease"`
-		Assets     []struct {
-			Name string `json:"name"`
-			URL  string `json:"browser_download_url"`
-		} `json:"assets"`
+		Tag        string                              `json:"tag_name"`
+		Draft      bool                                `json:"draft"`
+		Prerelease bool                                `json:"prerelease"`
+		Assets     []latestBrowserReleaseReleaseAssets `json:"assets"`
 	}
 
 	decoder := json.NewDecoder(io.LimitReader(resp.Body, 1<<20))
@@ -209,13 +212,30 @@ func latestBrowserRelease(
 			continue
 		}
 
+		// Since 26R2 the release also has the Wine file system alone
+		// (TinyCore15Wine11.0-web.zip): Boxedwine's own archive comes first.
+		web := ""
+
 		assets := r.Assets
 		for assetIndex := range assets {
-			asset := assets[assetIndex]
+			asset := &assets[assetIndex]
 			name := strings.ToLower(asset.Name)
-			if strings.Contains(name, "web") && strings.HasSuffix(name, ".zip") {
+
+			if !strings.Contains(name, "web") || !strings.HasSuffix(name, ".zip") {
+				continue
+			}
+
+			if strings.HasPrefix(name, "boxedwine") {
 				return r.Tag, asset.URL, nil
 			}
+
+			if web == "" {
+				web = asset.URL
+			}
+		}
+
+		if web != "" {
+			return r.Tag, web, nil
 		}
 	}
 
@@ -452,7 +472,11 @@ func renderCacheVersions(versions []cacheVersion, alert string) gomponents.Node 
 				detail = html.Title(v.err.Error())
 			}
 
-			status = html.Span(html.Class(logger.JoinStrings("badge ", class)), detail, gomponents.Text(label))
+			status = html.Span(
+				html.Class(logger.JoinStrings("badge ", class)),
+				detail,
+				gomponents.Text(label),
+			)
 		}
 
 		rows = append(rows, html.Tr(

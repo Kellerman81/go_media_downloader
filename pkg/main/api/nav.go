@@ -152,6 +152,7 @@ var (
 				icon:  "fa-triangle-exclamation",
 				label: "Failed Downloads",
 			},
+			{href: "/admin/refused-files", icon: "fa-file-circle-xmark", label: "Refused Files"},
 			{href: "/admin/list-review", icon: "fa-list-check", label: "List Review"},
 			{href: "/admin/suggestions", icon: "fa-wand-magic-sparkles", label: "Suggestions"},
 			{href: "/admin/exports", icon: "fa-file-export", label: "Exports"},
@@ -280,13 +281,21 @@ func createNavbar(activeDatabase bool) gomponents.Node {
 	group := func(id, icon, label string, open bool, children ...gomponents.Node) gomponents.Node {
 		return html.Li(
 			html.Class("sidebar-item"),
-			html.A(html.Data("bs-target", logger.JoinStrings("#", id)), html.Data("bs-toggle", "collapse"),
-				html.Class(logger.JoinStrings("sidebar-link", map[bool]string{false: " collapsed"}[open])),
+			html.A(
+				html.Data("bs-target", logger.JoinStrings("#", id)),
+				html.Data("bs-toggle", "collapse"),
+				html.Class(
+					logger.JoinStrings("sidebar-link", map[bool]string{false: " collapsed"}[open]),
+				),
 				html.I(html.Class(logger.JoinStrings("align-middle fa-solid ", icon))),
-				html.Span(html.Class("align-middle"), gomponents.Text(label))),
+				html.Span(html.Class("align-middle"), gomponents.Text(label)),
+			),
 			html.Ul(
 				html.Class(
-					logger.JoinStrings("sidebar-dropdown list-unstyled listunstyle collapse", map[bool]string{true: " show"}[open]),
+					logger.JoinStrings(
+						"sidebar-dropdown list-unstyled listunstyle collapse",
+						map[bool]string{true: " show"}[open],
+					),
 				),
 				html.ID(id),
 				html.Data("bs-parent", "#sidebar"),
@@ -302,6 +311,7 @@ func createNavbar(activeDatabase bool) gomponents.Node {
 	values := adminNavPages
 	for valueIndex := range values {
 		l := values[valueIndex]
+
 		items = append(items, l.node())
 	}
 
@@ -312,8 +322,10 @@ func createNavbar(activeDatabase bool) gomponents.Node {
 		sec := secs[secIndex]
 		links := make([]gomponents.Node, 0, len(sec.links))
 		entries := sec.links
+
 		for entryIndex := range entries {
 			l := entries[entryIndex]
+
 			links = append(links, l.node())
 		}
 

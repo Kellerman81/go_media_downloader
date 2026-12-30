@@ -263,7 +263,8 @@ func extractASINFromString(s string) string {
 		}
 
 		bracketed := len(words[wordIndex]) > len(word)
-		prefixed := wordIndex > 0 && strings.EqualFold(strings.TrimRight(words[wordIndex-1], ":-"), "asin")
+		prefixed := wordIndex > 0 &&
+			strings.EqualFold(strings.TrimRight(words[wordIndex-1], ":-"), "asin")
 
 		if bracketed || prefixed || len(words) == 1 {
 			return word
@@ -551,6 +552,21 @@ func ReadAudioTags(filePath string) (*TrackInfo, error) {
 	return readAudioTagsCtx(ctx, filePath, true)
 }
 
+// ReadSongArtist returns the artist in a song's tag ("" for none), read like
+// ReadAudioTags does.
+func ReadSongArtist(ctx context.Context, path string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+
+	info, err := readAudioTagsCtx(ctx, path, false)
+	if err != nil {
+		return "", err
+	}
+	defer PutTrackInfo(info)
+
+	return strings.TrimSpace(info.Artist), nil
+}
+
 // readAudioTagsCtx reads tags into a pooled *TrackInfo (caller must PutTrackInfo).
 // When needDuration is false, the duration backfill (native parse or ffprobe) is
 // skipped — callers that only need text tags avoid that extra I/O entirely.
@@ -724,13 +740,14 @@ func deriveQualityProfile(info *TrackInfo) string {
 	}
 
 	// Lossy formats - categorize by bitrate
-	if info.Bitrate >= 320 {
+	switch {
+	case info.Bitrate >= 320:
 		return "high"
-	} else if info.Bitrate >= 256 {
+	case info.Bitrate >= 256:
 		return "medium-high"
-	} else if info.Bitrate >= 192 {
+	case info.Bitrate >= 192:
 		return "medium"
-	} else if info.Bitrate >= 128 {
+	case info.Bitrate >= 128:
 		return "standard"
 	}
 
@@ -1268,7 +1285,10 @@ func validateTrackSequence(album *AlbumInfo) (bool, []int) {
 		if minTrack > 1 {
 			// Missing tracks at the start
 			for minTrackIndex := 1; minTrackIndex < minTrack; minTrackIndex++ {
-				allMissing = append(allMissing, disc*100+minTrackIndex) // Encode disc in track number
+				allMissing = append(
+					allMissing,
+					disc*100+minTrackIndex,
+				) // Encode disc in track number
 			}
 		}
 

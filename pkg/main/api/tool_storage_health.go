@@ -143,7 +143,10 @@ func renderStorageHealthMonitorPage(csrfToken string) gomponents.Node {
 // HandleStorageHealth handles storage health monitoring requests.
 func HandleStorageHealth(c *gin.Context) {
 	if err := c.Request.ParseForm(); err != nil {
-		c.String(http.StatusOK, renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"))
+		c.String(
+			http.StatusOK,
+			renderAlert(logger.JoinStrings("Failed to parse form data: ", err.Error()), "danger"),
+		)
 
 		return
 	}
@@ -223,6 +226,7 @@ func HandleStorageHealth(c *gin.Context) {
 		for pathInfoIndex := range pathInfos {
 			pathInfo := pathInfos[pathInfoIndex]
 			status := "✓"
+
 			switch pathStatus := pathInfo.Status; pathStatus {
 			case "warning":
 				status = "⚠️"
@@ -260,6 +264,7 @@ func HandleStorageHealth(c *gin.Context) {
 	if checkPermissions {
 		permissionsFailed := 0
 		items := healthResults.PathsDetails
+
 		for itemIndex := range items {
 			pathInfo := items[itemIndex]
 			if !pathInfo.Accessible || pathInfo.Status == "error" {
@@ -297,6 +302,7 @@ func HandleStorageHealth(c *gin.Context) {
 	if checkIOHealth {
 		ioResults := make([]string, 0)
 		values := healthResults.PathsDetails
+
 		for valueIndex := range values {
 			pathInfo := values[valueIndex]
 			if pathInfo.IOTest.ReadTest && pathInfo.IOTest.WriteTest {
@@ -320,6 +326,7 @@ func HandleStorageHealth(c *gin.Context) {
 		if len(ioResults) > 0 {
 			for ioResultIndex := range ioResults {
 				ioResult := ioResults[ioResultIndex]
+
 				results = append(
 					results,
 					html.Tr(
@@ -360,19 +367,19 @@ func HandleStorageHealth(c *gin.Context) {
 		html.Tr(html.Td(html.Strong(gomponents.Text("Summary:"))), html.Td(gomponents.Text(""))),
 		html.Tr(
 			html.Td(gomponents.Text("Total Paths:")),
-			html.Td(gomponents.Text(fmt.Sprintf("%d", totalPaths))),
+			html.Td(gomponents.Text(strconv.Itoa(totalPaths))),
 		),
 		html.Tr(
 			html.Td(gomponents.Text("Healthy Paths:")),
-			html.Td(gomponents.Text(fmt.Sprintf("%d", healthyPaths))),
+			html.Td(gomponents.Text(strconv.Itoa(healthyPaths))),
 		),
 		html.Tr(
 			html.Td(gomponents.Text("Warning Paths:")),
-			html.Td(gomponents.Text(fmt.Sprintf("%d", warningPaths))),
+			html.Td(gomponents.Text(strconv.Itoa(warningPaths))),
 		),
 		html.Tr(
 			html.Td(gomponents.Text("Critical Paths:")),
-			html.Td(gomponents.Text(fmt.Sprintf("%d", criticalPaths))),
+			html.Td(gomponents.Text(strconv.Itoa(criticalPaths))),
 		),
 		html.Tr(
 			html.Td(gomponents.Text("Overall Score:")),
@@ -395,6 +402,7 @@ func HandleStorageHealth(c *gin.Context) {
 		entries := healthResults.PathsDetails
 		for entryIndex := range entries {
 			pathInfo := entries[entryIndex]
+
 			var alertText string
 
 			switch pathInfo.Status {
@@ -438,15 +446,17 @@ func HandleStorageHealth(c *gin.Context) {
 	case "critical":
 		alertClass = "card border-0 shadow-sm border-danger mb-4"
 
-		if errorPaths > 0 && criticalPaths > 0 {
+		switch {
+		case errorPaths > 0 && criticalPaths > 0:
 			message = fmt.Sprintf(
 				"Storage Health Check - %d Errors, %d Critical Issues",
 				errorPaths,
 				criticalPaths,
 			)
-		} else if errorPaths > 0 {
+
+		case errorPaths > 0:
 			message = fmt.Sprintf("Storage Health Check - %d Path Errors", errorPaths)
-		} else {
+		default:
 			message = fmt.Sprintf("Storage Health Check - %d Critical Issues", criticalPaths)
 		}
 

@@ -243,7 +243,14 @@ func TestIndexersSearchable(t *testing.T) {
 	} {
 		i := IndexersConfig{IndexerType: c.typ}
 		if i.Searchable(false) != c.search || i.Searchable(true) != c.rss {
-			t.Errorf("%q: search %v rss %v, want %v %v", c.typ, i.Searchable(false), i.Searchable(true), c.search, c.rss)
+			t.Errorf(
+				"%q: search %v rss %v, want %v %v",
+				c.typ,
+				i.Searchable(false),
+				i.Searchable(true),
+				c.search,
+				c.rss,
+			)
 		}
 	}
 }

@@ -78,6 +78,7 @@ func libPlaylistEntries(acc *userAccess, k *libKind, ids []uint) map[uint]libPla
 		), args...)
 	for itemIndex := range items {
 		r := items[itemIndex]
+
 		out[r.ID] = r
 	}
 
@@ -149,6 +150,7 @@ func HandlePlaylists(c *gin.Context) {
 	out := make([]row, 0, len(lists))
 	for listIndex := range lists {
 		p := lists[listIndex]
+
 		out = append(out, row{Playlist: p, Mine: strings.EqualFold(p.Username, name)})
 	}
 
@@ -235,6 +237,7 @@ func playlistItemsFor(acc *userAccess, in []database.PlaylistItem) []database.Pl
 	for inIndex := range in {
 		it := in[inIndex]
 		e, ok := entries[database.PlaylistEntryKinds[it.Kind]][it.EntryID]
+
 		if !ok {
 			continue
 		}
@@ -252,7 +255,9 @@ func playlistItemsFor(acc *userAccess, in []database.PlaylistItem) []database.Pl
 				continue
 			}
 
-			it.Title = strings.TrimSpace(logger.JoinStrings(e.Title, " ", ep[0].Ident, " ", ep[0].Title))
+			it.Title = strings.TrimSpace(
+				logger.JoinStrings(e.Title, " ", ep[0].Ident, " ", ep[0].Title),
+			)
 
 		case "track":
 			tr := database.StructscanT[struct {
@@ -346,7 +351,8 @@ type playlistFile struct {
 // limit): a movie's, series', album's or audiobook's files in their order,
 // an episode's file, a track. What the account may not see is left out.
 func playlistFiles(acc *userAccess, id uint, limit int) []playlistFile {
-	items := database.GetPlaylistItems(&id)
+	playlistID := id
+	items := database.GetPlaylistItems(&playlistID)
 	entries := libPlaylistLoad(acc, items)
 
 	list := make([]playlistFile, 0, len(items))
@@ -364,6 +370,7 @@ func playlistFiles(acc *userAccess, id uint, limit int) []playlistFile {
 		for fileIndex := range files {
 			f := files[fileIndex]
 			label := f.Label
+
 			if label == "" {
 				label = path.Base(f.Location)
 			}
@@ -437,10 +444,19 @@ func HandlePlaylistView(c *gin.Context) {
 		if ok {
 			title = html.A(
 				html.Href("#"),
-				gomponents.Attr("onclick", logger.JoinStrings("libPlaylistOpenEntry(", jsString(ek), ", ", strconv.FormatUint(
-					uint64(it.EntryID),
-					10,
-				), "); return false;")),
+				gomponents.Attr(
+					"onclick",
+					logger.JoinStrings(
+						"libPlaylistOpenEntry(",
+						jsString(ek),
+						", ",
+						strconv.FormatUint(
+							uint64(it.EntryID),
+							10,
+						),
+						"); return false;",
+					),
+				),
 				gomponents.Text(it.Title),
 			)
 		}
@@ -467,7 +483,10 @@ func HandlePlaylistView(c *gin.Context) {
 						itemIndex == 0,
 						html.Disabled(),
 					),
-					gomponents.Attr("onclick", logger.JoinStrings("libPlaylistItem('move', ", itemID, ", -1)")),
+					gomponents.Attr(
+						"onclick",
+						logger.JoinStrings("libPlaylistItem('move', ", itemID, ", -1)"),
+					),
 					html.I(html.Class("fa-solid fa-arrow-up")),
 				),
 				html.Button(
@@ -478,14 +497,20 @@ func HandlePlaylistView(c *gin.Context) {
 						itemIndex == len(items)-1,
 						html.Disabled(),
 					),
-					gomponents.Attr("onclick", logger.JoinStrings("libPlaylistItem('move', ", itemID, ", 1)")),
+					gomponents.Attr(
+						"onclick",
+						logger.JoinStrings("libPlaylistItem('move', ", itemID, ", 1)"),
+					),
 					html.I(html.Class("fa-solid fa-arrow-down")),
 				),
 				html.Button(
 					html.Type("button"),
 					html.Class("btn btn-sm btn-outline-danger py-0"),
 					html.Title(t("Remove from the playlist")),
-					gomponents.Attr("onclick", logger.JoinStrings("libPlaylistItem('remove', ", itemID, ", 0)")),
+					gomponents.Attr(
+						"onclick",
+						logger.JoinStrings("libPlaylistItem('remove', ", itemID, ", 0)"),
+					),
 					html.I(html.Class("fa-solid fa-xmark")),
 				),
 			)),
@@ -523,9 +548,13 @@ func HandlePlaylistView(c *gin.Context) {
 
 	_ = html.Div(html.ID("libPlaylistBody"), html.Data("id", id), html.Data("name", p.Name), html.Data("mine", strconv.FormatBool(mine)),
 		html.Div(html.Class("d-flex flex-wrap align-items-center gap-2"),
-			html.Button(html.Type("button"), html.Class("btn btn-sm btn-success"), gomponents.If(len(rows) == 0, html.Disabled()),
-				gomponents.Attr("onclick", logger.JoinStrings("libPlaylistPlay(", id, ", false)")),
-				html.I(html.Class("fa-solid fa-play me-1")), gomponents.Text(t("Play"))),
+			html.Div(html.Class("btn-group"),
+				html.Button(html.Type("button"), html.Class("btn btn-sm btn-success"), gomponents.If(len(rows) == 0, html.Disabled()),
+					gomponents.Attr("onclick", logger.JoinStrings("libPlaylistPlay(", id, ", false)")),
+					html.I(html.Class("fa-solid fa-play me-1")), gomponents.Text(t("Play"))),
+				gomponents.If(len(rows) > 0, libQueueArrow("btn-success",
+					logger.JoinStrings("libQueueMenu(this, function (how) { libPlaylistPlay(", id, ", false, how); })"))),
+			),
 			html.Button(html.Type("button"), html.Class("btn btn-sm btn-outline-success"), gomponents.If(len(rows) == 0, html.Disabled()),
 				gomponents.Attr("onclick", logger.JoinStrings("libPlaylistPlay(", id, ", true)")),
 				html.I(html.Class("fa-solid fa-shuffle me-1")), gomponents.Text(t("Shuffle"))),
@@ -535,7 +564,8 @@ func HandlePlaylistView(c *gin.Context) {
 			gomponents.If(mine, html.Div(html.Class("form-check form-switch mb-0 me-2"),
 				html.Input(html.Class("form-check-input"), html.Type("checkbox"), html.ID("libPlaylistShared"),
 					gomponents.If(p.Shared, html.Checked()),
-					gomponents.Attr("onchange", logger.JoinStrings("libPlaylistSave(", id, ", null, this.checked)"))),
+					gomponents.Attr("onchange", logger.JoinStrings("libPlaylistSave(", id, ", null, this.checked)")),
+				),
 				html.Label(html.Class("form-check-label small"), html.For("libPlaylistShared"), gomponents.Text(t("Shared with the other accounts"))),
 			),
 			),
@@ -572,7 +602,12 @@ func libPlaylistAddMenu(items, label, btnClass string) gomponents.Node {
 			),
 			gomponents.Attr("aria-label", t("Add to a playlist")),
 			html.I(
-				html.Class(logger.JoinStrings("fa-solid fa-list-ul", map[bool]string{true: " me-1"}[label != ""])),
+				html.Class(
+					logger.JoinStrings(
+						"fa-solid fa-list-ul",
+						map[bool]string{true: " me-1"}[label != ""],
+					),
+				),
 			),
 			gomponents.Text(label),
 		),
@@ -669,7 +704,8 @@ function libPlaylistItemsOf(menu) {
 function libPlaylistFill(menu) {
 	var open = menu.dataset.plOpen === '1';
 	menu.innerHTML = '<li><span class="dropdown-item-text small text-muted">' + _t('Loading…') + '</span></li>';
-	libPlaylistLoad(true).then(function (lists) {
+	Promise.all([libPlaylistLoad(true), open ? libDJLoad(true) : null]).then(function (got) {
+		var lists = got[0], dj = got[1];
 		menu.innerHTML = '';
 		var add = function (html, onclick, cls) {
 			var li = document.createElement('li'), b = document.createElement('button');
@@ -701,6 +737,7 @@ function libPlaylistFill(menu) {
 				if (open) { libPlaylistOpen(p.id); } else { libPlaylistAdd(p.id, p.name, libPlaylistItemsOf(menu)); }
 			}).catch(function (e) { libNotify('error', e.message); });
 		});
+		if (dj) { libDJMenu(menu, dj, add); }
 	}).catch(function (e) { menu.innerHTML = ''; libNotify('error', _t('Playlists: ') + e.message); });
 }
 
@@ -778,14 +815,15 @@ function libPlaylistDelete(id) {
 	});
 }
 
-function libPlaylistPlay(id, shuffle) {
+// how: see lpPlayOr.
+function libPlaylistPlay(id, shuffle, how) {
 	fetch('/library/playlists/play?id=' + encodeURIComponent(id) + (shuffle ? '&shuffle=1' : ''), { credentials: 'same-origin' })
 		.then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ('HTTP ' + r.status)); } return d; }); })
 		.then(function (d) {
 			if (!d.list || !d.list.length) { throw new Error(_t('nothing downloaded to play')); }
 			if (d.capped) { libNotify('info', _tf('Playing the first %d files.', d.list.length)); }
-			bootstrap.Modal.getOrCreateInstance(document.getElementById('libPlaylistModal')).hide();
-			lpPlayList(d.list.map(function (x) { return { kind: x.kind, id: String(x.id), label: x.label }; }), 0, d.entry, '');
+			if (!how) { bootstrap.Modal.getOrCreateInstance(document.getElementById('libPlaylistModal')).hide(); }
+			lpPlayOr(how, d.list.map(function (x) { return { kind: x.kind, id: String(x.id), label: x.label }; }), d.entry, '');
 		})
 		.catch(function (e) { libNotify('error', _t('Can\'t play: ') + e.message); });
 }

@@ -94,6 +94,12 @@ func ScanAll(ctx context.Context) []ScanStats {
 			Msg("Photos: scan")
 	}
 
+	// Also the groups as they are now: one may have been renamed meanwhile.
+	current := config.GetSettingsPictureAll()
+	for i := range current {
+		names = append(names, current[i].Name)
+	}
+
 	database.DeletePictureGroupsExcept(names)
 	lastScan.Store(&stats)
 
@@ -134,7 +140,10 @@ type pictureRoot struct {
 func pictureRoots(g *config.MediaTypeConfig) []pictureRoot {
 	out := make([]pictureRoot, 0, len(g.Data)+len(g.DataImport))
 	for dataIndex := range g.Data {
-		out = append(out, pictureRoot{template: g.Data[dataIndex].TemplatePath, path: g.Data[dataIndex].CfgPath})
+		out = append(
+			out,
+			pictureRoot{template: g.Data[dataIndex].TemplatePath, path: g.Data[dataIndex].CfgPath},
+		)
 	}
 
 	for dataImportIndex := range g.DataImport {
@@ -184,8 +193,10 @@ func ScanGroup(ctx context.Context, g *config.MediaTypeConfig) ScanStats {
 
 	known := make(map[string]database.PictureFileState)
 	items := database.PictureFileStates(&g.Name)
+
 	for itemIndex := range items {
 		f := items[itemIndex]
+
 		known[f.Location] = f
 	}
 
@@ -196,6 +207,7 @@ func ScanGroup(ctx context.Context, g *config.MediaTypeConfig) ScanStats {
 	for valueIndex := range values {
 		r := values[valueIndex]
 		p := r.path
+
 		if p == nil || p.Path == "" {
 			st.RootsMissing = append(st.RootsMissing, r.template)
 			complete = false
@@ -208,6 +220,7 @@ func ScanGroup(ctx context.Context, g *config.MediaTypeConfig) ScanStats {
 		// The path's blocked words skip folders and files containing them.
 		blocked := make([]string, 0, len(p.Blocked))
 		entries := p.Blocked
+
 		for entryIndex := range entries {
 			b := entries[entryIndex]
 			if b = strings.ToLower(strings.TrimSpace(b)); b != "" {
@@ -274,7 +287,7 @@ func ScanGroup(ctx context.Context, g *config.MediaTypeConfig) ScanStats {
 			// one written to just now (WebDAV writes in place) waits for
 			// the scan after this one.
 			if _, had := known[path]; !had && r.upload && r.rules.Any() {
-				if fi, err := d.Info(); err == nil && time.Since(fi.ModTime()) < convertSettle &&
+				if fi, err := d.Info(); err == nil && logger.ModifiedWithin(fi.ModTime(), convertSettle) &&
 					convertible(path, r.rules) {
 					st.Deferred++
 
@@ -359,7 +372,11 @@ func AddFile(g *config.MediaTypeConfig, path string) (uint, error) {
 				return 0, err
 			}
 
-			return database.Getdatarow[uint](false, "select id from pictures where location = ?", &path), nil
+			return database.Getdatarow[uint](
+				false,
+				"select id from pictures where location = ?",
+				new(path),
+			), nil
 		}
 	}
 
@@ -448,6 +465,7 @@ func SetFileDate(path *string) bool {
 	}
 
 	oldGrid, oldView := ThumbPath(p, SizeGrid), ThumbPath(p, SizeView)
+	oldScreen := ThumbPath(p, SizeScreen)
 
 	taken := p.TakenAt
 	if p.TakenSource == "file" {
@@ -459,6 +477,7 @@ func SetFileDate(path *string) bool {
 	p.FileMtime = mtime
 	_ = os.Rename(oldGrid, ThumbPath(p, SizeGrid))
 	_ = os.Rename(oldView, ThumbPath(p, SizeView))
+	_ = os.Rename(oldScreen, ThumbPath(p, SizeScreen))
 
 	return true
 }

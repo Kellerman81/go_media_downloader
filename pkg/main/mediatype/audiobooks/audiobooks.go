@@ -53,9 +53,9 @@ var (
 		"DBCountFiles":             "select count() from audiobook_files",
 		"DBCacheFiles":             "select location from audiobook_files",
 		"CacheUnmatched":           "CacheUnmatchedAudiobook",
-		"DBCountUnmatched":         "select count() from audiobook_file_unmatcheds where (last_checked > datetime('now','-'||?||' hours') or last_checked is null)",
-		"DBRemoveUnmatched":        "delete from audiobook_file_unmatcheds where (last_checked < datetime('now','-'||?||' hours') and last_checked is not null)",
-		"DBCacheUnmatched":         "select filepath from audiobook_file_unmatcheds where (last_checked > datetime('now','-'||?||' hours') or last_checked is null)",
+		"DBCountUnmatched":         "select count() from audiobook_file_unmatcheds " + mtstrings.UnmatchedFresh,
+		"DBRemoveUnmatched":        "delete from audiobook_file_unmatcheds " + mtstrings.UnmatchedOld,
+		"DBCacheUnmatched":         "select filepath from audiobook_file_unmatcheds " + mtstrings.UnmatchedFresh,
 		"DBCountFilesLocation":     "select count() from audiobook_files where location = ?",
 		"TableUnmatched":           "audiobook_file_unmatcheds",
 		"DBCountUnmatchedPath":     "select count() from audiobook_file_unmatcheds where filepath = ?",
@@ -439,7 +439,10 @@ func (*handler) SearchConfigByName(
 
 		// Check alternate names
 		for alternateNameIndex := range configs[configIndex].AlternateName {
-			if strings.EqualFold(strings.TrimSpace(configs[configIndex].AlternateName[alternateNameIndex]), searchName) {
+			if strings.EqualFold(
+				strings.TrimSpace(configs[configIndex].AlternateName[alternateNameIndex]),
+				searchName,
+			) {
 				return &configs[configIndex], true
 			}
 		}
@@ -782,12 +785,23 @@ func (*handler) GetRefreshFullData(cfgp *config.MediaTypeConfig) any {
 	}
 
 	args := refreshListArgs(cfgp)
-	join := logger.JoinStrings("from dbaudiobooks inner join audiobooks on audiobooks.dbaudiobook_id = dbaudiobooks.id where dbaudiobooks.asin != '' and audiobooks.listname in (?", cfgp.ListsQu, ")")
+	join := logger.JoinStrings(
+		"from dbaudiobooks inner join audiobooks on audiobooks.dbaudiobook_id = dbaudiobooks.id where dbaudiobooks.asin != '' and audiobooks.listname in (?",
+		cfgp.ListsQu,
+		")",
+	)
 
 	return database.GetrowsN[string](
 		false,
-		database.Getdatarow[uint](false, logger.JoinStrings("select count(distinct dbaudiobooks.asin) ", join), args...),
-		logger.JoinStrings("select distinct dbaudiobooks.asin ", join, " group by dbaudiobooks.asin"),
+		database.Getdatarow[uint](
+			false,
+			logger.JoinStrings("select count(distinct dbaudiobooks.asin) ", join),
+			args...),
+		logger.JoinStrings(
+			"select distinct dbaudiobooks.asin ",
+			join,
+			" group by dbaudiobooks.asin",
+		),
 		args...,
 	)
 }

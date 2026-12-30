@@ -42,7 +42,6 @@ func TestEditQueueFalseIsError(t *testing.T) {
 	if err := p.RemoveTorrent(context.Background(), "42", false); err == nil {
 		t.Error("RemoveTorrent: expected error for result false")
 	}
-
 }
 
 func TestNzbgetCategoryDir(t *testing.T) {
@@ -88,30 +87,47 @@ func TestAddNZBDelegatesURLFetch(t *testing.T) {
 	for testCaseIndex := range tcs {
 		tc := tcs[testCaseIndex]
 		t.Run(tc.name, func(t *testing.T) {
-			rpc := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				var req jsonRPCRequest
-				if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-					t.Error(err)
-					http.Error(w, "invalid RPC request", http.StatusBadRequest)
-					return
-				}
-
-				switch req.Method {
-				case "append":
-					want := []any{tc.filename, link, "tv", float64(50), false, true, "", float64(0), "SCORE", nil}
-					if !reflect.DeepEqual(req.Params, want) {
-						t.Errorf("append params = %#v, want %#v", req.Params, want)
+			rpc := httptest.NewServer(
+				http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					var req jsonRPCRequest
+					if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+						t.Error(err)
+						http.Error(w, "invalid RPC request", http.StatusBadRequest)
+						return
 					}
-					_, _ = w.Write([]byte(`{"result":7}`))
-				case "listgroups":
-					_, _ = w.Write([]byte(`{"result":[]}`))
-				case "history":
-					_, _ = w.Write([]byte(`{"result":[{"NZBID":7,"Name":"Release","Status":"FAILURE/FETCH"},{"NZBID":8,"Name":"Skipped","Status":"WARNING/SKIPPED"}]}`))
-				default:
-					t.Errorf("unexpected RPC method %q", req.Method)
-					http.Error(w, "unexpected method", http.StatusBadRequest)
-				}
-			}))
+
+					switch req.Method {
+					case "append":
+						want := []any{
+							tc.filename,
+							link,
+							"tv",
+							float64(50),
+							false,
+							true,
+							"",
+							float64(0),
+							"SCORE",
+							nil,
+						}
+						if !reflect.DeepEqual(req.Params, want) {
+							t.Errorf("append params = %#v, want %#v", req.Params, want)
+						}
+						_, _ = w.Write([]byte(`{"result":7}`))
+					case "listgroups":
+						_, _ = w.Write([]byte(`{"result":[]}`))
+					case "history":
+						_, _ = w.Write(
+							[]byte(
+								`{"result":[{"NZBID":7,"Name":"Release","Status":"FAILURE/FETCH"},{"NZBID":8,"Name":"Skipped","Status":"WARNING/SKIPPED"}]}`,
+							),
+						)
+					default:
+						t.Errorf("unexpected RPC method %q", req.Method)
+						http.Error(w, "unexpected method", http.StatusBadRequest)
+					}
+				}),
+			)
 			defer rpc.Close()
 
 			u, _ := url.Parse(rpc.URL)
@@ -131,11 +147,13 @@ func TestAddNZBDelegatesURLFetch(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if state := states[id]; state.State != apiexternal_v2.DownloadFailed || state.Message != "NZBGet: FAILURE/FETCH" {
+			if state := states[id]; state.State != apiexternal_v2.DownloadFailed ||
+				state.Message != "NZBGet: FAILURE/FETCH" {
 				t.Errorf("fetch failure state = %+v", state)
 			}
 
-			if state := states["8"]; state.State != apiexternal_v2.DownloadFailed || state.Message != "NZBGet: WARNING/SKIPPED" {
+			if state := states["8"]; state.State != apiexternal_v2.DownloadFailed ||
+				state.Message != "NZBGet: WARNING/SKIPPED" {
 				t.Errorf("skipped URL state = %+v", state)
 			}
 		})

@@ -298,3 +298,87 @@ func TestUnpackInProgress(t *testing.T) {
 		t.Error("future-dated _unpack folder counted as in progress")
 	}
 }
+
+// TestArchiveSetFiles: an archive's volumes next to it belong to its set,
+// other archives and files don't.
+func TestArchiveSetFiles(t *testing.T) {
+	dir := t.TempDir()
+	names := []string{
+		"movie.rar", "movie.r00", "movie.r17", "movie.nfo", "movie.sfv", "movie.rare",
+		"show.part01.rar", "show.part02.rar", "show.part1.txt",
+		"pics.zip", "pics.z01",
+		"big.7z.001", "big.7z.002",
+		"other.rar", "other.r00",
+	}
+
+	paths := make([]string, len(names))
+	for nameIndex := range names {
+		paths[nameIndex] = filepath.Join(dir, names[nameIndex])
+	}
+
+	writeFiles(t, paths...)
+
+	set := func(main string) []string {
+		files := archiveSetFiles(filepath.Join(dir, main))
+		for fileIndex := range files {
+			files[fileIndex] = filepath.Base(files[fileIndex])
+		}
+
+		slices.Sort(files)
+
+		return files
+	}
+
+	tests := map[string][]string{
+		"movie.rar":       {"movie.r00", "movie.r17", "movie.rar"},
+		"show.part01.rar": {"show.part01.rar", "show.part02.rar"},
+		"pics.zip":        {"pics.z01", "pics.zip"},
+		"big.7z.001":      {"big.7z.001", "big.7z.002"},
+	}
+	for main, want := range tests {
+		if got := set(main); !slices.Equal(got, want) {
+			t.Errorf("archiveSetFiles(%s) = %v, want %v", main, got, want)
+		}
+	}
+}
+
+// TestRemoveUnpackedArchives: after an import, the unpacked archive set
+// goes and the folder is cleaned up; an archive that wasn't unpacked stays.
+func TestRemoveUnpackedArchives(t *testing.T) {
+	dlRoot := t.TempDir()
+	rel := filepath.Join(dlRoot, "Movie.2026.720p-GRP")
+	sub := filepath.Join(rel, "Movie.2026.720p-GRP")
+	writeFiles(t,
+		filepath.Join(sub, "movie.rar"),
+		filepath.Join(sub, "movie.r00"),
+		filepath.Join(rel, "movie.nfo"),
+	)
+
+	if err := os.Mkdir(filepath.Join(sub, "movie.rar_unpack"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	other := filepath.Join(dlRoot, "Other.2026-GRP")
+	writeFiles(t, filepath.Join(other, "other.rar"), filepath.Join(other, "other.r00"))
+
+	s := &Organizer{sourcepathCfg: &config.PathsConfig{Path: dlRoot, CleanupsizeMB: 50}}
+
+	unpacked := unpackedArchives(rel, nil)
+	if len(unpacked) != 1 {
+		t.Fatalf("unpacked archives: %v", unpacked)
+	}
+
+	if got := unpackedArchives(other, nil); len(got) != 0 {
+		t.Fatalf("archive without unpack folder counted: %v", got)
+	}
+
+	s.removeUnpackedArchives(rel, unpacked)
+
+	if exists(rel) {
+		t.Errorf("download folder %s left", rel)
+	}
+
+	if !exists(filepath.Join(other, "other.r00")) {
+		t.Error("archive that wasn't unpacked removed")
+	}
+}

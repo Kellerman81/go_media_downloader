@@ -182,7 +182,9 @@ func NewProvider(cfg ProviderConfig) *Provider {
 	// Read the capabilities now; disabled indexers aren't asked.
 	if cfg.Enabled {
 		p.capsAuto = true
-		p.RefreshCaps(context.Background()) //nolint:errcheck // logged; retried after capsRetryAfter
+		p.RefreshCaps(
+			context.Background(),
+		) //nolint:errcheck // logged; retried after capsRetryAfter
 	}
 
 	return p
@@ -287,6 +289,7 @@ func (p *Provider) supportedCategories(cats string) (kept string, ok bool) {
 		cat, rest, _ = strings.Cut(rest, ",")
 		if cat = strings.TrimSpace(cat); cat != "" {
 			_, listed := st.catSet[cat]
+
 			missing = !listed
 		}
 	}
@@ -301,10 +304,14 @@ func (p *Provider) supportedCategories(cats string) (kept string, ok bool) {
 		var cat string
 
 		cat, rest, _ = strings.Cut(rest, ",")
-		if cat = strings.TrimSpace(cat); cat != "" {
-			if _, ok := st.catSet[cat]; ok {
-				listed = append(listed, cat)
-			}
+		cat = strings.TrimSpace(cat)
+
+		if cat == "" {
+			continue
+		}
+
+		if _, ok := st.catSet[cat]; ok {
+			listed = append(listed, cat)
 		}
 	}
 
@@ -481,6 +488,14 @@ func (p *Provider) ExecuteRequest(
 		// If JSON output is enabled, try JSON parsing with format fallback
 		if p.outputAsJSON {
 			ret, err = p.parseJSONResponse(resp.Body, tillid)
+
+			// As the XML path sets them: the indexer's regex check, the
+			// torrent link resolution and the history need them.
+			for retIndex := range ret {
+				ret[retIndex].NZB.Indexer = ind
+				ret[retIndex].NZB.Quality = qual
+			}
+
 			return err
 		}
 
@@ -559,7 +574,7 @@ func (p *Provider) parseXMLResponse(
 	var (
 		currentNZB apiexternal_v2.Nzb
 		inItem     bool
-		lastfield  int8 // Tracks which field CharData should populate: 1=title, 2=link, 3=guid, 4=size
+		lastfield  int8 // Tracks which field CharData should populate: 1=title, 2=link, 3=guid, 4=size, 5=category, 6=pubDate
 		nameidx    int
 		valueidx   int
 		data       string
@@ -603,6 +618,9 @@ func (p *Provider) parseXMLResponse(
 
 			case "category":
 				lastfield = 5
+
+			case "pubDate":
+				lastfield = 6
 
 			case "error":
 				// A Newznab error document arrives with HTTP 200; without this
@@ -731,7 +749,7 @@ func (p *Provider) parseXMLResponse(
 
 		case xml.CharData:
 			// Only process CharData if we're in an item and lastfield is set
-			if !inItem || lastfield <= 0 || lastfield >= 6 || len(t) == 0 {
+			if !inItem || lastfield <= 0 || lastfield >= 7 || len(t) == 0 {
 				continue
 			}
 
@@ -780,6 +798,14 @@ func (p *Provider) parseXMLResponse(
 
 			case 5: // category - usually "Movies > HD"; only a numeric ID is usable
 				currentNZB.Category = moreSpecificCategory(currentNZB.Category, data)
+
+			case 6: // pubDate, as the JSON path reads it; without it a
+				// quality's delay_minutes never held a release back.
+				if t, err := time.Parse(time.RFC1123Z, data); err == nil {
+					currentNZB.PubDate = t
+				} else if t, err := time.Parse(time.RFC1123, data); err == nil {
+					currentNZB.PubDate = t
+				}
 			}
 
 		case xml.EndElement:
@@ -912,14 +938,21 @@ func (p *Provider) convertJSON1Items(
 		for attributeIndex := range items[itemIndex].Attributes {
 			switch items[itemIndex].Attributes[attributeIndex].Attribute.Name {
 			case "imdb", "imdbid":
-				nzb.IMDBID = normalizeImdbID(items[itemIndex].Attributes[attributeIndex].Attribute.Value)
+				nzb.IMDBID = normalizeImdbID(
+					items[itemIndex].Attributes[attributeIndex].Attribute.Value,
+				)
+
 			case "seeders":
-				if n, err := strconv.Atoi(items[itemIndex].Attributes[attributeIndex].Attribute.Value); err == nil {
+				if n, err := strconv.Atoi(
+					items[itemIndex].Attributes[attributeIndex].Attribute.Value,
+				); err == nil {
 					nzb.Seeders, nzb.SeedersKnown = n, true
 				}
 
 			case "tvdbid":
-				if id, err := strconv.Atoi(items[itemIndex].Attributes[attributeIndex].Attribute.Value); err == nil {
+				if id, err := strconv.Atoi(
+					items[itemIndex].Attributes[attributeIndex].Attribute.Value,
+				); err == nil {
 					nzb.TVDBID = id
 				}
 
@@ -985,7 +1018,11 @@ func (p *Provider) convertJSON2Items(
 
 			// Parse size from enclosure if not in main item
 			if nzb.Size == 0 && items[itemIndex].Enclosure.Length != "" {
-				if size, err := strconv.ParseInt(items[itemIndex].Enclosure.Length, 10, 64); err == nil {
+				if size, err := strconv.ParseInt(
+					items[itemIndex].Enclosure.Length,
+					10,
+					64,
+				); err == nil {
 					nzb.Size = size
 				}
 			}
@@ -1126,7 +1163,13 @@ func (p *Provider) indexerError(code, description string) error {
 	}
 
 	if code == "201" || code == "202" || code == "203" {
-		return fmt.Errorf("%w: %w: code %s: %s", ErrIndexerAPI, ErrUnsupportedQuery, code, description)
+		return fmt.Errorf(
+			"%w: %w: code %s: %s",
+			ErrIndexerAPI,
+			ErrUnsupportedQuery,
+			code,
+			description,
+		)
 	}
 
 	return fmt.Errorf("%w: code %s: %s", ErrIndexerAPI, code, description)
@@ -1343,6 +1386,7 @@ func scanOf(caps *newznabCaps) *CapsScan {
 		res := make([]CapsCategory, 0, len(in))
 		for inIndex := range in {
 			c := in[inIndex]
+
 			res = append(res, CapsCategory{ID: c.ID, Name: c.Name, Subs: cats(c.Subcategories)})
 		}
 

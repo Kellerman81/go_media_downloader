@@ -1,6 +1,7 @@
 package games
 
 import (
+	"archive/zip"
 	"context"
 	"encoding/json"
 	"io"
@@ -212,5 +213,104 @@ func TestActiveVersion(t *testing.T) {
 		if err := InstallEJS(context.Background(), bad); err == nil {
 			t.Errorf("version %q accepted", bad)
 		}
+	}
+}
+
+// TestFetchBoxedwine: the multi-threaded build of a 26R1 release
+// (MultiThreaded/) and of a 26R2 release (<top>/www/mt/, the Wine file
+// system in www/data/ named by index.html) end up under the same names.
+func TestFetchBoxedwine(t *testing.T) {
+	build := []string{
+		"boxedwine.html",
+		"boxedwine-shell.js",
+		"boxedwine.css",
+		"boxedwine.js",
+		"boxedwine.wasm",
+	}
+
+	r1 := map[string]string{"MultiThreaded/boxedwine.zip": "root", "SingleThreaded/boxedwine.js": "st"}
+	r2 := map[string]string{
+		"B-Web/www/index.html":            `<a href="st-jit/boxedwine.html?root=Wine11-web.zip&amp;app=pinball.zip">`,
+		"B-Web/www/data/Wine11-web.zip":   "root",
+		"B-Web/www/data/pinball.zip":      "a bigger demo that is not the root",
+		"B-Web/www/mt/fsfs.js":            "fsfs",
+		"B-Web/www/st/boxedwine.js":       "st",
+		"B-Web/launchers/source/main.go":  "x",
+		"B-Web/www/mt-jit/boxedwine.wasm": "jit",
+	}
+
+	for i := range build {
+		r1["MultiThreaded/"+build[i]] = "mt"
+		r2["B-Web/www/mt/"+build[i]] = "mt"
+	}
+
+	cases := []struct {
+		name  string
+		files map[string]string
+		fsfs  bool
+	}{{"26R1", r1, false}, {"26R2", r2, true}}
+
+	for caseIndex := range cases {
+		tc := &cases[caseIndex]
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeTestZip(t, filepath.Join(dir, "release.zip"), tc.files)
+
+			if err := fetchBoxedwine(t.Context(), dir, "http://127.0.0.1:1/unused.zip"); err != nil {
+				t.Fatal(err)
+			}
+
+			for i := range build {
+				if b, err := os.ReadFile(filepath.Join(dir, build[i])); err != nil || string(b) != "mt" {
+					t.Errorf("%s = %q, %v", build[i], b, err)
+				}
+			}
+
+			if b, err := os.ReadFile(filepath.Join(dir, "boxedwine.zip")); err != nil || string(b) != "root" {
+				t.Errorf("boxedwine.zip = %q, %v", b, err)
+			}
+
+			if _, err := os.Stat(filepath.Join(dir, "fsfs.js")); (err == nil) != tc.fsfs {
+				t.Errorf("fsfs.js: %v", err)
+			}
+
+			if _, err := os.Stat(filepath.Join(dir, ".complete")); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+
+	// Without a build the release is refused.
+	dir := t.TempDir()
+	writeTestZip(t, filepath.Join(dir, "release.zip"), map[string]string{"B-Web/www/st/boxedwine.js": "st"})
+
+	if err := fetchBoxedwine(t.Context(), dir, "http://127.0.0.1:1/unused.zip"); err == nil {
+		t.Fatal("a release without the multi-threaded build was accepted")
+	}
+}
+
+func writeTestZip(t *testing.T, name string, files map[string]string) {
+	t.Helper()
+
+	f, err := os.Create(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+
+	zw := zip.NewWriter(f)
+	for entry, content := range files {
+		w, err := zw.Create(entry)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if _, err := io.WriteString(w, content); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
 	}
 }

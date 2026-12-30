@@ -118,9 +118,28 @@ func TestLookupMetadata(t *testing.T) {
 
 	items := []database.Game{
 		// Inserted first, looked up last: it takes the USA file's details.
-		{MediaGroup: "retro", System: "snes", Location: "/r/smw-eu.sfc", Title: "Super Mario World", Region: "Europe"},
-		{MediaGroup: "retro", System: "snes", Location: "/r/smw.sfc", Title: "Super Mario World", Region: "USA", Year: 1991},
-		{MediaGroup: "retro", System: "segaMD", Location: "/r/uq.md", Title: "Unknown Quest", Region: "Europe"},
+		{
+			MediaGroup: "retro",
+			System:     "snes",
+			Location:   "/r/smw-eu.sfc",
+			Title:      "Super Mario World",
+			Region:     "Europe",
+		},
+		{
+			MediaGroup: "retro",
+			System:     "snes",
+			Location:   "/r/smw.sfc",
+			Title:      "Super Mario World",
+			Region:     "USA",
+			Year:       1991,
+		},
+		{
+			MediaGroup: "retro",
+			System:     "segaMD",
+			Location:   "/r/uq.md",
+			Title:      "Unknown Quest",
+			Region:     "Europe",
+		},
 		{MediaGroup: "retro", System: "snes", Location: "/r/nothing.sfc", Title: "Nothing Here"},
 	}
 	for itemIndex := range items {
@@ -139,7 +158,11 @@ func TestLookupMetadata(t *testing.T) {
 	LookupMetadata(context.Background())
 
 	byTitle := map[string]database.Game{}
-	values := database.StructscanT[database.Game](false, 0, "select "+database.GameColumns+" from games order by id desc")
+	values := database.StructscanT[database.Game](
+		false,
+		0,
+		"select "+database.GameColumns+" from games order by id desc",
+	)
 	for valueIndex := range values {
 		g := values[valueIndex]
 		if _, ok := byTitle[g.Title]; !ok {
@@ -190,6 +213,22 @@ func TestLookupMetadata(t *testing.T) {
 	if len(igdbQueries) != asked {
 		t.Errorf("asked again: %d", len(igdbQueries)-asked)
 	}
+
+	// A refresh that finds nothing keeps what was found before.
+	nothing := byTitle["Nothing Here"]
+	database.ExecN(
+		"update games set summary = 'Kept.', genres = 'Puzzle' where id = ?",
+		&nothing.ID,
+	)
+
+	if err := LookupGame(context.Background(), &nothing.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	if g, err := database.GetGame(&nothing.ID); err != nil || g.Summary != "Kept." ||
+		g.Genres != "Puzzle" || g.MetaState == database.GameMetaNone {
+		t.Errorf("refresh without a match: %+v %v", g, err)
+	}
 }
 
 // TestLookupMetadataThroughMock looks games up at the mock's IGDB (with
@@ -210,8 +249,20 @@ func TestLookupMetadataThroughMock(t *testing.T) {
 			},
 		})
 		items := []database.Game{
-			{MediaGroup: "retro", System: "snes", Location: "/r/smw.sfc", Title: "Super Mock World", Region: "USA"},
-			{MediaGroup: "retro", System: "segaMD", Location: "/r/sq.md", Title: "Stub Quest", Region: "Europe"},
+			{
+				MediaGroup: "retro",
+				System:     "snes",
+				Location:   "/r/smw.sfc",
+				Title:      "Super Mock World",
+				Region:     "USA",
+			},
+			{
+				MediaGroup: "retro",
+				System:     "segaMD",
+				Location:   "/r/sq.md",
+				Title:      "Stub Quest",
+				Region:     "Europe",
+			},
 		}
 		for itemIndex := range items {
 			g := items[itemIndex]
@@ -223,19 +274,26 @@ func TestLookupMetadataThroughMock(t *testing.T) {
 		LookupMetadata(t.Context())
 
 		byTitle := map[string]database.Game{}
-		values := database.StructscanT[database.Game](false, 0, "select "+database.GameColumns+" from games")
+		values := database.StructscanT[database.Game](
+			false,
+			0,
+			"select "+database.GameColumns+" from games",
+		)
 		for valueIndex := range values {
 			g := values[valueIndex]
 			byTitle[g.Title] = g
 		}
 		smw := byTitle["Super Mock World"]
-		if smw.IgdbID != 770001 || smw.Genres != "Platform, Adventure" || smw.ReleaseDate != "1991-08-23" ||
-			smw.AgeRating != "PEGI 3, ESRB E" || smw.MetaState != database.GameMetaFound ||
+		if smw.IgdbID != 770001 || smw.Genres != "Platform, Adventure" ||
+			smw.ReleaseDate != "1991-08-23" ||
+			smw.AgeRating != "PEGI 3, ESRB E" ||
+			smw.MetaState != database.GameMetaFound ||
 			smw.Cover == "" {
 			t.Errorf("Super Mock World: %+v", smw.GameMeta)
 		}
 		sq := byTitle["Stub Quest"]
-		if sq.TgdbID != 770002 || sq.Genres != "Action" || sq.AgeRating != "ESRB T" || sq.ReleaseDate != "1993-02-01" ||
+		if sq.TgdbID != 770002 || sq.Genres != "Action" || sq.AgeRating != "ESRB T" ||
+			sq.ReleaseDate != "1993-02-01" ||
 			sq.MetaState != database.GameMetaFound ||
 			sq.Cover == "" {
 			t.Errorf("Stub Quest: %+v", sq.GameMeta)

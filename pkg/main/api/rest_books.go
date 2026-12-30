@@ -404,7 +404,10 @@ func apiBooksFeedsDate(c *gin.Context) {
 			if !media.Lists[idxlist].Enabled || media.Lists[idxlist].CfgList == nil {
 				responded = true
 
-				sendBadRequest(c, logger.JoinStrings("list ", listName, " is disabled or not configured"))
+				sendBadRequest(
+					c,
+					logger.JoinStrings("list ", listName, " is disabled or not configured"),
+				)
 
 				return nil
 			}
@@ -450,10 +453,16 @@ func apiBooksFeedsDate(c *gin.Context) {
 	}
 
 	if !found {
-		sendBadRequest(c, logger.JoinStrings("list ", listName, " not found in books config ", mediaName))
+		sendBadRequest(
+			c,
+			logger.JoinStrings("list ", listName, " not found in books config ", mediaName),
+		)
 
 		return
 	}
 
-	sendSuccess(c, logger.JoinStrings("Feeds date import started for ", listName, " (", dateStr, ")"))
+	sendSuccess(
+		c,
+		logger.JoinStrings("Feeds date import started for ", listName, " (", dateStr, ")"),
+	)
 }

@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/database"
@@ -86,6 +87,7 @@ func statsGridRows() []statsGridRow {
 		))
 		for itemIndex := range items {
 			r := items[itemIndex]
+
 			out = append(out, statsGridRow{
 				kind:     kind,
 				List:     r.List,
@@ -108,6 +110,7 @@ func statsGridRows() []statsGridRow {
 		"FROM games g GROUP BY g.media_group ORDER BY g.media_group COLLATE NOCASE")
 	for valueIndex := range values {
 		r := values[valueIndex]
+
 		out = append(
 			out,
 			statsGridRow{
@@ -134,14 +137,20 @@ func renderStatsGrid() gomponents.Node {
 			return "–"
 		}
 
-		return fmt.Sprintf("%d", n)
+		return strconv.Itoa(n)
 	}
 
 	for id := range statsData {
 		stat := &statsData[id]
 
 		rows = append(rows, html.Tr(
-			html.Style(logger.JoinStrings("border-left: 4px solid ", stat.kind.color, "; transition: all 0.2s;")),
+			html.Style(
+				logger.JoinStrings(
+					"border-left: 4px solid ",
+					stat.kind.color,
+					"; transition: all 0.2s;",
+				),
+			),
 			html.Td(
 				html.Style("padding: 1rem; vertical-align: middle;"),
 				html.Span(

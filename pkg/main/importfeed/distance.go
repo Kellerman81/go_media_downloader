@@ -559,7 +559,44 @@ func namesMatch(a, b string) bool {
 		return false
 	}
 
-	return strings.EqualFold(a, b) || stringDist(a, b) <= importMatchMaxDist
+	if strings.EqualFold(a, b) {
+		return true
+	}
+
+	// "Folge 1" and "Folge 12" are one edit apart but different volumes.
+	if na, nb := digitRuns(a), digitRuns(b); len(na) > 0 && len(nb) > 0 && !slices.Equal(na, nb) {
+		return false
+	}
+
+	return stringDist(a, b) <= importMatchMaxDist
+}
+
+// digitRuns returns the numbers written in s, without leading zeros.
+func digitRuns(s string) []string {
+	var runs []string
+
+	for i := 0; i < len(s); {
+		if !isASCIIDigitByte(s[i]) {
+			i++
+
+			continue
+		}
+
+		j := i
+		for j < len(s) && isASCIIDigitByte(s[j]) {
+			j++
+		}
+
+		run := strings.TrimLeft(s[i:j], "0")
+		if run == "" {
+			run = "0"
+		}
+
+		runs = append(runs, run)
+		i = j
+	}
+
+	return runs
 }
 
 // namesContain reports whether any of names matches want (see namesMatch).
@@ -652,7 +689,10 @@ func prepareSD(raw string) sdText {
 
 	// SD_END_WORDS: "something, the" → "the something"
 	for sdEndWordSuffixeIndex := range sdEndWordSuffixes {
-		if trimmed := logger.TrimSuffixI(str, sdEndWordSuffixes[sdEndWordSuffixeIndex]); trimmed != str {
+		if trimmed := logger.TrimSuffixI(
+			str,
+			sdEndWordSuffixes[sdEndWordSuffixeIndex],
+		); trimmed != str {
 			str = logger.JoinStrings(sdEndWordList[sdEndWordSuffixeIndex], " ", trimmed)
 		}
 	}
@@ -722,6 +762,7 @@ func sdCutPattern(i int, s, n string) (matched bool, cut, cutN string) {
 				buf.WriteString(s[lo:hi])
 
 				fallthrough
+
 			default:
 				buf.WriteString(s[pos:keepEnd])
 			}
@@ -743,7 +784,7 @@ func sdCutPattern(i int, s, n string) (matched bool, cut, cutN string) {
 	}
 
 	cut = s[lo:hi]
-	for byteOffset := 0; byteOffset < len(s); byteOffset++ {
+	for byteOffset := range len(s) {
 		if s[byteOffset] >= utf8.RuneSelf {
 			return true, cut, sdNormalize(cut)
 		}
@@ -759,7 +800,7 @@ func sdCutPattern(i int, s, n string) (matched bool, cut, cutN string) {
 func sdAlnumCount(s string) int {
 	count := 0
 
-	for byteOffset := 0; byteOffset < len(s); byteOffset++ {
+	for byteOffset := range len(s) {
 		b := s[byteOffset] | 0x20
 		if (b >= 'a' && b <= 'z') || (s[byteOffset] >= '0' && s[byteOffset] <= '9') {
 			count++
@@ -773,7 +814,7 @@ func sdAlnumCount(s string) int {
 // matched as (?i) matches: ignoring ASCII case, and ſ (U+017F) folds to s.
 // It returns -1 when word isn't there.
 func sdWordAt(s string, i int, word string) int {
-	for wordIndex := 0; wordIndex < len(word); wordIndex++ {
+	for wordIndex := range len(word) {
 		if i >= len(s) {
 			return -1
 		}
@@ -1002,13 +1043,13 @@ func stringDistPrepared(t1, t2 *sdText) float64 {
 		s1 := parenStripped(t1, str1, n1, prep1)
 		s2 := parenStripped(t2, str2, n2, prep2)
 
-		shortS, longS := s1, s2
+		shortS, longS, shortT := s1, s2, t1
 		if len(shortS) > len(longS) {
-			shortS, longS = longS, shortS
+			shortS, longS, shortT = longS, shortS, t2
 		}
 
-		if len(shortS) >= 4 &&
-			(strings.HasPrefix(longS, shortS) || strings.HasSuffix(longS, shortS)) {
+		if len(shortS) >= 4 && strings.ContainsRune(strings.TrimSpace(shortT.s), ' ') &&
+			containmentCounts(shortS, longS) {
 			if sub := 0.3 * float64(len(longS)-len(shortS)) / float64(len(longS)); sub < reg {
 				return sub
 			}
@@ -1017,6 +1058,34 @@ func stringDistPrepared(t1, t2 *sdText) float64 {
 
 	return baseDist + penalty
 }
+
+// containmentCounts reports whether the normalized shortS is a prefix or
+// suffix of longS that makes the rest a subtitle. A number continued or
+// added ("TKKG 1" and "TKKG 10", "Now 5" and "Now 50") is a different
+// volume, not a subtitle. (The caller also requires more than one word: a
+// single word, "Queen" in "Queen Latifah", is too little to tell.)
+func containmentCounts(shortS, longS string) bool {
+	var extra string
+
+	switch {
+	case strings.HasPrefix(longS, shortS):
+		extra = longS[len(shortS):]
+		if isASCIIDigitByte(shortS[len(shortS)-1]) || (extra != "" && isASCIIDigitByte(extra[0])) {
+			return false
+		}
+	case strings.HasSuffix(longS, shortS):
+		extra = longS[:len(longS)-len(shortS)]
+		if isASCIIDigitByte(shortS[0]) || (extra != "" && isASCIIDigitByte(extra[len(extra)-1])) {
+			return false
+		}
+	default:
+		return false
+	}
+
+	return true
+}
+
+func isASCIIDigitByte(b byte) bool { return b >= '0' && b <= '9' }
 
 // parenStripped is sdNormalize of str without numParenRe groups.
 func parenStripped(t *sdText, str, n string, prepared bool) string {
@@ -1179,8 +1248,9 @@ func (sc *trackScorer) dist(
 		maxDist += weight
 	}
 
-	// track_length
-	if db.RuntimeMs > 0 {
+	// track_length, scored only when both sides have one (as beets does): a
+	// file whose header gave no length isn't a whole track's length off.
+	if db.RuntimeMs > 0 && local.RuntimeMS > 0 {
 		diff := local.RuntimeMS - db.RuntimeMs
 		if diff < 0 {
 			diff = -diff
@@ -1466,7 +1536,12 @@ func matchTracksByDistance(
 		if costIndex < n {
 			for sizeIndex := range size {
 				if sizeIndex < m {
-					row[sizeIndex] = sc.dist(&tracks[sizeIndex], &dbTracks[costIndex], &lts[sizeIndex], &dts[costIndex])
+					row[sizeIndex] = sc.dist(
+						&tracks[sizeIndex],
+						&dbTracks[costIndex],
+						&lts[sizeIndex],
+						&dts[costIndex],
+					)
 				} else {
 					row[sizeIndex] = dummyCost
 				}
@@ -2069,15 +2144,24 @@ func albumDistanceWithTracks(
 
 	nDB := len(dbTracks)
 
+	// allow_missing_tracks / allow_extra_tracks drop those penalties, as in
+	// albumMatchDistance; a rejected pair still counts.
+	allowMissing := data != nil && data.AllowMissingTracks
+	allowExtra := data != nil && data.AllowExtraTracks
+
 	nLocal := len(localTracks)
 	if nDB == 0 || nLocal == 0 {
 		// No track data — fall back to track-count delta penalties.
-		for range nDB - min(nDB, nLocal) {
-			dist.add("missing_tracks", 1.0)
+		if !allowMissing {
+			for range nDB - min(nDB, nLocal) {
+				dist.add("missing_tracks", 1.0)
+			}
 		}
 
-		for range nLocal - min(nDB, nLocal) {
-			dist.add("unmatched_tracks", 1.0)
+		if !allowExtra {
+			for range nLocal - min(nDB, nLocal) {
+				dist.add("unmatched_tracks", 1.0)
+			}
 		}
 
 		return dist.distance() + sourcePenalty
@@ -2094,7 +2178,12 @@ func albumDistanceWithTracks(
 		cost[costIndex] = make([]float64, size)
 		for costIndex2 := range cost[costIndex] {
 			if costIndex < nDB && costIndex2 < nLocal {
-				cost[costIndex][costIndex2] = sc.dist(&localTracks[costIndex2], &dbTracks[costIndex], &lts[costIndex2], &dts[costIndex])
+				cost[costIndex][costIndex2] = sc.dist(
+					&localTracks[costIndex2],
+					&dbTracks[costIndex],
+					&lts[costIndex2],
+					&dts[costIndex],
+				)
 			} else {
 				cost[costIndex][costIndex2] = 1.0
 			}
@@ -2109,19 +2198,19 @@ func albumDistanceWithTracks(
 
 	for nDBIndex := range nDB {
 		j := rowAssign[nDBIndex]
-		if j < nLocal && cost[nDBIndex][j] < maxTD {
+		switch {
+		case j < nLocal && cost[nDBIndex][j] < maxTD:
 			dist.add("tracks", cost[nDBIndex][j])
-		} else {
+		case j < nLocal:
 			dist.add("missing_tracks", 1.0)
-
-			if j < nLocal {
-				dist.add("unmatched_tracks", 1.0)
-			}
+			dist.add("unmatched_tracks", 1.0)
+		case !allowMissing:
+			dist.add("missing_tracks", 1.0)
 		}
 	}
 
 	// Unmatched local tracks are assigned to dummy DB rows (i >= nDB).
-	for sizeIndex := nDB; sizeIndex < size; sizeIndex++ {
+	for sizeIndex := nDB; sizeIndex < size && !allowExtra; sizeIndex++ {
 		if rowAssign[sizeIndex] < nLocal {
 			dist.add("unmatched_tracks", 1.0)
 		}
@@ -2294,7 +2383,12 @@ func audiobookChapterPairing(
 		cost[costIndex] = make([]float64, size)
 		for costIndex2 := range cost[costIndex] {
 			if costIndex < nDB && costIndex2 < nLocal {
-				cost[costIndex][costIndex2] = sc.dist(&localTracks[costIndex2], &dbTracks[costIndex], &lts[costIndex2], &dts[costIndex])
+				cost[costIndex][costIndex2] = sc.dist(
+					&localTracks[costIndex2],
+					&dbTracks[costIndex],
+					&lts[costIndex2],
+					&dts[costIndex],
+				)
 			} else {
 				cost[costIndex][costIndex2] = 1.0
 			}
@@ -2394,7 +2488,10 @@ func scaledReleaseChapters(dbTracks []database.DbtrackWithArtist, fileMs int64) 
 
 	out := make([]tags.Chapter, len(dbTracks))
 	for dbTrackIndex := range dbTracks {
-		out[dbTrackIndex] = tags.Chapter{Title: dbTracks[dbTrackIndex].Title, StartMS: starts[dbTrackIndex] * fileMs / totalMs}
+		out[dbTrackIndex] = tags.Chapter{
+			Title:   dbTracks[dbTrackIndex].Title,
+			StartMS: starts[dbTrackIndex] * fileMs / totalMs,
+		}
 	}
 
 	for outIndex := range out {

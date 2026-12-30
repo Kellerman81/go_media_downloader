@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha1"
 	"encoding/hex"
 	"errors"
@@ -120,7 +121,7 @@ func helpWikiCacheDir(src string) string {
 // helpWikiMarkdown is a wiki page's Markdown. Pages from an address are kept
 // a day in the cache folder "wiki"; when the wiki can't be reached, the
 // kept copy serves however old it is.
-func helpWikiMarkdown(page string) ([]byte, error) {
+func helpWikiMarkdown(ctx context.Context, page string) ([]byte, error) {
 	src := helpWikiSource()
 	if src == "" {
 		return nil, errHelpWikiOff
@@ -137,7 +138,7 @@ func helpWikiMarkdown(page string) ([]byte, error) {
 		}
 	}
 
-	md, err := helpWikiFetch(logger.JoinStrings(src, page, ".md"))
+	md, err := helpWikiFetch(ctx, logger.JoinStrings(src, page, ".md"))
 	if err != nil {
 		if old, readErr := os.ReadFile(cached); readErr == nil {
 			logger.Logtype("warn", 0).Err(err).Str("page", page).Msg("help wiki: kept copy used")
@@ -155,8 +156,8 @@ func helpWikiMarkdown(page string) ([]byte, error) {
 	return md, nil
 }
 
-func helpWikiFetch(url string) ([]byte, error) {
-	req, err := http.NewRequest(http.MethodGet, url, nil)
+func helpWikiFetch(ctx context.Context, url string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -243,6 +244,7 @@ func helpWikiNodeText(n ast.Node, src []byte) string {
 	var b strings.Builder
 
 	var walk func(ast.Node)
+
 	walk = func(n ast.Node) {
 		for c := n.FirstChild(); c != nil; c = c.NextSibling() {
 			switch v := c.(type) {
@@ -252,6 +254,7 @@ func helpWikiNodeText(n ast.Node, src []byte) string {
 				if v.SoftLineBreak() {
 					b.WriteByte(' ')
 				}
+
 			case *ast.String:
 				b.Write(v.Value)
 			default:
@@ -296,25 +299,38 @@ func renderHelpWiki(acc *userAccess, page string, md []byte, section string) (he
 			}
 
 			if v.Level >= 2 && v.Level <= 3 {
-				out.headings = append(out.headings, helpWikiHeading{level: v.Level, id: string(idText), caption: caption})
+				out.headings = append(
+					out.headings,
+					helpWikiHeading{level: v.Level, id: string(idText), caption: caption},
+				)
 			}
+
 		case *ast.Link:
 			dest := string(v.Destination)
 
 			switch {
 			case strings.HasPrefix(dest, logger.JoinStrings(helpWikiBrowse, "/")):
-				helpWikiLocalLink(acc, v, strings.TrimPrefix(dest, logger.JoinStrings(helpWikiBrowse, "/")), &unlink)
+				helpWikiLocalLink(
+					acc,
+					v,
+					strings.TrimPrefix(dest, logger.JoinStrings(helpWikiBrowse, "/")),
+					&unlink,
+				)
+
 			case strings.HasPrefix(dest, "#"):
 				if partial {
 					v.Destination = []byte(logger.JoinStrings("/help/wiki/", page, dest))
 				}
+
 			case strings.Contains(dest, "://") || strings.HasPrefix(dest, "mailto:"):
 				v.SetAttributeString("target", []byte("_blank"))
 				v.SetAttributeString("rel", []byte("noopener noreferrer"))
+
 			case strings.HasPrefix(dest, "/"):
 			default:
 				helpWikiLocalLink(acc, v, dest, &unlink)
 			}
+
 		case *ast.Image:
 			v.SetAttributeString("loading", []byte("lazy"))
 			v.SetAttributeString("class", []byte("img-fluid rounded border my-2"))
@@ -324,6 +340,7 @@ func renderHelpWiki(acc *userAccess, page string, md []byte, section string) (he
 				(strings.HasPrefix(src, "http://") || strings.HasPrefix(src, "https://")) {
 				v.Destination = []byte(logger.JoinStrings(src, dest))
 			}
+
 		case *east.Table:
 			v.SetAttributeString("class", []byte("table table-sm table-bordered"))
 		}
@@ -338,6 +355,7 @@ func renderHelpWiki(acc *userAccess, page string, md []byte, section string) (he
 		for c := l.FirstChild(); c != nil; {
 			next := c.NextSibling()
 			parent.InsertBefore(parent, l, c)
+
 			c = next
 		}
 
@@ -356,6 +374,7 @@ func renderHelpWiki(acc *userAccess, page string, md []byte, section string) (he
 					if id, _ := h.AttributeString("id"); string(asBytes(id)) == section {
 						level = h.Level
 						out.title = helpWikiNodeText(h, md)
+
 						nodes = append(nodes, c)
 					}
 				}
@@ -383,6 +402,7 @@ func renderHelpWiki(acc *userAccess, page string, md []byte, section string) (he
 	}
 
 	var buf bytes.Buffer
+
 	if err := helpWikiMarkdownParser.Renderer().Render(&buf, md, doc); err != nil {
 		return out, err
 	}
@@ -452,9 +472,10 @@ func HandleHelpWiki(c *gin.Context) {
 		return
 	}
 
-	md, err := helpWikiMarkdown(page)
+	md, err := helpWikiMarkdown(c.Request.Context(), page)
 
 	var doc helpWikiDoc
+
 	if err == nil {
 		doc, err = renderHelpWiki(acc, page, md, section)
 	}
@@ -537,6 +558,7 @@ func renderHelpWikiPage(page string, doc *helpWikiDoc) gomponents.Node {
 	for i := range doc.headings {
 		h := &doc.headings[i]
 		class := "d-block text-truncate small py-1"
+
 		if h.level == 3 {
 			class = "d-block text-truncate small py-1 ps-3 text-muted"
 		}
@@ -556,6 +578,7 @@ func renderHelpWikiPage(page string, doc *helpWikiDoc) gomponents.Node {
 
 	withToc := len(toc) > 2
 	contentClass := "col-12"
+
 	if withToc {
 		contentClass = "col-lg-9"
 	}
@@ -563,19 +586,36 @@ func renderHelpWikiPage(page string, doc *helpWikiDoc) gomponents.Node {
 	return html.Div(html.Class("row g-4"),
 		gomponents.If(withToc, html.Nav(
 			html.Class("col-lg-3 d-none d-lg-block"),
-			html.Div(html.Class("position-sticky overflow-auto"), html.Style("top: 1rem; max-height: calc(100vh - 2rem)"),
-				html.Div(html.Class("fw-semibold small text-uppercase text-muted mb-2"), gomponents.Text(t("Contents"))),
+			html.Div(
+				html.Class("position-sticky overflow-auto"),
+				html.Style("top: 1rem; max-height: calc(100vh - 2rem)"),
+				html.Div(
+					html.Class("fw-semibold small text-uppercase text-muted mb-2"),
+					gomponents.Text(t("Contents")),
+				),
 				gomponents.Group(toc),
 			),
 		)),
 		html.Div(
 			html.Class(contentClass),
-			html.Div(html.Class("card"), html.Div(html.Class("card-body gmd-wiki"),
+			html.Div(html.Class("card"), html.Div(
+				html.Class("card-body gmd-wiki"),
 				gomponents.Raw(doc.body),
-				gomponents.If(source != "", html.Div(html.Class("mt-4 small text-muted border-top pt-2"),
-					html.A(html.Href(source), html.Target("_blank"), html.Rel("noopener noreferrer"),
-						html.I(html.Class("fa-brands fa-github me-1")), gomponents.Text(t("This page in the wiki on GitHub"))),
-				)),
+				gomponents.If(
+					source != "",
+					html.Div(
+						html.Class("mt-4 small text-muted border-top pt-2"),
+						html.A(
+							html.Href(source),
+							html.Target("_blank"),
+							html.Rel("noopener noreferrer"),
+							html.I(
+								html.Class("fa-brands fa-github me-1"),
+							),
+							gomponents.Text(t("This page in the wiki on GitHub")),
+						),
+					),
+				),
 			)),
 		),
 		html.StyleEl(gomponents.Raw(helpWikiStyle)),
@@ -619,10 +659,22 @@ func helpWikiTab(acc *userAccess) *helpSection {
 		body: html.Div(
 			gomponents.Attr("hx-get", logger.JoinStrings("/help/wiki/", page, "?part=1")),
 			gomponents.Attr("hx-trigger", "intersect once"),
-			html.Div(html.Class("d-flex flex-wrap gap-2 mb-3"),
-				html.A(html.Class("btn btn-sm btn-primary"), html.Href(logger.JoinStrings("/help/wiki/", page)),
-					html.I(html.Class("fa-solid fa-up-right-from-square me-1")), gomponents.Text(t("Open as a page")))),
-			html.Div(html.Class("text-muted"), html.I(html.Class("fa-solid fa-spinner fa-spin me-2")), gomponents.Text(t("Loading…"))),
+			html.Div(
+				html.Class("d-flex flex-wrap gap-2 mb-3"),
+				html.A(
+					html.Class("btn btn-sm btn-primary"),
+					html.Href(logger.JoinStrings("/help/wiki/", page)),
+					html.I(
+						html.Class("fa-solid fa-up-right-from-square me-1"),
+					),
+					gomponents.Text(t("Open as a page")),
+				),
+			),
+			html.Div(
+				html.Class("text-muted"),
+				html.I(html.Class("fa-solid fa-spinner fa-spin me-2")),
+				gomponents.Text(t("Loading…")),
+			),
 		),
 	}
 }
@@ -666,6 +718,10 @@ var helpWikiAdminContexts = []helpWikiContext{
 	{Path: "/admin/config/scheduler", Page: "Scheduler"},
 	{Path: "/admin/config/sites", Page: "Sites"},
 	{Path: "/admin/config/backup", Page: "Backup"},
+	{Path: "/admin/config/export", Page: "Lists", Section: "exports"},
+	{Path: "/admin/config/conversion", Page: "Web", Section: "conversion"},
+	{Path: "/admin/config/imdb", Page: "General", Section: "imdb-indexer-configuration"},
+	{Path: "/admin/seriesconfig", Page: "Web", Section: "series-config"},
 	{Path: "/admin/wizard", Page: "Web", Section: "setup-wizard"},
 	{Path: "/admin/wanted", Page: "Web", Section: "wanted"},
 	{Path: "/admin/inbox", Page: "Web", Section: "users-and-requests"},
@@ -674,17 +730,21 @@ var helpWikiAdminContexts = []helpWikiContext{
 	{Path: "/admin/sites", Page: "Web", Section: "external-sites"},
 	{Path: "/admin/duplicates", Page: "Web", Section: "duplicate-files"},
 	{Path: "/admin/stale", Page: "Web", Section: "stale-media"},
+	{Path: "/admin/exclusions", Page: "Web", Section: "import-exclusions"},
 	{Path: "/admin/missing-episodes", Page: "Web", Section: "missing-episodes"},
 	{Path: "/admin/searchdownload", Page: "Web", Section: "search--download"},
 	{Path: "/admin/grid/queue", Page: "Web", Section: "queue"},
 	{Path: "/admin/conversions", Page: "Web", Section: "conversions"},
 	{Path: "/admin/grid/scheduler", Page: "Web", Section: "scheduler"},
+	{Path: "/admin/nowplaying", Page: "Web", Section: "now-playing"},
+	{Path: "/admin/grid/stats", Page: "Web", Section: "media-statistics"},
 	{Path: "/admin/cache", Page: "Web", Section: "cache-manager"},
 	{Path: "/admin/statistics", Page: "Web", Section: "statistics-dashboard"},
 	{Path: "/admin/debugstats", Page: "Web", Section: "debug-statistics"},
 	{Path: "/admin/logviewer", Page: "Web", Section: "log-viewer"},
 	{Path: "/admin/log-analysis", Page: "Web", Section: "log-analysis"},
 	{Path: "/admin/failed-downloads", Page: "Web", Section: "failed-downloads"},
+	{Path: "/admin/refused-files", Page: "Web", Section: "refused-files"},
 	{Path: "/admin/list-review", Page: "Web", Section: "list-review"},
 	{Path: "/admin/suggestions", Page: "Web", Section: "suggestions"},
 	{Path: "/admin/exports", Page: "Web", Section: "exports"},
@@ -694,11 +754,13 @@ var helpWikiAdminContexts = []helpWikiContext{
 	{Path: "/admin/connection-check", Page: "Web", Section: "connection-check"},
 	{Path: "/admin/storage-health", Page: "Web", Section: "storage-health--service-health"},
 	{Path: "/admin/service-health", Page: "Web", Section: "storage-health--service-health"},
-	{Path: "/admin/incidents", Page: "Web", Section: "monitoring"},
+	{Path: "/admin/incidents", Page: "Web", Section: "incidents"},
+	{Path: "/admin/changelog", Page: "Web", Section: "changelog"},
 	{Path: "/admin/crongen", Page: "Web", Section: "1-cron-generator"},
 	{Path: "/admin/naming-generator", Page: "Web", Section: "2-naming-generator"},
 	{Path: "/admin/qualities", Page: "Web", Section: "21-qualities"},
 	{Path: "/admin/quality-reorder", Page: "Web", Section: "3-quality-reorder"},
+	{Path: "/admin/quality-priorities", Page: "Web", Section: "31-quality-priorities"},
 	{Path: "/admin/testparse", Page: "Web", Section: "4-test-parsing"},
 	{Path: "/admin/namingtest", Page: "Web", Section: "5-test-naming"},
 	{Path: "/admin/moviemetadata", Page: "Web", Section: "6-test-metadata"},
@@ -741,22 +803,50 @@ func helpWikiButton(acc *userAccess) gomponents.Node {
 
 	return gomponents.Group([]gomponents.Node{
 		html.Li(html.Class("nav-item d-none"), html.ID("gmdWikiHelpItem"),
-			html.A(html.Class("nav-link"), html.Href("#"), html.ID("gmdWikiHelpBtn"),
-				html.Title(t("Help for this page")), gomponents.Attr("aria-label", t("Help for this page")),
-				html.I(html.Class("fa-solid fa-circle-question")))),
+			html.A(
+				html.Class("nav-link"),
+				html.Href("#"),
+				html.ID("gmdWikiHelpBtn"),
+				html.Title(
+					t("Help for this page"),
+				),
+				gomponents.Attr("aria-label", t("Help for this page")),
+				html.I(html.Class("fa-solid fa-circle-question")),
+			)),
 		html.Div(
 			html.Class("offcanvas offcanvas-end"), html.ID("gmdWikiHelp"), html.TabIndex("-1"),
 			html.Style("--bs-offcanvas-width: min(40rem, 100vw)"),
 			gomponents.Attr("aria-labelledby", "gmdWikiHelpTitle"),
-			html.Div(html.Class("offcanvas-header border-bottom"),
-				html.H5(html.Class("offcanvas-title"), html.ID("gmdWikiHelpTitle"),
-					html.I(html.Class("fa-solid fa-circle-question me-2 text-primary")), gomponents.Text(t("Help"))),
-				html.Button(html.Type("button"), html.Class("btn-close"), html.Data("bs-dismiss", "offcanvas"),
-					gomponents.Attr("aria-label", t("Close")))),
+			html.Div(
+				html.Class("offcanvas-header border-bottom"),
+				html.H5(
+					html.Class("offcanvas-title"),
+					html.ID("gmdWikiHelpTitle"),
+					html.I(
+						html.Class("fa-solid fa-circle-question me-2 text-primary"),
+					),
+					gomponents.Text(t("Help")),
+				),
+				html.Button(
+					html.Type("button"),
+					html.Class("btn-close"),
+					html.Data("bs-dismiss", "offcanvas"),
+					gomponents.Attr("aria-label", t("Close")),
+				),
+			),
 			html.Div(html.Class("offcanvas-body"), html.ID("gmdWikiHelpBody")),
 		),
 		html.StyleEl(gomponents.Raw(helpWikiStyle)),
-		html.Script(gomponents.Raw(logger.JoinStrings("window.gmdWikiHelp=", string(jsonValue(contexts)), ";", helpWikiScript))),
+		html.Script(
+			gomponents.Raw(
+				logger.JoinStrings(
+					"window.gmdWikiHelp=",
+					string(jsonValue(contexts)),
+					";",
+					helpWikiScript,
+				),
+			),
+		),
 	})
 }
 

@@ -50,9 +50,11 @@ func renderDownloaderConfigSections(
 	return html.Div(
 		html.Class("accordion"),
 		html.ID(accordionId),
-
 		// Basic Settings
-		renderConfigGroupWithParent("Basic Settings", logger.JoinStrings("basic-downloader-", configv.Name), true,
+		renderConfigGroupWithParent(
+			"Basic Settings",
+			logger.JoinStrings("basic-downloader-", configv.Name),
+			true,
 			[]FormFieldDefinition{
 				{Name: "", Type: "removebutton", Value: "", Options: nil},
 				{
@@ -80,8 +82,12 @@ func renderDownloaderConfigSections(
 					),
 				},
 				{Name: "Enabled", Type: "checkbox", Value: configv.Enabled, Options: nil},
-			}, group, comments, displayNames, accordionId),
-
+			},
+			group,
+			comments,
+			displayNames,
+			accordionId,
+		),
 		// Connection Settings
 		renderConfigGroupWithParent(
 			"Connection Settings",
@@ -102,7 +108,6 @@ func renderDownloaderConfigSections(
 			displayNames,
 			accordionId,
 		),
-
 		// Download Settings
 		renderConfigGroupWithParent(
 			"Download Settings",
@@ -123,7 +128,6 @@ func renderDownloaderConfigSections(
 			displayNames,
 			accordionId,
 		),
-
 		// Deluge-Specific Settings
 		renderConfigGroupWithParent(
 			"Deluge Settings",
@@ -185,7 +189,11 @@ func renderOptimizedArrayItemForm(
 			"fas fa-folder",
 			logger.JoinStrings(displayName, " ", name),
 			gomponents.Group(
-				[]gomponents.Node{configStateBadge(cfg), templateUsesBadge(templateUseKinds[itemType], name), roles},
+				[]gomponents.Node{
+					configStateBadge(cfg),
+					templateUsesBadge(templateUseKinds[itemType], name),
+					roles,
+				},
 			),
 		),
 		html.Div(

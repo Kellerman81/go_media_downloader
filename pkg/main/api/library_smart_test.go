@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
@@ -54,7 +55,7 @@ func TestSmartPlaylists(t *testing.T) {
 		t.Fatalf("subsonic playlists: %s", body)
 	}
 
-	id := "sv" + strconv.FormatUint(smartID(&savedView{Name: "My music"}), 10)
+	id := "sv" + strconv.FormatUint(smartID(&savedView{Name: "My music", Params: "group=music_M"}), 10)
 	if body := f.do(
 		t,
 		http.MethodGet,
@@ -68,7 +69,7 @@ func TestSmartPlaylists(t *testing.T) {
 		t.Fatalf("subsonic smart playlist: %s", body)
 	}
 
-	sv := "sv/" + strconv.FormatUint(smartID(&savedView{Name: "Space films"}), 10)
+	sv := "sv/" + strconv.FormatUint(smartID(&savedView{Name: "Space films", Params: "group=movie_EN"}), 10)
 	if items, total := dlnaBrowse(
 		t,
 		f,
@@ -92,6 +93,90 @@ func TestSmartPlaylists(t *testing.T) {
 	); code != 0 ||
 		len(ids) != 0 {
 		t.Fatalf("foreign group: %d %v", code, ids)
+	}
+}
+
+// TestSmartPlaylistsMusic: a saved view of music is a playlist of songs in
+// the Jellyfin and Subsonic APIs, the artist view too, also when a view of
+// another group has the same name or another account shares it.
+func TestSmartPlaylistsMusic(t *testing.T) {
+	f := clientTestData(t)
+
+	artist := database.Getdatarow[string](false, "select name from dbartists limit 1")
+	if artist == "" {
+		t.Fatal("no artist in the test data")
+	}
+
+	useSavedViews(t, "admin", []savedView{
+		{Name: "Best", Params: "group=movie_EN&filter=all"},
+		{Name: "Best", Params: "group=music_M&filter=all"},
+		{Name: "Singer", Params: "group=music_M&view=artists&q=" + url.QueryEscape(artist)},
+		{Name: "Nobody", Params: "group=music_M&view=artists&q=nosuchartist"},
+	})
+	useSavedViews(t, "anna", []savedView{
+		{Name: "Annas", Params: "group=music_M&filter=all", Shared: true},
+		{Name: "Private", Params: "group=music_M&filter=all"},
+	})
+
+	h := jfLogin(t, f, DefaultUsername, "adminpass")
+
+	// Asked for in the music library, as music apps do.
+	var lists jfTestResult
+	jfGetJSON(t, f, h, "/jellyfin/Items?IncludeItemTypes=Playlist&Recursive=true&ParentId="+
+		jfGroupID("music_M"), &lists)
+
+	if len(lists.Items) != 5 {
+		t.Fatalf("playlists: %+v", lists)
+	}
+
+	want := []struct {
+		name, media, first string
+		songs              int
+	}{
+		{"Best", "Unknown", "Movie", 0},
+		{"Best", "Audio", "Audio", 1},
+		{"Singer", "Audio", "Audio", 1},
+		{"Nobody", "Audio", "", 0},
+		{"Annas (anna)", "Audio", "Audio", 1},
+	}
+	for i := range want {
+		it := lists.Items[i]
+		if it.Name != want[i].name || it.MediaType != want[i].media || it.ChildCount != want[i].songs {
+			t.Errorf("playlist %d: %+v", i, it)
+		}
+
+		var entries jfTestResult
+		jfGetJSON(t, f, h, "/jellyfin/Playlists/"+it.ID+"/Items", &entries)
+
+		first := ""
+		if len(entries.Items) > 0 {
+			first = entries.Items[0].Type
+		}
+
+		if first != want[i].first {
+			t.Errorf("entries of %s (%d): %+v", it.Name, i, entries)
+		}
+	}
+
+	var page jfTestResult
+	jfGetJSON(t, f, h, "/jellyfin/Items?IncludeItemTypes=Playlist&StartIndex=5&Limit=5", &page)
+
+	if len(page.Items) != 0 {
+		t.Errorf("page behind the end: %+v", page)
+	}
+
+	body := f.do(t, http.MethodGet, "/subsonic/rest/getPlaylists.view?u=admin&p=adminpass", nil, nil).
+		Body.String()
+	if strings.Count(body, "<playlist ") != 4 || strings.Contains(body, "Private") ||
+		strings.Contains(body, `created=""`) ||
+		!strings.Contains(body, `name="Annas (anna)" owner="anna" public="true" songCount="1"`) {
+		t.Fatalf("subsonic playlists: %s", body)
+	}
+
+	id := "sv" + strconv.FormatUint(smartID(&savedView{Name: "Singer", Params: "group=music_M"}), 10)
+	if body := f.do(t, http.MethodGet, "/subsonic/rest/getPlaylist.view?u=admin&p=adminpass&id="+id, nil, nil).
+		Body.String(); !strings.Contains(body, `<entry id="tr31"`) {
+		t.Fatalf("subsonic artist view: %s", body)
 	}
 }
 

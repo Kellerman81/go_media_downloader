@@ -37,6 +37,12 @@ public_url = ''
 web_portal_enabled = true
 # Suggest movies and series to add, from what the database has.
 suggestions_enabled = false
+# Analyse how the songs sound (tempo, energy, key) for DJ playlists and similar songs.
+# Needs ffmpeg; the first run over a large library takes days.
+music_analysis = false
+# How many songs the job Analyze Music analyses at once (music_analysis).
+# 0 uses 2
+music_analysis_workers = 0
 # Offer "Request an account" on the login page.
 # Needs user_mail_notification: the login goes out by mail once an admin approves.
 registration_enabled = false
@@ -728,7 +734,7 @@ name = 'EN'
 # Name the end-user pages (Library, Photos, Games, Calendar) and the apps show for this group.
 # Empty: the name
 display_name = ''
-# Nobody downloads files of this group (Library, share links, apps). Default: false
+# Nobody downloads files of this group (Library, Photos, Games, share links, apps). Default: false
 disable_download = false
 # Nobody creates share links of this group. Default: false
 disable_share = false
@@ -2774,6 +2780,11 @@ cron_backups = ''
 interval_suggestions = ''
 # Cron schedule of finding suggestions (suggestions_enabled) (alternative to interval)
 cron_suggestions = ''
+# Time interval of analysing new songs (music_analysis).
+# Empty with an empty cron uses 30m; off switches it off
+interval_music_analysis = ''
+# Cron schedule of analysing new songs (music_analysis) (alternative to interval)
+cron_music_analysis = ''
 # Cron schedule for automatic cache refresh operations (alternative to interval).
 # Use cron format for precise timing
 cron_cache_refresh = ''

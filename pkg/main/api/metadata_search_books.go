@@ -503,7 +503,9 @@ func bookSearchDispatch(
 ) ([]apiexternal_v2.BookSearchResult, error) {
 	if provider == provGoodreads {
 		if p := providers.GetGoodreads(); p != nil {
-			query := strings.TrimSpace(logger.JoinStrings(strings.TrimSpace(author), " ", strings.TrimSpace(title)))
+			query := strings.TrimSpace(
+				logger.JoinStrings(strings.TrimSpace(author), " ", strings.TrimSpace(title)),
+			)
 			return p.SearchBooks(ctx, query, 1)
 		}
 
@@ -808,7 +810,10 @@ func SearchAudiobookMetadata(c *gin.Context) {
 	for resultIndex := range results {
 		nodes = append(
 			nodes,
-			createAudiobookResultCard(results[resultIndex], haveAudiobook(lists, &results[resultIndex])),
+			createAudiobookResultCard(
+				results[resultIndex],
+				haveAudiobook(lists, &results[resultIndex]),
+			),
 		)
 	}
 
@@ -1070,7 +1075,12 @@ func AddAudiobookToDatabase(c *gin.Context) {
 			logger.Logtype("error", 0).Err(err).Msg("Failed to get audiobook details")
 			c.JSON(
 				http.StatusInternalServerError,
-				gin.H{"error": logger.JoinStrings(t("Failed to get audiobook details: "), err.Error())},
+				gin.H{
+					"error": logger.JoinStrings(
+						t("Failed to get audiobook details: "),
+						err.Error(),
+					),
+				},
 			)
 
 			return
@@ -1104,7 +1114,12 @@ func AddAudiobookToDatabase(c *gin.Context) {
 			logger.Logtype("error", 0).Err(err).Msg("Failed to insert audiobook")
 			c.JSON(
 				http.StatusInternalServerError,
-				gin.H{"error": logger.JoinStrings(t("Failed to add audiobook to database: "), err.Error())},
+				gin.H{
+					"error": logger.JoinStrings(
+						t("Failed to add audiobook to database: "),
+						err.Error(),
+					),
+				},
 			)
 
 			return
@@ -1167,7 +1182,10 @@ func AddAudiobookToDatabase(c *gin.Context) {
 		len(audiobookExists) == 0,
 	)
 
-	c.JSON(http.StatusOK, gin.H{"success": logger.JoinStrings(t("Audiobook added successfully to "), listName)})
+	c.JSON(
+		http.StatusOK,
+		gin.H{"success": logger.JoinStrings(t("Audiobook added successfully to "), listName)},
+	)
 }
 
 // AddBookManual handles manual book entry.
@@ -1274,7 +1292,7 @@ func AddBookManual(c *gin.Context) {
 	}
 
 	if existingID == 0 {
-		importfeed.TranslateBook(c.Request.Context(), dbBookID)
+		importfeed.TranslateBook(c.Request.Context(), &dbBookID)
 	}
 
 	// Resolve the wanted quality for this list, matching AddBookToDatabase -
@@ -1312,7 +1330,10 @@ func AddBookManual(c *gin.Context) {
 		existingID == 0,
 	)
 
-	c.JSON(http.StatusOK, gin.H{"success": logger.JoinStrings(t("Book added manually to "), listName)})
+	c.JSON(
+		http.StatusOK,
+		gin.H{"success": logger.JoinStrings(t("Book added manually to "), listName)},
+	)
 }
 
 // Lookups of AddAudiobookManual for an existing dbaudiobooks row. The title
@@ -1434,7 +1455,7 @@ func AddAudiobookManual(c *gin.Context) {
 			return
 		}
 
-		dbaudiobookID = uint(newID) //nolint:gosec // safe: value within target type range
+		dbaudiobookID = uint(newID) // safe: value within target type range
 
 		linkManualAudiobookPeople(&dbaudiobookID, author, narrator)
 	}
@@ -1469,7 +1490,10 @@ func AddAudiobookManual(c *gin.Context) {
 
 	notifyManualAdd("audiobook", listName, dbaudiobookID, len(existing) == 0)
 
-	c.JSON(http.StatusOK, gin.H{"success": logger.JoinStrings(t("Audiobook added manually to "), listName)})
+	c.JSON(
+		http.StatusOK,
+		gin.H{"success": logger.JoinStrings(t("Audiobook added manually to "), listName)},
+	)
 }
 
 // linkManualAudiobookPeople links (or creates) the author/narrator of a new

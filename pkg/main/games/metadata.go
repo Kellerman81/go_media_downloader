@@ -139,6 +139,7 @@ func LookupMetadata(ctx context.Context) {
 
 		for batchIndex := range batch {
 			game := batch[batchIndex]
+
 			if ctx.Err() != nil || !metaTimeLeft(ctx) {
 				return
 			}
@@ -249,7 +250,8 @@ func (s *metaSource) lookup(ctx context.Context, game *database.Game) (bool, err
 			state = database.GameMetaTGDB
 		}
 
-		database.SetGameMeta(&game.ID, new(uint(0)), &database.GameMeta{MetaState: state}, new(""))
+		// A refresh that finds nothing keeps what an earlier lookup found.
+		database.SetGameMetaState(&game.ID, &state)
 
 		return false, nil
 	}
@@ -308,6 +310,7 @@ func titleFit(title, name string) int {
 
 	words := releaseWords(name)
 	items := titleWords(title)
+
 	for itemIndex := range items {
 		w := items[itemIndex]
 		if !slices.Contains(words, w) {
@@ -377,10 +380,14 @@ var igdbRegions = []struct{ word, region string }{
 func regionsOf(region string) []string {
 	var out []string
 
-	items := strings.FieldsFunc(strings.ToLower(region), func(r rune) bool { return !unicode.IsLetter(r) })
+	items := strings.FieldsFunc(
+		strings.ToLower(region),
+		func(r rune) bool { return !unicode.IsLetter(r) },
+	)
 	for itemIndex := range items {
 		w := items[itemIndex]
 		values := igdbRegions
+
 		for valueIndex := range values {
 			m := values[valueIndex]
 			if w == m.word && !slices.Contains(out, m.region) {
@@ -439,8 +446,10 @@ func igdbMeta(game *database.Game, d *igdb.Details) database.GameMeta {
 
 	ratings := make([]AgeRating, 0, len(d.AgeRatings))
 	items := d.AgeRatings
+
 	for itemIndex := range items {
 		a := items[itemIndex]
+
 		ratings = append(ratings, AgeRating{Organization: a.Organization, Rating: a.Rating})
 	}
 
@@ -538,6 +547,7 @@ func (s *metaSource) loadTGDBLists(ctx context.Context) error {
 	s.tgdbGenres = make(map[int]string, len(genres))
 	for genreIndex := range genres {
 		g := genres[genreIndex]
+
 		s.tgdbGenres[g.ID] = g.Name
 	}
 
@@ -662,7 +672,10 @@ func saveMetaCover(ctx context.Context, game *database.Game, url string) (string
 		ext = ".webp"
 	}
 
-	p := filepath.Join(dir, logger.JoinStrings("meta-", strconv.FormatUint(uint64(game.ID), 10), ext))
+	p := filepath.Join(
+		dir,
+		logger.JoinStrings("meta-", strconv.FormatUint(uint64(game.ID), 10), ext),
+	)
 
 	return p, os.WriteFile(p, b, 0o644)
 }

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/Kellerman81/go_media_downloader/pkg/main/apiexternal_v2"
 )
@@ -56,5 +57,13 @@ func TestSendNotification(t *testing.T) {
 	)
 	if err == nil || !strings.Contains(err.Error(), "chat not found") {
 		t.Errorf("ok=false not reported: %v", err)
+	}
+}
+
+// TestMessageTextLimit: a long notification is cut to Telegram's limit.
+func TestMessageTextLimit(t *testing.T) {
+	got := messageText("Title", strings.Repeat("ä", 5000))
+	if n := utf8.RuneCountInString(strings.TrimPrefix(got, "<b>Title</b>")); n > maxText+1 {
+		t.Errorf("text has %d characters", n)
 	}
 }

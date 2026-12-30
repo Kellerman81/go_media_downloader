@@ -46,11 +46,14 @@ func chosenCover(typ string, id uint64) (string, bool) {
 func removeChosenCover(typ string, id uint64) {
 	base := coverChosenBase(typ, id)
 	items := []string{base, logger.JoinStrings(base, "-t400")}
+
 	for itemIndex := range items {
 		b := items[itemIndex]
 		exts := coverExts
+
 		for extIndex := range exts {
 			ext := exts[extIndex]
+
 			_ = os.Remove(filepath.Join(coverChosenDir(), logger.JoinStrings(b, ext)))
 		}
 	}
@@ -117,8 +120,17 @@ func HandleLibraryCoverOptions(c *gin.Context) {
 // coverOptions asks the providers that fit the type, all at once.
 func coverOptions(ctx context.Context, typ string, id *uint64) []coverOption {
 	src := coverSources[typ]
-	stored := database.Getdatarow[string](false,
-		logger.JoinStrings("SELECT COALESCE(", src.Column, ", '') FROM ", src.Table, " WHERE id = ?"), id)
+	stored := database.Getdatarow[string](
+		false,
+		logger.JoinStrings(
+			"SELECT COALESCE(",
+			src.Column,
+			", '') FROM ",
+			src.Table,
+			" WHERE id = ?",
+		),
+		id,
+	)
 
 	var sources []func(context.Context) []coverOption
 
@@ -267,7 +279,7 @@ func coverOptions(ctx context.Context, typ string, id *uint64) []coverOption {
 	wg.Wait()
 
 	out := make([]coverOption, 0, 32)
-	seen := map[string]bool{}
+	seen := make(map[string]bool)
 	add := func(o coverOption) {
 		if o.URL != "" && !seen[o.URL] {
 			seen[o.URL] = true
@@ -318,6 +330,12 @@ func tmdbCoverOptions(posters []apiexternal_v2.Image) []coverOption {
 	return out
 }
 
+type coverArtArchiveOptionsBodyImages struct {
+	Image      string            `json:"image"`
+	Front      bool              `json:"front"`
+	Thumbnails map[string]string `json:"thumbnails"`
+}
+
 // coverArtArchiveOptions are the front covers of a MusicBrainz release
 // group's releases in the Cover Art Archive.
 func coverArtArchiveOptions(ctx context.Context, group string) []coverOption {
@@ -338,11 +356,7 @@ func coverArtArchiveOptions(ctx context.Context, group string) []coverOption {
 	}
 
 	var body struct {
-		Images []struct {
-			Image      string            `json:"image"`
-			Front      bool              `json:"front"`
-			Thumbnails map[string]string `json:"thumbnails"`
-		} `json:"images"`
+		Images []coverArtArchiveOptionsBodyImages `json:"images"`
 	}
 
 	if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&body) != nil {
@@ -351,6 +365,7 @@ func coverArtArchiveOptions(ctx context.Context, group string) []coverOption {
 
 	out := make([]coverOption, 0, len(body.Images))
 	imgs := body.Images
+
 	for imgIndex := range imgs {
 		img := imgs[imgIndex]
 		if img.Front && img.Image != "" {

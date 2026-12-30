@@ -124,3 +124,64 @@ func TestFindSite(t *testing.T) {
 		t.Errorf("no match: %v", err)
 	}
 }
+
+// TestScrapeDateAcrossPages: two scenes of one date on two pages count as
+// two, so neither takes over the one untitled stored episode of the date.
+func TestScrapeDateAcrossPages(t *testing.T) {
+	restore, err := database.UseMigratedTestDB("../../schema/db")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(restore)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/sites/") {
+			_, _ = w.Write([]byte(`{"data":{"id":5,"name":"S"}}`))
+
+			return
+		}
+
+		switch r.URL.Query().Get("page") {
+		case "1":
+			_, _ = w.Write([]byte(`{"data":[{"id":"x0","title":"New","date":"2026-11-09"},
+				{"id":"x1","title":"First","date":"2026-11-05"}],"meta":{"last":2}}`))
+		case "2":
+			_, _ = w.Write([]byte(`{"data":[{"id":"x2","title":"Second","date":"2026-11-05"}],"meta":{"last":2}}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	old := tpdb.APIURL
+	tpdb.APIURL = srv.URL
+
+	t.Cleanup(func() { tpdb.APIURL = old })
+
+	if err := database.ExecNErr("insert into dbseries (id, seriename) values (1, 'S')"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := database.ExecNErr(
+		"insert into dbserie_episodes (dbserie_id, identifier, title) values (1, '26-11-05', 'Site title')",
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := NewScraper(&Config{SerieName: "S", APIKey: "tok", Site: "5"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if n, err := s.Scrape(context.Background(), false); err != nil || n != 3 {
+		t.Fatalf("scrape: %d %v", n, err)
+	}
+
+	if id := database.Getdatarow[string](
+		false,
+		"select coalesce(scraper_id, '') from dbserie_episodes where title = 'Site title'",
+	); id != "" {
+		t.Errorf("the stored episode was taken by scene %s", id)
+	}
+}

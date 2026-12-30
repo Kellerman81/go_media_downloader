@@ -88,7 +88,13 @@ func legacyClause(c filterClause) filterClause {
 func (c filterClause) apply(value string) (cond string, args []any, ok bool) {
 	switch c.Op {
 	case opLike:
-		return logger.JoinStrings(c.Column, " LIKE ?"), []any{logger.JoinStrings("%", value, "%")}, true
+		return logger.JoinStrings(
+			c.Column,
+			" LIKE ?",
+		), []any{
+			logger.JoinStrings("%", value, "%"),
+		}, true
+
 	case opEq:
 		return logger.JoinStrings(c.Column, " = ?"), []any{value}, true
 	case opGte:
@@ -1615,6 +1621,13 @@ var filterFieldDefs = map[string][]tableFilterField{
 			Clauses:     []filterClause{like("dbalbums.title")},
 		},
 		{
+			Field:       "artist",
+			Label:       "Artist",
+			Widget:      "text",
+			Placeholder: "Song artist...",
+			Clauses:     []filterClause{like("album_files.artist")},
+		},
+		{
 			Field:       "filename",
 			Label:       "Filename",
 			Widget:      "text",
@@ -1992,14 +2005,65 @@ var filterFieldDefs = map[string][]tableFilterField{
 			Clauses: []filterClause{gte("updated_at")},
 		},
 	},
-	"site_downloads": {
+	"track_analysis": {
+		{
+			Field:       "title",
+			Label:       "Title",
+			Widget:      "text",
+			Placeholder: "Filter by title...",
+			Clauses:     []filterClause{like("title")},
+		},
+		{
+			Field:       "artist",
+			Label:       "Artist",
+			Widget:      "text",
+			Placeholder: "Artist...",
+			Clauses:     []filterClause{like("artist")},
+		},
 		{
 			Field:        "status",
 			Label:        "Result",
 			Widget:       "select",
-			Options:      []string{"", "queued", "running", "done", "not_imported", "deleted", "failed", "cancelled", "interrupted"},
-			OptionLabels: []string{"All", "Queued", "Running", "Imported", "Not imported", "Deleted by the import", "Failed", "Cancelled", "Interrupted"},
+			Options:      []string{"", "0", "1"},
+			OptionLabels: []string{"All", "Analysed", "Failed"},
 			Clauses:      []filterClause{eqCol("status")},
+		},
+		{
+			Field:       "bpm",
+			Label:       "BPM From",
+			Widget:      "number",
+			Placeholder: "BPM...",
+			Clauses:     []filterClause{gte("bpm")},
+		},
+	},
+	"site_downloads": {
+		{
+			Field:  "status",
+			Label:  "Result",
+			Widget: "select",
+			Options: []string{
+				"",
+				"queued",
+				"running",
+				"done",
+				"not_imported",
+				"deleted",
+				"failed",
+				"cancelled",
+				"interrupted",
+			},
+			OptionLabels: []string{
+				"All",
+				"Queued",
+				"Running",
+				"Imported",
+				"Not imported",
+				"Deleted by the import",
+				"Failed",
+				"Cancelled",
+				"Interrupted",
+			},
+			Clauses: []filterClause{eqCol("status")},
 		},
 		{
 			Field:       "site",
@@ -2496,6 +2560,7 @@ func renderQualitySelect(label, field string) gomponents.Node {
 
 	for qualityConfigIndex := range qualityConfigs {
 		qc := qualityConfigs[qualityConfigIndex]
+
 		opts = append(opts, createOption(qc.Name, qc.Name, false))
 	}
 
@@ -2569,6 +2634,7 @@ func applyDefinedFilterClauses(
 	for defIndex2 := range defs {
 		def := defs[defIndex2]
 		cls := def.Clauses
+
 		for clIndex := range cls {
 			cl := cls[clIndex]
 			if cl.Legacy {
@@ -2581,6 +2647,7 @@ func applyDefinedFilterClauses(
 	for defIndex := range defs {
 		def := defs[defIndex]
 		value := getParamValue(ctx, logger.JoinStrings("filter-", def.Field))
+
 		if value == "" {
 			continue
 		}
@@ -2589,6 +2656,7 @@ func applyDefinedFilterClauses(
 		for itemIndex := range items {
 			cl := items[itemIndex]
 			cond, clauseArgs, ok := cl.apply(value)
+
 			if !ok {
 				continue
 			}

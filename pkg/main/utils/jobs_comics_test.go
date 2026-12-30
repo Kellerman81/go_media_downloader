@@ -52,7 +52,12 @@ func TestComicsScanAddFound(t *testing.T) {
 	t.Cleanup(func() { anilist.APIURL = old })
 
 	root := t.TempDir()
-	rels := []string{"Berserk/Berserk v01.cbz", "Berserk/Berserk v02.cbz", "Saga/Saga 001 (2012).cbz", "Saga/cover.jpg"}
+	rels := []string{
+		"Berserk/Berserk v01.cbz",
+		"Berserk/Berserk v02.cbz",
+		"Saga/Saga 001 (2012).cbz",
+		"Saga/cover.jpg",
+	}
 	for relIndex := range rels {
 		rel := rels[relIndex]
 		p := filepath.Join(root, filepath.FromSlash(rel))
@@ -153,7 +158,11 @@ func TestComicsScanAddFound(t *testing.T) {
 	}
 
 	if logger.JoinStringsSep(got, "\n") != logger.JoinStringsSep(want, "\n") {
-		t.Errorf("comics:\n%s\nwant:\n%s", logger.JoinStringsSep(got, "\n"), logger.JoinStringsSep(want, "\n"))
+		t.Errorf(
+			"comics:\n%s\nwant:\n%s",
+			logger.JoinStringsSep(got, "\n"),
+			logger.JoinStringsSep(want, "\n"),
+		)
 	}
 
 	// One lookup per series (a run's lookups are kept).

@@ -16,7 +16,7 @@
 //     catalogue search, Audnex (books, chapters, authors), OpenLibrary book
 //     search, Goodreads, OpenSubtitles, Nominatim, MusicBrainz and the
 //     Cover Art Archive, AcoustID, Last.fm, Discogs, Deezer, TheAudioDB,
-//     iTunes, AniList, Comic Vine, IGDB (with the Twitch token),
+//     iTunes, LyricsOVH, LRCLIB, AniList, Comic Vine, IGDB (with the Twitch token),
 //     TheGamesDB, ScreenScraper, the image
 //     hosts (a placeholder JPEG), Pushover, Pushbullet, Telegram, Join,
 //     Prowl, Pushcut, Pushsafer, Simplepush, SendGrid, Mailgun, ntfy.sh,

@@ -18,6 +18,7 @@ type UserTwoFactor struct {
 // Recovery are the hashes of the unused recovery codes.
 func (u *UserTwoFactor) Recovery() []string {
 	var out []string
+
 	_ = json.Unmarshal([]byte(u.RecoveryCodes), &out)
 
 	return out
@@ -80,7 +81,7 @@ func SetUserTOTPStep(userID *uint, step *int64) error {
 // SetUserRecoveryCodes replaces the recovery code hashes.
 func SetUserRecoveryCodes(userID *uint, hashes []string) error {
 	if hashes == nil {
-		hashes = []string{}
+		hashes = make([]string, 0)
 	}
 
 	b, err := json.Marshal(hashes)

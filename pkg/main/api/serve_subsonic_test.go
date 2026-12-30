@@ -98,6 +98,29 @@ func TestSubsonic(t *testing.T) {
 		t.Fatalf("account token: %s", w.Body)
 	}
 
+	// Once an admin account exists the built-in admin can't log in, also
+	// not with a token.
+	if err := database.ExecNErr(
+		"insert into users (username, password_hash, role) values ('boss', 'x', ?)",
+		new(string(database.RoleAdmin)),
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	if w := f.do(
+		t,
+		http.MethodGet,
+		"/subsonic/rest/ping?u=admin&s=salt1&t="+hex.EncodeToString(sum[:]),
+		nil,
+		nil,
+	); strings.Contains(w.Body.String(), `status="ok"`) {
+		t.Fatalf("admin token with an admin account: %s", w.Body)
+	}
+
+	if err := database.ExecNErr("delete from users where username = 'boss'"); err != nil {
+		t.Fatal(err)
+	}
+
 	var res struct {
 		R struct {
 			Status  string `json:"status"`
@@ -122,7 +145,16 @@ func TestSubsonic(t *testing.T) {
 	}
 
 	album := call("getAlbum", "id=al1")
-	wants := []string{`name="Record"`, `artist="Band"`, `songCount="1"`, `id="tr31"`, `title="Song"`, `suffix="mp3"`, `duration="180"`, `genre="rock"`}
+	wants := []string{
+		`name="Record"`,
+		`artist="Band"`,
+		`songCount="1"`,
+		`id="tr31"`,
+		`title="Song"`,
+		`suffix="mp3"`,
+		`duration="180"`,
+		`genre="rock"`,
+	}
 	for wantIndex := range wants {
 		want := wants[wantIndex]
 		if !strings.Contains(album, want) {
@@ -138,7 +170,14 @@ func TestSubsonic(t *testing.T) {
 		t.Errorf("artist folder: %s", body)
 	}
 
-	typs := []string{"newest", "random", "alphabeticalByName", "alphabeticalByArtist", "byGenre&genre=pop", "byYear&fromYear=2000&toYear=2002"}
+	typs := []string{
+		"newest",
+		"random",
+		"alphabeticalByName",
+		"alphabeticalByArtist",
+		"byGenre&genre=pop",
+		"byYear&fromYear=2000&toYear=2002",
+	}
 	for typIndex := range typs {
 		typ := typs[typIndex]
 		if body := call("getAlbumList2", "type="+typ); !strings.Contains(body, `id="al1"`) {

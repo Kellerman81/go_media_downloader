@@ -668,7 +668,9 @@ func (s *ircSession) connectAndListen(ctx context.Context, cl *config.ListsConfi
 		if !joined {
 			if ircIsWelcome(line) {
 				if cl.IRCNickServPassword != "" {
-					_ = send(logger.JoinStrings("PRIVMSG NickServ :IDENTIFY ", cl.IRCNickServPassword))
+					_ = send(
+						logger.JoinStrings("PRIVMSG NickServ :IDENTIFY ", cl.IRCNickServPassword),
+					)
 					identifyBy = time.Now().Add(ircIdentifyTimeout)
 				} else {
 					s.joinChannels(send, cl)
@@ -917,8 +919,8 @@ func ircPing(line string) (prefix, token string, ok bool) {
 		return "", "", false
 	}
 
-	if idx := strings.IndexByte(line, ':'); idx >= 0 {
-		return "", line[idx+1:], true
+	if _, after, ok := strings.Cut(line, ":"); ok {
+		return "", after, true
 	}
 
 	return strings.TrimSpace(strings.TrimPrefix(line, "PING")), "", true
@@ -964,7 +966,13 @@ func ircIdentifyResult(line string) (done, ok bool) {
 	}
 
 	text := strings.ToLower(fields[3])
-	items := []string{"you are now identified", "you are now logged in", "password accepted", "you are now recognized"}
+	items := []string{
+		"you are now identified",
+		"you are now logged in",
+		"password accepted",
+		"you are now recognized",
+	}
+
 	for itemIndex := range items {
 		s := items[itemIndex]
 		if strings.Contains(text, s) {
@@ -972,7 +980,14 @@ func ircIdentifyResult(line string) (done, ok bool) {
 		}
 	}
 
-	values := []string{"invalid password", "password incorrect", "incorrect password", "is not registered", "isn't registered", "not a registered"}
+	values := []string{
+		"invalid password",
+		"password incorrect",
+		"incorrect password",
+		"is not registered",
+		"isn't registered",
+		"not a registered",
+	}
 	for valueIndex := range values {
 		s := values[valueIndex]
 		if strings.Contains(text, s) {
@@ -1015,7 +1030,8 @@ func stripIRCFormatting(s string) string {
 
 			byteOffset += fg
 
-			if fg > 0 && byteOffset+2 < len(s) && s[byteOffset+1] == ',' && isASCIIDigit(s[byteOffset+2]) {
+			if fg > 0 && byteOffset+2 < len(s) && s[byteOffset+1] == ',' &&
+				isASCIIDigit(s[byteOffset+2]) {
 				byteOffset++
 
 				byteOffset += ircColorDigits(s, byteOffset+1)
@@ -1075,8 +1091,8 @@ func ircPrivmsg(line string) (ircMessage, bool) {
 	}
 
 	nick := prefix
-	if bang := strings.IndexByte(prefix, '!'); bang >= 0 {
-		nick = prefix[:bang]
+	if before, _, ok := strings.Cut(prefix, "!"); ok {
+		nick = before
 	}
 
 	return ircMessage{nick: nick, channel: strings.TrimSpace(target), text: text}, true

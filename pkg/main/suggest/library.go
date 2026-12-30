@@ -94,7 +94,7 @@ func LoadState() State {
 }
 
 func loadState() State {
-	s := State{Runs: map[string]*Run{}}
+	s := State{Runs: make(map[string]*Run)}
 
 	if b, err := os.ReadFile(statePath()); err == nil {
 		if err := json.Unmarshal(b, &s); err != nil {
@@ -103,7 +103,7 @@ func loadState() State {
 	}
 
 	if s.Runs == nil {
-		s.Runs = map[string]*Run{}
+		s.Runs = make(map[string]*Run)
 	}
 
 	return s
@@ -226,7 +226,7 @@ func Start() error {
 
 func findAll(ctx context.Context) error {
 	dismissed := LoadState().Dismissed
-	runs := map[string]*Run{}
+	runs := make(map[string]*Run)
 
 	for l := range LibraryKinds {
 		r, err := Find(ctx, &LibraryKinds[l], dismissed)
@@ -276,7 +276,7 @@ var libraries = map[string]librarySQL{
 // title counts against its genres and people).
 func librarySeeds(kind *string) map[uint]float64 {
 	q := libraries[*kind]
-	seeds := map[uint]float64{}
+	seeds := make(map[uint]float64)
 
 	items := database.StructscanT[struct {
 		DbID  uint `db:"db_id"`
@@ -284,7 +284,9 @@ func librarySeeds(kind *string) map[uint]float64 {
 	}](false, 0, q.seeds)
 	for itemIndex := range items {
 		r := items[itemIndex]
+
 		seeds[r.DbID] = 1
+
 		if r.Files {
 			seeds[r.DbID] += 0.5
 		}
@@ -320,10 +322,10 @@ type exclusions struct {
 
 func loadExclusions(kind *string, dismissed []string) *exclusions {
 	ex := &exclusions{
-		tmdb: map[int]bool{},
-		imdb: map[string]bool{},
-		tvdb: map[int]bool{},
-		keys: map[string]bool{},
+		tmdb: make(map[int]bool),
+		imdb: make(map[string]bool),
+		tvdb: make(map[int]bool),
+		keys: make(map[string]bool),
 	}
 
 	items := database.StructscanT[struct {
@@ -333,13 +335,19 @@ func loadExclusions(kind *string, dismissed []string) *exclusions {
 	}](false, 0, libraries[*kind].exclude)
 	for itemIndex := range items {
 		r := items[itemIndex]
+
 		ex.tmdb[r.TMDB] = r.TMDB > 0
 		ex.imdb[r.IMDb] = r.IMDb != ""
 		ex.tvdb[r.TVDB] = r.TVDB > 0
 	}
 
 	// Titles deleted with "don't add again".
-	ids := database.GetrowsN[string](false, 0, "SELECT ext_id FROM import_exclusions WHERE kind = ? AND ext_id != ''", kind)
+	ids := database.GetrowsN[string](
+		false,
+		0,
+		"SELECT ext_id FROM import_exclusions WHERE kind = ? AND ext_id != ''",
+		kind,
+	)
 	for idIndex := range ids {
 		id := ids[idIndex]
 		if n, err := strconv.Atoi(id); err == nil {
@@ -351,6 +359,7 @@ func loadExclusions(kind *string, dismissed []string) *exclusions {
 
 	for dismissedIndex := range dismissed {
 		k := dismissed[dismissedIndex]
+
 		ex.keys[k] = true
 	}
 
@@ -393,7 +402,7 @@ func Find(ctx context.Context, kind *string, dismissed []string) (*Run, error) {
 	}
 
 	ex := loadExclusions(kind, dismissed)
-	cands := map[string]*Candidate{}
+	cands := make(map[string]*Candidate)
 
 	add := func(c *Candidate, source, reason string) {
 		if ex.has(c) {
@@ -428,12 +437,18 @@ func Find(ctx context.Context, kind *string, dismissed []string) (*Run, error) {
 
 	idList := p.TopPeople(6)
 	for idIndex := range idList {
-		run.TopPeople = append(run.TopPeople, p.names[logger.JoinStrings("p", strconv.Itoa(idList[idIndex]))])
+		run.TopPeople = append(
+			run.TopPeople,
+			p.names[logger.JoinStrings("p", strconv.Itoa(idList[idIndex]))],
+		)
 	}
 
 	idList2 := p.TopCompanies(6)
 	for idIndex2 := range idList2 {
-		run.TopCompanies = append(run.TopCompanies, p.names[logger.JoinStrings("c", strconv.Itoa(idList2[idIndex2]))])
+		run.TopCompanies = append(
+			run.TopCompanies,
+			p.names[logger.JoinStrings("c", strconv.Itoa(idList2[idIndex2]))],
+		)
 	}
 
 	list := make([]*Candidate, 0, len(cands))
@@ -456,6 +471,7 @@ func Find(ctx context.Context, kind *string, dismissed []string) (*Run, error) {
 	if tmdb != nil {
 		for listIndex := range list {
 			c := list[listIndex]
+
 			if ctx.Err() != nil {
 				break
 			}
@@ -479,7 +495,7 @@ func Find(ctx context.Context, kind *string, dismissed []string) (*Run, error) {
 func final(list []*Candidate) []Candidate {
 	quota := map[string]int{"related": Count / 2, "imdb": Count / 3, "discover": Count / 2}
 	taken := make([]bool, len(list))
-	seen := map[int]bool{}
+	seen := make(map[int]bool)
 
 	var out []Candidate
 
@@ -563,6 +579,7 @@ func score(p *Profile, c *Candidate) {
 
 	reasons := slices.Clone(c.why)
 	items := res.Reasons
+
 	for itemIndex := range items {
 		r := items[itemIndex]
 		if !slices.Contains(reasons, r) {
@@ -571,7 +588,13 @@ func score(p *Profile, c *Candidate) {
 	}
 
 	if len(c.recNames) > 0 {
-		reasons = append(reasons, logger.JoinStrings("like ", logger.JoinStringsSep(c.recNames[:min(2, len(c.recNames))], ", ")))
+		reasons = append(
+			reasons,
+			logger.JoinStrings(
+				"like ",
+				logger.JoinStringsSep(c.recNames[:min(2, len(c.recNames))], ", "),
+			),
+		)
 	}
 
 	c.Reasons = reasons[:min(len(reasons), 5)]
@@ -590,14 +613,19 @@ func relatedCandidates(kind *string, seeds map[uint]float64, add func(*Candidate
 		Poster string  `db:"poster"`
 	}
 
-	byTMDB := map[int]*Candidate{}
-	recs := map[int][]uint{}
+	byTMDB := make(map[int]*Candidate)
+	recs := make(map[int][]uint)
 
-	items := database.StructscanT[rel](false, 0,
-		"SELECT db_id, tmdb_id, title, year, rating, poster FROM media_related WHERE kind = ?", kind)
+	items := database.StructscanT[rel](
+		false,
+		0,
+		"SELECT db_id, tmdb_id, title, year, rating, poster FROM media_related WHERE kind = ?",
+		kind,
+	)
 	for itemIndex := range items {
 		r := items[itemIndex]
 		c := byTMDB[r.TMDB]
+
 		if c == nil {
 			c = &Candidate{
 				Kind:   *kind,
@@ -674,14 +702,16 @@ func imdbCandidates(kind *string, p *Profile, add func(*Candidate, string, strin
 		return
 	}
 
-	votes := map[string][2]float64{}
+	votes := make(map[string][2]float64)
 	items := database.StructscanT[struct {
 		TConst string  `db:"tconst"`
 		Votes  int     `db:"num_votes"`
 		Rating float64 `db:"average_rating"`
 	}](true, 0, "SELECT tconst, num_votes, average_rating FROM imdb_ratings WHERE num_votes >= ?", imdbMinVotes)
+
 	for itemIndex := range items {
 		r := items[itemIndex]
+
 		votes[r.TConst] = [2]float64{float64(r.Votes), r.Rating}
 	}
 
@@ -713,6 +743,7 @@ func imdbCandidates(kind *string, p *Profile, add func(*Candidate, string, strin
 	for valueIndex := range values {
 		t := values[valueIndex]
 		v, ok := votes[t.TConst]
+
 		if !ok {
 			continue
 		}
@@ -753,6 +784,7 @@ func imdbCandidates(kind *string, p *Profile, add func(*Candidate, string, strin
 	entries := cands[:min(len(cands), 200)]
 	for entryIndex := range entries {
 		c := entries[entryIndex]
+
 		c.Score = 0
 		add(c, "imdb", "")
 	}
@@ -779,6 +811,7 @@ func discoverCandidates(
 		for itemIndex := range items {
 			c := items[itemIndex]
 			src := source
+
 			if c.Upcoming {
 				src = "upcoming"
 			}
@@ -790,7 +823,11 @@ func discoverCandidates(
 	companies := p.TopCompanies(5)
 	for idIndex := range companies {
 		ask(
-			logger.JoinStrings("with_companies=", strconv.Itoa(companies[idIndex]), "&sort_by=popularity.desc"),
+			logger.JoinStrings(
+				"with_companies=",
+				strconv.Itoa(companies[idIndex]),
+				"&sort_by=popularity.desc",
+			),
 			"company",
 			p.names[logger.JoinStrings("c", strconv.Itoa(companies[idIndex]))],
 		)
@@ -800,7 +837,11 @@ func discoverCandidates(
 	if *kind == "movie" {
 		for idIndex2 := range people {
 			ask(
-				logger.JoinStrings("with_cast=", strconv.Itoa(people[idIndex2]), "&sort_by=popularity.desc"),
+				logger.JoinStrings(
+					"with_cast=",
+					strconv.Itoa(people[idIndex2]),
+					"&sort_by=popularity.desc",
+				),
 				"cast",
 				p.names[logger.JoinStrings("p", strconv.Itoa(people[idIndex2]))],
 			)
@@ -987,6 +1028,7 @@ func enrich(ctx context.Context, tmdb discoverer, c *Candidate) {
 
 		for genreIndex := range genres {
 			g := genres[genreIndex]
+
 			c.feats.Genres = append(c.feats.Genres, imdbGenre(g.Name))
 		}
 	}
@@ -995,12 +1037,14 @@ func enrich(ctx context.Context, tmdb discoverer, c *Candidate) {
 		items := credits.Cast[:min(len(credits.Cast), CastPositions)]
 		for itemIndex := range items {
 			m := items[itemIndex]
+
 			c.feats.People = append(c.feats.People, m.ID)
 		}
 	}
 
 	for companyIndex := range companies {
 		co := companies[companyIndex]
+
 		c.feats.Companies = append(c.feats.Companies, co.ID)
 	}
 }
@@ -1055,6 +1099,7 @@ func backfillCompanies(ctx context.Context, kind *string, tmdb discoverer) int {
 
 	for rowIndex := range rows {
 		r := rows[rowIndex]
+
 		if ctx.Err() != nil {
 			break
 		}

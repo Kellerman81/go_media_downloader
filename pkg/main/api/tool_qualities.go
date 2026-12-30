@@ -74,6 +74,7 @@ func renderQualitiesPanel(csrf string, edit *database.Qualities, message string)
 	// tab wins after a reload).
 	tabs := make([]pageTab, 0, len(qualityTypes))
 	items := qualityTypes
+
 	for itemIndex := range items {
 		t := items[itemIndex]
 		typ, _ := strconv.Atoi(t.value)
@@ -152,7 +153,12 @@ func renderQualitiesTypeCard(csrf string, typ int, rows []database.Qualities) go
 				html.Button(
 					html.Type("button"),
 					html.Class("btn btn-sm btn-outline-primary"),
-					hx.Get(logger.JoinStrings("/admin/qualities/form?id=", strconv.FormatUint(uint64(q.ID), 10))),
+					hx.Get(
+						logger.JoinStrings(
+							"/admin/qualities/form?id=",
+							strconv.FormatUint(uint64(q.ID), 10),
+						),
+					),
 					hx.Target("#qdForm"),
 					gomponents.Attr(
 						"onclick",
@@ -270,8 +276,10 @@ func renderQualityEntryForm(csrf string, q *database.Qualities) gomponents.Node 
 
 	typeOpts := make([]gomponents.Node, 0, len(qualityTypes))
 	items := qualityTypes
+
 	for itemIndex := range items {
 		t := items[itemIndex]
+
 		typeOpts = append(typeOpts, html.Option(html.Value(t.value), gomponents.Text(t.label),
 			gomponents.If(t.value == strconv.Itoa(q.QualityType), html.Selected())))
 	}
@@ -443,7 +451,12 @@ func renderQualityEntryForm(csrf string, q *database.Qualities) gomponents.Node 
 					gomponents.If(q.ID != 0, html.Button(
 						html.Type("button"),
 						html.Class("btn btn-outline-secondary"),
-						hx.Get(logger.JoinStrings("/admin/qualities/form?type=", strconv.Itoa(q.QualityType))),
+						hx.Get(
+							logger.JoinStrings(
+								"/admin/qualities/form?type=",
+								strconv.Itoa(q.QualityType),
+							),
+						),
 						hx.Target("#qdForm"),
 						gomponents.Text("Cancel"),
 					)),
@@ -542,6 +555,7 @@ func qdProblems(q *database.Qualities, all []database.Qualities) (errs, warns []
 					q.Regexgroup,
 				), "."),
 			)
+
 		case !strings.HasPrefix(q.Regex, "(?i)"):
 			warns = append(warns, "The regex doesn't start with (?i), so it is case-sensitive.")
 		}
@@ -560,13 +574,24 @@ func qdProblems(q *database.Qualities, all []database.Qualities) (errs, warns []
 		}
 
 		if strings.EqualFold(o.Name, q.Name) {
-			errs = append(errs, logger.JoinStrings(qdTypeLabel(q.QualityType), " already has an entry ", o.Name, "."))
+			errs = append(
+				errs,
+				logger.JoinStrings(
+					qdTypeLabel(q.QualityType),
+					" already has an entry ",
+					o.Name,
+					".",
+				),
+			)
 		}
 
 		if o.Priority == q.Priority {
 			warns = append(
 				warns,
-				logger.JoinStrings(o.Name, " has the same priority; the parser can't tell them apart in rankings."),
+				logger.JoinStrings(
+					o.Name,
+					" has the same priority; the parser can't tell them apart in rankings.",
+				),
 			)
 		}
 
@@ -574,7 +599,10 @@ func qdProblems(q *database.Qualities, all []database.Qualities) (errs, warns []
 		for itemIndex := range items {
 			w := items[itemIndex]
 			if w != "" && slices.Contains(words, w) {
-				warns = append(warns, logger.JoinStrings("The string “", w, "” is also one of ", o.Name, "."))
+				warns = append(
+					warns,
+					logger.JoinStrings("The string “", w, "” is also one of ", o.Name, "."),
+				)
 			}
 		}
 	}
@@ -591,6 +619,7 @@ func HandleQualityCheck(c *gin.Context) {
 	out := make([]gomponents.Node, 0, 8)
 	for errIndex := range errs {
 		e := errs[errIndex]
+
 		out = append(
 			out,
 			html.Div(
@@ -603,6 +632,7 @@ func HandleQualityCheck(c *gin.Context) {
 
 	for warnIndex := range warns {
 		w := warns[warnIndex]
+
 		out = append(
 			out,
 			html.Div(
@@ -715,8 +745,14 @@ func HandleQualitySave(c *gin.Context) {
 	q := qdPosted(c)
 
 	if errs, _ := qdProblems(&q, qdAll()); len(errs) > 0 {
-		c.String(http.StatusOK, renderComponentToString(renderQualitiesPanel(getCSRFToken(c), &q,
-			renderAlert(logger.JoinStrings("Not saved: ", logger.JoinStringsSep(errs, " ")), "danger"))))
+		c.String(http.StatusOK, renderComponentToString(renderQualitiesPanel(
+			getCSRFToken(c),
+			&q,
+			renderAlert(
+				logger.JoinStrings("Not saved: ", logger.JoinStringsSep(errs, " ")),
+				"danger",
+			),
+		)))
 
 		return
 	}
@@ -825,6 +861,7 @@ func HandleQualityOrder(c *gin.Context) {
 	for idIndex := range ids {
 		s := ids[idIndex]
 		id, _ := strconv.ParseUint(s, 10, 64)
+
 		if q := byID[uint(id)]; q != nil {
 			order = append(order, q)
 			prios = append(prios, q.Priority)
@@ -868,6 +905,15 @@ func HandleQualityOrder(c *gin.Context) {
 		changed++
 	}
 
-	qdApply(c, &database.Qualities{QualityType: typ},
-		logger.JoinStrings("Order of ", qdTypeLabel(typ), " saved (", strconv.Itoa(changed), " priorities changed)."))
+	qdApply(
+		c,
+		&database.Qualities{QualityType: typ},
+		logger.JoinStrings(
+			"Order of ",
+			qdTypeLabel(typ),
+			" saved (",
+			strconv.Itoa(changed),
+			" priorities changed).",
+		),
+	)
 }

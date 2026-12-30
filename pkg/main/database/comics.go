@@ -109,6 +109,21 @@ func FindDbcomic(seriesSlug, number *string) uint {
 	)
 }
 
+// FindDbcomicUnit is FindDbcomic for one unit (issue, volume, chapter)
+// and, when volumeID isn't empty, one Comic Vine volume (or a comic that
+// records none): "Batman" 1940 and 2011 are different comics.
+func FindDbcomicUnit(seriesSlug, number, unit, volumeID *string) uint {
+	return Getdatarow[uint](
+		false,
+		"select id from dbcomics where slug = ? and number = ? and unit = ? and (? = '' or comicvine_volume_id = '' or comicvine_volume_id = ?) order by id limit 1",
+		seriesSlug,
+		number,
+		unit,
+		volumeID,
+		volumeID,
+	)
+}
+
 // FindDbcomicByComicvine is the comic of a Comic Vine issue id; 0 none.
 func FindDbcomicByComicvine(issueID *string) uint {
 	if issueID == nil || *issueID == "" {

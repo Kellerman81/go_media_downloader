@@ -19,7 +19,6 @@ import (
 	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/photos"
 	"github.com/Kellerman81/go_media_downloader/pkg/main/utils"
-	"github.com/jmoiron/sqlx"
 )
 
 const (
@@ -33,9 +32,11 @@ const (
 type precacheTask struct {
 	key   string
 	kind  string
-	query string // followed by the cursor and LIMIT arguments
-	args  any    // media group or list names
-	lib   *libKind
+	query string // ends with the cursor and LIMIT placeholders
+	// args are the media group or list names, then two slots the batch
+	// fills with the cursor and the limit.
+	args []any
+	lib  *libKind
 }
 
 type precacheItem struct {
@@ -109,8 +110,10 @@ func precacheCursors(
 func precachedKinds() map[string]bool {
 	kinds := make(map[string]bool)
 	tasks := precacheTasks()
+
 	for taskIndex := range tasks {
 		task := tasks[taskIndex]
+
 		kinds[cmp.Or(precacheSubKinds[task.kind], task.kind)] = true
 	}
 
@@ -129,6 +132,7 @@ func precacheTasks() []precacheTask {
 	groups := config.PrecacheGroups()
 	for groupIndex := range groups {
 		group := groups[groupIndex]
+
 		var lib *libKind
 
 		for libKindIndex := range libKinds {
@@ -138,12 +142,20 @@ func precacheTasks() []precacheTask {
 			}
 		}
 
-		add := func(kind, query string, args any) {
+		// The list names are written into each query once here instead of
+		// expanding "IN (?)" for every batch.
+		listArgs := make([]any, len(group.ListsNames))
+		for nameIndex := range group.ListsNames {
+			listArgs[nameIndex] = &group.ListsNames[nameIndex]
+		}
+
+		inLists := logger.JoinStrings(" IN (?", group.ListsQu, ")")
+		add := func(kind, query string, names []any) {
 			tasks = append(tasks, precacheTask{
 				key:   logger.JoinStrings(group.NamePrefix, "\x00", kind),
 				kind:  kind,
 				query: query,
-				args:  args,
+				args:  append(slices.Clip(names), nil, nil),
 				lib:   lib,
 			})
 		}
@@ -157,12 +169,15 @@ func precacheTasks() []precacheTask {
 				lib.entryTable(),
 				" e ON e.id = f.",
 				lib.FilesFK,
-				" WHERE e.listname IN (?) AND f.id > ? ORDER BY f.id LIMIT ?",
+				" WHERE e.listname",
+				inLists,
+				" AND f.id > ? ORDER BY f.id LIMIT ?",
 			)
 		}
 
 		seen := make(map[string]bool)
 		kinds := group.Precache
+
 		for kindIndex := range kinds {
 			kind := kinds[kindIndex]
 			if seen[kind] || !config.CanPrecache(kind, group.IsType) {
@@ -175,19 +190,20 @@ func precacheTasks() []precacheTask {
 				add(
 					kind,
 					"SELECT id FROM games WHERE media_group = ? COLLATE NOCASE AND cover <> '' AND id > ? ORDER BY id LIMIT ?",
-					group.Name,
+					[]any{&group.Name},
 				)
+
 			case config.PrecachePhotos:
 				add(
 					kind,
 					"SELECT id FROM pictures WHERE media_group = ? COLLATE NOCASE AND id > ? ORDER BY id LIMIT ?",
-					group.Name,
+					[]any{&group.Name},
 				)
 				add(
 					precachePhotoFaces,
 					"SELECT f.id FROM picture_faces f JOIN pictures p ON p.id = f.picture_id"+
 						" WHERE p.media_group = ? COLLATE NOCASE AND f.id > ? ORDER BY f.id LIMIT ?",
-					group.Name,
+					[]any{&group.Name},
 				)
 
 			default:
@@ -203,13 +219,15 @@ func precacheTasks() []precacheTask {
 						column,
 						" AS id FROM ",
 						lib.entryTable(),
-						" WHERE listname IN (?) AND ",
+						" WHERE listname",
+						inLists,
+						" AND ",
 						column,
 						" > ? ORDER BY id LIMIT ?",
-					), group.ListsNames)
+					), listArgs)
 
 					if lib.is(episodic) {
-						add(precacheEpisodeThumbs, files("f.id"), group.ListsNames)
+						add(precacheEpisodeThumbs, files("f.id"), listArgs)
 					}
 
 				case config.PrecacheKaraoke:
@@ -217,12 +235,12 @@ func precacheTasks() []precacheTask {
 						add(
 							kind,
 							files("f.id, COALESCE(f.location, '') AS location"),
-							group.ListsNames,
+							listArgs,
 						)
 					}
 
 				case config.PrecacheSubtitles, config.PrecacheSprites:
-					add(kind, files("f.id, COALESCE(f.location, '') AS location"), group.ListsNames)
+					add(kind, files("f.id, COALESCE(f.location, '') AS location"), listArgs)
 				}
 			}
 		}
@@ -259,8 +277,7 @@ func precacheMediaFiles(parent context.Context) error {
 	var runErr error
 
 	for len(tasks) > 0 && ctx.Err() == nil {
-		task := tasks[index]
-		done, err := precacheBatch(ctx, task, after)
+		done, err := precacheBatch(ctx, tasks[index], after)
 
 		switch {
 		case ctx.Err() != nil:
@@ -291,20 +308,21 @@ func precacheMediaFiles(parent context.Context) error {
 }
 
 func precacheBatch(ctx context.Context, task precacheTask, after map[string]uint64) (bool, error) {
-	query, args, err := sqlx.In(task.query, task.args, after[task.key], precacheBatchSize)
-	if err != nil {
-		return false, fmt.Errorf("precache %s: %w", task.key, err)
-	}
+	cursor, limit := after[task.key], precacheBatchSize
+	args := task.args
+
+	args[len(args)-2], args[len(args)-1] = &cursor, &limit
 
 	var items []precacheItem
 
-	if err := database.Getdb(false).SelectContext(ctx, &items, query, args...); err != nil {
+	if err := database.Getdb(false).SelectContext(ctx, &items, task.query, args...); err != nil {
 		return false, fmt.Errorf("precache %s: %w", task.key, err)
 	}
 
 	values := items
 	for valueIndex := range values {
 		item := values[valueIndex]
+
 		if ctx.Err() != nil {
 			return false, ctx.Err()
 		}
@@ -365,7 +383,7 @@ func precacheFile(ctx context.Context, task precacheTask, item precacheItem) err
 		}
 
 		_, gridErr := photos.Thumb(ctx, pic, photos.SizeGrid)
-		_, viewErr := photos.ViewFile(ctx, pic)
+		_, viewErr := photos.ScreenFile(ctx, pic)
 
 		return errors.Join(gridErr, viewErr)
 
@@ -398,12 +416,12 @@ func precacheFile(ctx context.Context, task precacheTask, item precacheItem) err
 		}
 
 		out := filepath.Join(spriteCacheDir(), spriteName(item.Path, st.ModTime()))
-		if _, err := os.Stat(out); errors.Is(err, os.ErrNotExist) {
-			if claimed, _ := claimSprite(out); claimed {
-				return buildSprite(ctx, item.Path, out)
-			}
-		} else {
+		if _, err := os.Stat(out); !errors.Is(err, os.ErrNotExist) {
 			return err
+		}
+
+		if claimed, _ := claimSprite(out); claimed {
+			return buildSprite(ctx, item.Path, out)
 		}
 	}
 

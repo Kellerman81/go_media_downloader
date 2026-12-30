@@ -135,7 +135,14 @@ func TestJellyfin(t *testing.T) {
 
 	// Movies: only the one with a file, with its IDs and the translation.
 	loadTestLanguages(t)
-	database.SetTranslation(new("dbmovie"), new(uint(1)), new("title"), new("de"), new("Fremd"), "Alien")
+	database.SetTranslation(
+		new("dbmovie"),
+		new(uint(1)),
+		new("title"),
+		new("de"),
+		new("Fremd"),
+		"Alien",
+	)
 
 	var movies jfTestResult
 	jfGetJSON(
@@ -427,7 +434,10 @@ func TestJellyfin(t *testing.T) {
 		t.Fatalf("anna's views: %+v", annaViews)
 	}
 
-	targets := []string{"/jellyfin/Items/" + eps.Items[0].ID, "/jellyfin/Videos/" + eps.Items[0].ID + "/stream?static=true"}
+	targets := []string{
+		"/jellyfin/Items/" + eps.Items[0].ID,
+		"/jellyfin/Videos/" + eps.Items[0].ID + "/stream?static=true",
+	}
 	for targetIndex := range targets {
 		target := targets[targetIndex]
 		if w := f.do(t, http.MethodGet, target, nil, ha); w.Code != http.StatusNotFound {

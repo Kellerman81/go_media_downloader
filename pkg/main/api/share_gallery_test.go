@@ -308,7 +308,13 @@ func TestGallery(t *testing.T) {
 			httptest.NewRequest(http.MethodGet, base+"/live/"+tc.id+"?warm=1", nil),
 			tc.cookie,
 		); w.Code != tc.want {
-			t.Errorf("live clip %s (joined %v): %d, want %d", tc.id, tc.cookie != nil, w.Code, tc.want)
+			t.Errorf(
+				"live clip %s (joined %v): %d, want %d",
+				tc.id,
+				tc.cookie != nil,
+				w.Code,
+				tc.want,
+			)
 		}
 	}
 

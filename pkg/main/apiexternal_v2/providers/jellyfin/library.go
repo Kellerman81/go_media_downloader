@@ -5,11 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 var errMissingLibraryServer = errors.New("jellyfin server URL and API key are required")
@@ -143,11 +144,17 @@ func (p *Provider) UserItems(
 		return nil, err
 	}
 
-	return p.items(ctx, serverURL, apiKey, logger.JoinStrings("/Users/", url.PathEscape(uid), "/Items"), url.Values{
-		"Recursive":        {"true"},
-		"IncludeItemTypes": {itemType},
-		"Fields":           {"ProviderIds"},
-	})
+	return p.items(
+		ctx,
+		serverURL,
+		apiKey,
+		logger.JoinStrings("/Users/", url.PathEscape(uid), "/Items"),
+		url.Values{
+			"Recursive":        {"true"},
+			"IncludeItemTypes": {itemType},
+			"Fields":           {"ProviderIds"},
+		},
+	)
 }
 
 // MarkPlayed marks an item played for a user.
@@ -165,7 +172,13 @@ func (p *Provider) MarkPlayed(
 	return p.request(
 		ctx,
 		http.MethodPost,
-		logger.JoinStrings(serverURL, "/Users/", url.PathEscape(uid), "/PlayedItems/", url.PathEscape(itemID)),
+		logger.JoinStrings(
+			serverURL,
+			"/Users/",
+			url.PathEscape(uid),
+			"/PlayedItems/",
+			url.PathEscape(itemID),
+		),
 		apiKey,
 		nil,
 		nil,
@@ -189,7 +202,13 @@ func (p *Provider) MarkFavorite(
 	return p.request(
 		ctx,
 		http.MethodPost,
-		logger.JoinStrings(serverURL, "/Users/", url.PathEscape(uid), "/FavoriteItems/", url.PathEscape(itemID)),
+		logger.JoinStrings(
+			serverURL,
+			"/Users/",
+			url.PathEscape(uid),
+			"/FavoriteItems/",
+			url.PathEscape(itemID),
+		),
 		apiKey,
 		nil,
 		nil,
@@ -212,7 +231,13 @@ func (p *Provider) UnmarkFavorite(
 	return p.request(
 		ctx,
 		http.MethodDelete,
-		logger.JoinStrings(serverURL, "/Users/", url.PathEscape(uid), "/FavoriteItems/", url.PathEscape(itemID)),
+		logger.JoinStrings(
+			serverURL,
+			"/Users/",
+			url.PathEscape(uid),
+			"/FavoriteItems/",
+			url.PathEscape(itemID),
+		),
 		apiKey,
 		nil,
 		nil,
@@ -235,7 +260,15 @@ func (p *Provider) MediaUpdated(
 	serverURL = strings.TrimSuffix(serverURL, "/")
 
 	if len(paths) == 0 {
-		return p.request(ctx, http.MethodPost, logger.JoinStrings(serverURL, "/Library/Refresh"), apiKey, nil, nil, nil)
+		return p.request(
+			ctx,
+			http.MethodPost,
+			logger.JoinStrings(serverURL, "/Library/Refresh"),
+			apiKey,
+			nil,
+			nil,
+			nil,
+		)
 	}
 
 	type update struct {
@@ -248,6 +281,7 @@ func (p *Provider) MediaUpdated(
 	}{}
 	for pathIndex := range paths {
 		path := paths[pathIndex]
+
 		body.Updates = append(body.Updates, update{Path: path, UpdateType: "Created"})
 	}
 

@@ -48,21 +48,27 @@ var (
 	tagRe    = regexp.MustCompile(`<[^>]*>`)
 )
 
+type searchPage struct {
+	Media []anilistMedia `json:"media"`
+}
+
+type searchData struct {
+	Page searchPage `json:"Page"`
+}
+
 // SearchManga returns the manga matching a name.
 func SearchManga(ctx context.Context, name string) ([]Manga, error) {
 	// About one request every two seconds stays below the limit.
-	pace.Lock()
-
-	if wait := 2*time.Second - time.Since(lastCall); wait > 0 {
-		time.Sleep(wait)
+	if err := waitTurn(ctx); err != nil {
+		return nil, err
 	}
 
-	lastCall = time.Now()
-	pace.Unlock()
-
-	body, _ := json.Marshal(
+	body, err := json.Marshal(
 		map[string]any{"query": searchQuery, "variables": map[string]string{"s": name}},
 	)
+	if err != nil {
+		return nil, err
+	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, APIURL, bytes.NewReader(body))
 	if err != nil {
@@ -93,32 +99,17 @@ func SearchManga(ctx context.Context, name string) ([]Manga, error) {
 	}
 
 	var raw struct {
-		Data struct {
-			Page struct {
-				Media []struct {
-					ID    uint `json:"id"`
-					Title struct {
-						English, Romaji, Native string
-					} `json:"title"`
-					Synonyms  []string `json:"synonyms"`
-					StartDate struct {
-						Year int `json:"year"`
-					} `json:"startDate"`
-					Genres      []string `json:"genres"`
-					Description string   `json:"description"`
-					Status      string   `json:"status"`
-					IsAdult     bool     `json:"isAdult"`
-					CoverImage  struct {
-						ExtraLarge string `json:"extraLarge"`
-						Large      string `json:"large"`
-					} `json:"coverImage"`
-				} `json:"media"`
-			} `json:"Page"`
-		} `json:"data"`
+		Data   searchData `json:"data"`
+		Errors []gqlError `json:"errors"`
 	}
 
 	if err := json.Unmarshal(b, &raw); err != nil {
 		return nil, fmt.Errorf("anilist: %w", err)
+	}
+
+	// GraphQL reports a bad query with HTTP 200 (as for the user lists).
+	if len(raw.Errors) > 0 {
+		return nil, fmt.Errorf("anilist: %s", raw.Errors[0].Message)
 	}
 
 	out := make([]Manga, 0, len(raw.Data.Page.Media))
@@ -171,20 +162,66 @@ const userListQuery = `query ($u: String) { MediaListCollection(userName: $u, ty
 		id title { english romaji native } synonyms startDate { year } genres description(asHtml: false)
 		status isAdult volumes coverImage { extraLarge large } } } } } }`
 
+type gqlError struct {
+	Message string `json:"message"`
+}
+
+type anilistCover struct {
+	ExtraLarge string `json:"extraLarge"`
+	Large      string `json:"large"`
+}
+
+type anilistDate struct {
+	Year int `json:"year"`
+}
+
+type anilistTitle struct {
+	English, Romaji, Native string
+}
+
+type anilistMedia struct {
+	ID          uint         `json:"id"`
+	Title       anilistTitle `json:"title"`
+	Synonyms    []string     `json:"synonyms"`
+	StartDate   anilistDate  `json:"startDate"`
+	Genres      []string     `json:"genres"`
+	Description string       `json:"description"`
+	Status      string       `json:"status"`
+	IsAdult     bool         `json:"isAdult"`
+	Volumes     int          `json:"volumes"`
+	CoverImage  anilistCover `json:"coverImage"`
+}
+
+type listEntry struct {
+	Status          string       `json:"status"`
+	ProgressVolumes int          `json:"progressVolumes"`
+	Media           anilistMedia `json:"media"`
+}
+
+type listGroup struct {
+	Entries []listEntry `json:"entries"`
+}
+
+type listCollection struct {
+	Lists []listGroup `json:"lists"`
+}
+
+type listData struct {
+	Collection listCollection `json:"MediaListCollection"`
+}
+
 // UserMangaList returns the manga a user reads, plans or rereads.
 func UserMangaList(ctx context.Context, user string) ([]UserManga, error) {
-	pace.Lock()
-
-	if wait := 2*time.Second - time.Since(lastCall); wait > 0 {
-		time.Sleep(wait)
+	if err := waitTurn(ctx); err != nil {
+		return nil, err
 	}
 
-	lastCall = time.Now()
-	pace.Unlock()
-
-	body, _ := json.Marshal(
+	body, err := json.Marshal(
 		map[string]any{"query": userListQuery, "variables": map[string]string{"u": user}},
 	)
+	if err != nil {
+		return nil, err
+	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, APIURL, bytes.NewReader(body))
 	if err != nil {
@@ -215,38 +252,8 @@ func UserMangaList(ctx context.Context, user string) ([]UserManga, error) {
 	}
 
 	var raw struct {
-		Data struct {
-			Collection struct {
-				Lists []struct {
-					Entries []struct {
-						Status          string `json:"status"`
-						ProgressVolumes int    `json:"progressVolumes"`
-						Media           struct {
-							ID    uint `json:"id"`
-							Title struct {
-								English, Romaji, Native string
-							} `json:"title"`
-							Synonyms  []string `json:"synonyms"`
-							StartDate struct {
-								Year int `json:"year"`
-							} `json:"startDate"`
-							Genres      []string `json:"genres"`
-							Description string   `json:"description"`
-							Status      string   `json:"status"`
-							IsAdult     bool     `json:"isAdult"`
-							Volumes     int      `json:"volumes"`
-							CoverImage  struct {
-								ExtraLarge string `json:"extraLarge"`
-								Large      string `json:"large"`
-							} `json:"coverImage"`
-						} `json:"media"`
-					} `json:"entries"`
-				} `json:"lists"`
-			} `json:"MediaListCollection"`
-		} `json:"data"`
-		Errors []struct {
-			Message string `json:"message"`
-		} `json:"errors"`
+		Data   listData   `json:"data"`
+		Errors []gqlError `json:"errors"`
 	}
 
 	if err := json.Unmarshal(b, &raw); err != nil {
@@ -263,6 +270,7 @@ func UserMangaList(ctx context.Context, user string) ([]UserManga, error) {
 	for itemIndex := range items {
 		l := items[itemIndex]
 		values := l.Entries
+
 		for valueIndex := range values {
 			e := values[valueIndex]
 			m := e.Media
@@ -283,7 +291,9 @@ func UserMangaList(ctx context.Context, user string) ([]UserManga, error) {
 				g.Cover = m.CoverImage.Large
 			}
 
-			entries := append([]string{m.Title.English, m.Title.Romaji, m.Title.Native}, m.Synonyms...)
+			entries := append(
+				[]string{m.Title.English, m.Title.Romaji, m.Title.Native},
+				m.Synonyms...)
 			for entryIndex := range entries {
 				t := entries[entryIndex]
 				if strings.TrimSpace(t) != "" {
@@ -304,4 +314,33 @@ func UserMangaList(ctx context.Context, user string) ([]UserManga, error) {
 	}
 
 	return out, nil
+}
+
+// waitTurn takes the next request slot (one per 2*time.Second) and waits for it
+// outside the lock, so a cancelled request stops waiting and doesn't hold
+// up the others.
+func waitTurn(ctx context.Context) error {
+	pace.Lock()
+
+	slot := lastCall.Add(2 * time.Second)
+	if now := time.Now(); slot.Before(now) {
+		slot = now
+	}
+	lastCall = slot
+	pace.Unlock()
+
+	wait := time.Until(slot)
+	if wait <= 0 {
+		return nil
+	}
+
+	t := time.NewTimer(wait)
+	defer t.Stop()
+
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
 }

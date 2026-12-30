@@ -41,7 +41,10 @@ func checkTemplates() []configFinding {
 					Level:   checkError,
 					Subject: logger.JoinStrings(cfgp.NamePrefix, " naming"),
 					Fix:     configPage("media"),
-					Message: logger.JoinStrings("The naming template doesn't parse, files can't be sorted in: ", err.Error()),
+					Message: logger.JoinStrings(
+						"The naming template doesn't parse, files can't be sorted in: ",
+						err.Error(),
+					),
 				})
 			}
 		}
@@ -55,11 +58,22 @@ func checkTemplates() []configFinding {
 
 				if err := logger.CheckTemplate(text); err != nil {
 					out = append(out, configFinding{
-						Area:    "Templates",
-						Level:   checkError,
-						Subject: logger.JoinStrings(cfgp.NamePrefix, " notification ", n.Event, " ", field),
-						Fix:     configPage("media"),
-						Message: logger.JoinStrings("The ", field, " template doesn't parse, the notification isn't sent: ", err.Error()),
+						Area:  "Templates",
+						Level: checkError,
+						Subject: logger.JoinStrings(
+							cfgp.NamePrefix,
+							" notification ",
+							n.Event,
+							" ",
+							field,
+						),
+						Fix: configPage("media"),
+						Message: logger.JoinStrings(
+							"The ",
+							field,
+							" template doesn't parse, the notification isn't sent: ",
+							err.Error(),
+						),
 					})
 				}
 			}
@@ -86,7 +100,12 @@ func checkRegexes() []configFinding {
 						Level:   checkError,
 						Subject: logger.JoinStrings(r.Name, " (", kind, ")"),
 						Fix:     configPage("regex"),
-						Message: logger.JoinStrings(expr, ": not a valid regular expression (", err.Error(), ")."),
+						Message: logger.JoinStrings(
+							expr,
+							": not a valid regular expression (",
+							err.Error(),
+							").",
+						),
 					})
 				}
 			}
@@ -119,7 +138,7 @@ func checkSchedulers() []configFinding {
 			}
 
 			val := strings.TrimSpace(v.Field(numFieldIndex).String())
-			key := strings.Split(f.Tag.Get("toml"), ",")[0]
+			key, _, _ := strings.Cut(f.Tag.Get("toml"), ",")
 
 			if val == "" {
 				continue
@@ -142,7 +161,12 @@ func checkSchedulers() []configFinding {
 					Level:   checkError,
 					Subject: logger.JoinStrings(s.Name, " ", key),
 					Fix:     configPage("scheduler"),
-					Message: logger.JoinStrings(val, ": the job isn't scheduled (", err.Error(), ")."),
+					Message: logger.JoinStrings(
+						val,
+						": the job isn't scheduled (",
+						err.Error(),
+						").",
+					),
 				})
 			}
 		}
@@ -192,7 +216,12 @@ func checkProviderKeys() []configFinding {
 		add(
 			checkError,
 			subject,
-			logger.JoinStrings(logger.JoinStringsSep(on, ", "), " is on but ", key, " is empty: that source isn't asked."),
+			logger.JoinStrings(
+				logger.JoinStringsSep(on, ", "),
+				" is on but ",
+				key,
+				" is empty: that source isn't asked.",
+			),
 		)
 	}
 
@@ -249,8 +278,29 @@ func checkProviderKeys() []configFinding {
 				add(
 					checkWarning,
 					src.name,
-					logger.JoinStrings(src.name, " is in music_meta_source_priority but ", src.key, " is empty: it is skipped."),
+					logger.JoinStrings(
+						src.name,
+						" is in music_meta_source_priority but ",
+						src.key,
+						" is empty: it is skipped.",
+					),
 				)
+			}
+		}
+
+		if g.LastFMAPIKey == "" {
+			groups := configCheckGroups()
+			for i := range groups {
+				for l := range groups[i].Lists {
+					list := &groups[i].Lists[l]
+					if list.Enabled && list.CfgList != nil && list.CfgList.Enabled &&
+						strings.EqualFold(list.CfgList.ListType, "lastfmtopartists") {
+						add(checkError, list.Name, logger.JoinStrings(
+							"The list ", list.Name, " of ", groups[i].Name,
+							" needs lastfm_apikey, which is empty: its import fails each time. Set the key or disable the list.",
+						))
+					}
+				}
 			}
 		}
 	}
@@ -272,10 +322,23 @@ func checkProviderKeys() []configFinding {
 			key, what string
 			sources   []string
 		}{
-			{"movie_meta_source_priority", "no movie details are fetched", g.MovieMetaSourcePriority},
-			{"movie_rss_meta_source_priority", "RSS titles can't be identified", g.MovieRSSMetaSourcePriority},
-			{"movie_parse_meta_source_priority", "file names can't be identified", g.MovieParseMetaSourcePriority},
+			{
+				"movie_meta_source_priority",
+				"no movie details are fetched",
+				g.MovieMetaSourcePriority,
+			},
+			{
+				"movie_rss_meta_source_priority",
+				"RSS titles can't be identified",
+				g.MovieRSSMetaSourcePriority,
+			},
+			{
+				"movie_parse_meta_source_priority",
+				"file names can't be identified",
+				g.MovieParseMetaSourcePriority,
+			},
 		}
+
 		for listIndex := range lists {
 			list := lists[listIndex]
 			// Empty RSS and parse lists mean imdb, tmdb, omdb.
@@ -289,7 +352,13 @@ func checkProviderKeys() []configFinding {
 				add(
 					checkWarning,
 					list.key,
-					logger.JoinStrings("every source in ", list.key, " has its movie_meta_source_* switch off: ", list.what, "."),
+					logger.JoinStrings(
+						"every source in ",
+						list.key,
+						" has its movie_meta_source_* switch off: ",
+						list.what,
+						".",
+					),
 				)
 			}
 		}
@@ -304,13 +373,23 @@ func checkProviderKeys() []configFinding {
 			add(
 				checkWarning,
 				"audiobook_meta_source_priority",
-				logger.JoinStrings("unknown source \"", src, "\" in audiobook_meta_source_priority (known: audible, audnex, openlibrary): it is ignored."),
+				logger.JoinStrings(
+					"unknown source \"",
+					src,
+					"\" in audiobook_meta_source_priority (known: audible, audnex, openlibrary): it is ignored.",
+				),
 			)
 		}
 	}
 
 	srvs := []struct{ name, url, token string }{
-		{"Plex", g.PlexServerURL, g.PlexToken}, {"Jellyfin", g.JellyfinServerURL, g.JellyfinToken}, {"Emby", g.EmbyServerURL, g.EmbyToken},
+		{
+			"Plex",
+			g.PlexServerURL,
+			g.PlexToken,
+		},
+		{"Jellyfin", g.JellyfinServerURL, g.JellyfinToken},
+		{"Emby", g.EmbyServerURL, g.EmbyToken},
 	}
 	for srvIndex := range srvs {
 		srv := srvs[srvIndex]
@@ -390,7 +469,10 @@ func checkIndexerSettings() []configFinding {
 
 		// An empty url is refused when the config loads.
 		if !strings.HasPrefix(ind.URL, "http://") && !strings.HasPrefix(ind.URL, "https://") {
-			add(checkError, logger.JoinStrings(ind.URL, ": the url must start with http:// or https://."))
+			add(
+				checkError,
+				logger.JoinStrings(ind.URL, ": the url must start with http:// or https://."),
+			)
 		}
 
 		if ind.Apikey == "" && ind.Searchable(false) {
@@ -398,7 +480,14 @@ func checkIndexerSettings() []configFinding {
 		}
 
 		if ind.LimitercallsDaily > 0 && ind.LimitercallsDaily < indexerMinDaily {
-			add(checkWarning, logger.JoinStrings("limiter_calls_daily is ", strconv.Itoa(ind.LimitercallsDaily), ": a search of all missing titles needs a call per title, so most of them wait until the next day."))
+			add(
+				checkWarning,
+				logger.JoinStrings(
+					"limiter_calls_daily is ",
+					strconv.Itoa(ind.LimitercallsDaily),
+					": a search of all missing titles needs a call per title, so most of them wait until the next day.",
+				),
+			)
 		}
 
 		if ind.Limitercalls > 0 && ind.Limiterseconds > 0 &&
@@ -488,14 +577,20 @@ func checkDownloaderSettings() []configFinding {
 		items := downloaderNeeds[dl.DlType]
 		for itemIndex := range items {
 			f := items[itemIndex]
-			if (f == "password" && dl.Password == "") || (f == "username" && dl.Username == "") {
-				msg := logger.JoinStrings("No ", f, ": ", dl.DlType, " refuses the connection.")
-				if f == "password" && dl.DlType != "deluge" {
-					msg = logger.JoinStrings("No password: for ", dl.DlType, " it holds the API key.")
-				}
-
-				add(checkError, msg)
+			if (f != "password" || dl.Password != "") && (f != "username" || dl.Username != "") {
+				continue
 			}
+
+			msg := logger.JoinStrings("No ", f, ": ", dl.DlType, " refuses the connection.")
+			if f == "password" && dl.DlType != "deluge" {
+				msg = logger.JoinStrings(
+					"No password: for ",
+					dl.DlType,
+					" it holds the API key.",
+				)
+			}
+
+			add(checkError, msg)
 		}
 
 		if dl.DelugeMoveAfter && dl.DelugeMoveTo == "" {
@@ -514,6 +609,7 @@ func checkNotificationSettings() []configFinding {
 	items := config.GetSettingsNotificationAll()
 	for itemIndex := range items {
 		n := items[itemIndex]
+
 		var err error
 
 		if n.NotificationType == "csv" {
@@ -546,8 +642,8 @@ func checkNotificationSettings() []configFinding {
 // checkQualitySettings reports qualities used by searching media groups
 // without wanted values, cutoff, indexers or any ranking.
 func checkQualitySettings() []configFinding {
-	video := map[string]bool{}
-	used := map[string]bool{}
+	video := make(map[string]bool)
+	used := make(map[string]bool)
 
 	cfgps := configCheckGroups()
 	for cfgpIndex := range cfgps {
@@ -626,13 +722,21 @@ func checkQualitySettings() []configFinding {
 		case len(q.WantedResolution) > 0 && !slices.ContainsFunc(q.WantedResolution, func(s string) bool { return strings.EqualFold(s, q.CutoffResolution) }):
 			add(
 				checkWarning,
-				logger.JoinStrings("cutoff_resolution ", q.CutoffResolution, " isn't in wanted_resolution: the cutoff is never reached."),
+				logger.JoinStrings(
+					"cutoff_resolution ",
+					q.CutoffResolution,
+					" isn't in wanted_resolution: the cutoff is never reached.",
+				),
 			)
 
 		case len(q.WantedQuality) > 0 && !slices.ContainsFunc(q.WantedQuality, func(s string) bool { return strings.EqualFold(s, q.CutoffQuality) }):
 			add(
 				checkWarning,
-				logger.JoinStrings("cutoff_quality ", q.CutoffQuality, " isn't in wanted_quality: the cutoff is never reached."),
+				logger.JoinStrings(
+					"cutoff_quality ",
+					q.CutoffQuality,
+					" isn't in wanted_quality: the cutoff is never reached.",
+				),
 			)
 		}
 
@@ -665,19 +769,20 @@ var chmodPattern = regexp.MustCompile(`^[0-7]{3,4}$`)
 // unusable permissions, and missing extension lists for the media using
 // them.
 func checkPathSettings() []configFinding {
-	kinds := map[string]map[string]bool{}
+	kinds := make(map[string]map[string]bool)
 
 	cfgps := configCheckGroups()
 	for cfgpIndex := range cfgps {
 		cfgp := cfgps[cfgpIndex]
 		kind := pathExtensionKinds[cfgp.IsType]
+
 		if kind == "" {
 			continue
 		}
 
 		for dataIndex := range cfgp.Data {
 			if kinds[cfgp.Data[dataIndex].TemplatePath] == nil {
-				kinds[cfgp.Data[dataIndex].TemplatePath] = map[string]bool{}
+				kinds[cfgp.Data[dataIndex].TemplatePath] = make(map[string]bool)
 			}
 
 			kinds[cfgp.Data[dataIndex].TemplatePath][kind] = true
@@ -685,7 +790,7 @@ func checkPathSettings() []configFinding {
 
 		for dataImportIndex := range cfgp.DataImport {
 			if kinds[cfgp.DataImport[dataImportIndex].TemplatePath] == nil {
-				kinds[cfgp.DataImport[dataImportIndex].TemplatePath] = map[string]bool{}
+				kinds[cfgp.DataImport[dataImportIndex].TemplatePath] = make(map[string]bool)
 			}
 
 			kinds[cfgp.DataImport[dataImportIndex].TemplatePath][kind] = true
@@ -744,14 +849,27 @@ func checkPathSettings() []configFinding {
 			}[kind]
 			main, norename := lists[0], lists[1]
 
-			if len(main) == 0 {
-				msg := logger.JoinStrings("allowed_", kind, "_extensions is empty: every file in the folder (also .nfo, .jpg, .txt) is taken as ", kind, " and none is renamed.")
-				if len(norename) > 0 {
-					msg = logger.JoinStrings(msg, " allowed_", kind, "_extensions_no_rename only counts with it.")
-				}
-
-				add(checkWarning, msg)
+			if len(main) != 0 {
+				continue
 			}
+
+			msg := logger.JoinStrings(
+				"allowed_",
+				kind,
+				"_extensions is empty: every file in the folder (also .nfo, .jpg, .txt) is taken as ",
+				kind,
+				" and none is renamed.",
+			)
+			if len(norename) > 0 {
+				msg = logger.JoinStrings(
+					msg,
+					" allowed_",
+					kind,
+					"_extensions_no_rename only counts with it.",
+				)
+			}
+
+			add(checkWarning, msg)
 		}
 	}
 
@@ -815,7 +933,11 @@ func checkConversionSettings() []configFinding {
 				) {
 				add(
 					checkWarning,
-					logger.JoinStrings("convert_video makes .mkv files, which allowed_video_extensions of path ", p.Name, " doesn't list: converted videos aren't organized."),
+					logger.JoinStrings(
+						"convert_video makes .mkv files, which allowed_video_extensions of path ",
+						p.Name,
+						" doesn't list: converted videos aren't organized.",
+					),
 				)
 			}
 
@@ -830,7 +952,13 @@ func checkConversionSettings() []configFinding {
 				) {
 				add(
 					checkWarning,
-					logger.JoinStrings("convert_audio makes ", t.Ext, " files, which allowed_audio_extensions of path ", p.Name, " doesn't list: converted files aren't organized."),
+					logger.JoinStrings(
+						"convert_audio makes ",
+						t.Ext,
+						" files, which allowed_audio_extensions of path ",
+						p.Name,
+						" doesn't list: converted files aren't organized.",
+					),
 				)
 			}
 		}
@@ -870,7 +998,10 @@ func checkBackupSettings() []configFinding {
 				Level:   checkError,
 				Subject: "rclone",
 				Fix:     configPage("general"),
-				Message: logger.JoinStrings(cloudbackup.Executable(), " wasn't found: install rclone or set rclone_path; no file is copied."),
+				Message: logger.JoinStrings(
+					cloudbackup.Executable(),
+					" wasn't found: install rclone or set rclone_path; no file is copied.",
+				),
 			})
 		}
 	}
@@ -908,13 +1039,18 @@ func checkGPUEncoder(ctx context.Context) []configFinding {
 			names := hwEncoders
 			for nameIndex := range names {
 				name := names[nameIndex]
+
 				why = append(why, logger.JoinStrings(name, ": ", results[name].Error()))
 			}
 
-			f.Level, f.Message = checkWarning, logger.JoinStrings("No GPU encoder works, the CPU converts (", logger.JoinStringsSep(
-				why,
-				"; ",
-			), ").")
+			f.Level, f.Message = checkWarning, logger.JoinStrings(
+				"No GPU encoder works, the CPU converts (",
+				logger.JoinStringsSep(
+					why,
+					"; ",
+				),
+				").",
+			)
 		} else {
 			f.Level, f.Message = checkOK, logger.JoinStrings(found, " works and is used.")
 		}
@@ -923,7 +1059,11 @@ func checkGPUEncoder(ctx context.Context) []configFinding {
 	}
 
 	if err := testHWEncoder(ctx, hw); err != nil {
-		f.Level, f.Message = checkError, logger.JoinStrings(hw, " doesn't work here, the CPU converts instead: ", err.Error())
+		f.Level, f.Message = checkError, logger.JoinStrings(
+			hw,
+			" doesn't work here, the CPU converts instead: ",
+			err.Error(),
+		)
 	} else {
 		f.Level, f.Message = checkOK, logger.JoinStrings(hw, " works.")
 	}
@@ -943,21 +1083,100 @@ func checkSettingValues() []configFinding {
 		run        func() []configFinding
 		ok         string
 	}{
-		{"Templates", "media", checkTemplates, fmt.Sprintf("%d naming and notification templates parse.", counts.templates)},
-		{"Regex", "regex", checkRegexes, fmt.Sprintf("%d expressions of %d [[regex]] entries compile.", counts.regexes, len(config.GetSettingsRegexAll()))},
-		{"Scheduler", "scheduler", checkSchedulers, fmt.Sprintf("%d intervals and cron entries of %d schedulers can be used.", counts.schedules, len(config.GetSettingsSchedulerAll()))},
-		{"Services", "general", checkProviderKeys, "Every switched-on service has its key or server."},
-		{"Indexers", "indexers", checkIndexerSettings, fmt.Sprintf("%d enabled indexers have their address, key and usable limits.", counts.indexers)},
-		{"Download clients", "downloader", checkDownloaderSettings, fmt.Sprintf("%d enabled download clients have their connection settings.", counts.clients)},
-		{"Notifications", "notifications", checkNotificationSettings, fmt.Sprintf("%d notifications have the fields their type needs.", len(config.GetSettingsNotificationAll()))},
-		{"Qualities", "quality", checkQualitySettings, fmt.Sprintf("%d qualities used by media groups have indexers, wanted values, a cutoff and a ranking.", counts.qualities)},
-		{"Backups", "backup", checkBackupSettings, "Enabled backup targets have media groups and rclone is there."},
-		{"Conversion", "media", checkConversionSettings, "Conversion templates of the import paths exist and their files are taken."},
-		{"Paths", "paths", checkPathSettings, fmt.Sprintf("%d paths: extensions, presort and move folders, permissions.", len(config.GetSettingsPathAll()))},
+		{
+			"Templates",
+			"media",
+			checkTemplates,
+			fmt.Sprintf("%d naming and notification templates parse.", counts.templates),
+		},
+		{
+			"Regex",
+			"regex",
+			checkRegexes,
+			fmt.Sprintf(
+				"%d expressions of %d [[regex]] entries compile.",
+				counts.regexes,
+				len(config.GetSettingsRegexAll()),
+			),
+		},
+		{
+			"Scheduler",
+			"scheduler",
+			checkSchedulers,
+			fmt.Sprintf(
+				"%d intervals and cron entries of %d schedulers can be used.",
+				counts.schedules,
+				len(config.GetSettingsSchedulerAll()),
+			),
+		},
+		{
+			"Services",
+			"general",
+			checkProviderKeys,
+			"Every switched-on service has its key or server.",
+		},
+		{
+			"Indexers",
+			"indexers",
+			checkIndexerSettings,
+			fmt.Sprintf(
+				"%d enabled indexers have their address, key and usable limits.",
+				counts.indexers,
+			),
+		},
+		{
+			"Download clients",
+			"downloader",
+			checkDownloaderSettings,
+			fmt.Sprintf(
+				"%d enabled download clients have their connection settings.",
+				counts.clients,
+			),
+		},
+		{
+			"Notifications",
+			"notifications",
+			checkNotificationSettings,
+			fmt.Sprintf(
+				"%d notifications have the fields their type needs.",
+				len(config.GetSettingsNotificationAll()),
+			),
+		},
+		{
+			"Qualities",
+			"quality",
+			checkQualitySettings,
+			fmt.Sprintf(
+				"%d qualities used by media groups have indexers, wanted values, a cutoff and a ranking.",
+				counts.qualities,
+			),
+		},
+		{
+			"Backups",
+			"backup",
+			checkBackupSettings,
+			"Enabled backup targets have media groups and rclone is there.",
+		},
+		{
+			"Conversion",
+			"media",
+			checkConversionSettings,
+			"Conversion templates of the import paths exist and their files are taken.",
+		},
+		{
+			"Paths",
+			"paths",
+			checkPathSettings,
+			fmt.Sprintf(
+				"%d paths: extensions, presort and move folders, permissions.",
+				len(config.GetSettingsPathAll()),
+			),
+		},
 	}
 	for itemIndex := range items {
 		c := items[itemIndex]
 		found := c.run()
+
 		if len(found) == 0 {
 			found = []configFinding{
 				{
@@ -997,6 +1216,7 @@ func settingCounts() settingCount {
 	items := config.GetSettingsRegexAll()
 	for itemIndex := range items {
 		r := items[itemIndex]
+
 		n.regexes += len(r.Required) + len(r.Rejected)
 	}
 
@@ -1004,9 +1224,11 @@ func settingCounts() settingCount {
 	for scIndex := range scs {
 		sc := scs[scIndex]
 		v := reflect.ValueOf(sc)
+
 		for numFieldIndex := range v.NumField() {
 			name := v.Type().Field(numFieldIndex).Name
-			if v.Field(numFieldIndex).Kind() == reflect.String && v.Field(numFieldIndex).String() != "" &&
+			if v.Field(numFieldIndex).Kind() == reflect.String &&
+				v.Field(numFieldIndex).String() != "" &&
 				(strings.HasPrefix(name, "Interval") || strings.HasPrefix(name, "Cron")) {
 				n.schedules++
 			}
@@ -1029,7 +1251,7 @@ func settingCounts() settingCount {
 		}
 	}
 
-	used := map[string]bool{}
+	used := make(map[string]bool)
 
 	values := configCheckGroups()
 	for valueIndex := range values {

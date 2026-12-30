@@ -90,6 +90,7 @@ func IsDiscSet(names []string) bool {
 	for nameIndex := range names {
 		name := names[nameIndex]
 		loc := discSetTokenRe.FindStringSubmatchIndex(name)
+
 		if loc == nil {
 			continue
 		}
@@ -410,7 +411,13 @@ func applyTrackDBOverrides(
 			tr.ExpectedRuntimeMS = dbTracks[resultIndex].RuntimeMs
 		}
 
-		tr.TrackDist = trackDistance(&result[resultIndex], &dbTracks[resultIndex], isVA, isAudiobook, data)
+		tr.TrackDist = trackDistance(
+			&result[resultIndex],
+			&dbTracks[resultIndex],
+			isVA,
+			isAudiobook,
+			data,
+		)
 		out = append(out, tr)
 	}
 
@@ -486,7 +493,7 @@ func insertSyntheticTracks(dbalbumID *uint, tracks []apiexternal_v2.Track) {
 		}
 
 		// Resolve collision: if (dn, tn) already used, increment disc until free.
-		key = uint32(dn)*10000 + uint32(tn) //nolint:gosec // safe: value within target type range
+		key = uint32(dn)*10000 + uint32(tn) // safe: value within target type range
 		for seen[key] {
 			dn++
 
@@ -954,12 +961,14 @@ func buildMusicSearchPairs(meta folderMetadata) []musicSearchPair {
 	for compoundIndex := range compounds {
 		compound := compounds[compoundIndex]
 		idx := strings.Index(compound, " & ")
+
 		if idx <= 0 {
 			continue
 		}
 
 		alt := strings.TrimSpace(compound[idx+3:])
 		albums := []string{meta.FolderAlbum, meta.TagAlbum, meta.FilenameAlbum}
+
 		for albumIndex2 := range albums {
 			album := albums[albumIndex2]
 			add(alt, album, "compound-alt")
@@ -973,6 +982,7 @@ func buildMusicSearchPairs(meta folderMetadata) []musicSearchPair {
 	for titleIndex := range titles {
 		title := titles[titleIndex]
 		stripped := stripLeadingEpisodeNumber(title)
+
 		if stripped == "" {
 			continue
 		}
@@ -1086,9 +1096,11 @@ func buildAudiobookSearchPairs(meta folderMetadata) []searchPair {
 	for compoundIndex := range compounds {
 		compound := compounds[compoundIndex]
 		seps := []string{" & ", " and ", " und "}
+
 		for sepIndex := range seps {
 			sep := seps[sepIndex]
 			idx := strings.Index(strings.ToLower(compound), sep)
+
 			if idx <= 0 {
 				continue
 			}
@@ -1114,6 +1126,7 @@ func buildAudiobookSearchPairs(meta folderMetadata) []searchPair {
 	for itemIndex := range items {
 		title := items[itemIndex]
 		stripped := stripLeadingEpisodeNumber(title)
+
 		if stripped == "" {
 			continue
 		}
@@ -1351,6 +1364,7 @@ func runAudiobookCandidatePass(
 	isVA bool,
 	albumTitle, artist string,
 	fileCount int,
+	asinID uint,
 	data *config.MediaDataConfig,
 	cfgp *config.MediaTypeConfig,
 ) []audiobookValidMatch {
@@ -1359,6 +1373,14 @@ func runAudiobookCandidatePass(
 	var validMatches []audiobookValidMatch
 
 	for bestCandidateIndex := range bestCandidates {
+		// The book the folder's ASIN names is compared by its own title: a
+		// German folder title must not sink "The Hobbit" found by its ASIN.
+		// Author, chapters and runtime still decide.
+		albumTitle := albumTitle
+		if asinID != 0 && bestCandidates[bestCandidateIndex].ID == asinID {
+			albumTitle = bestCandidates[bestCandidateIndex].Title
+		}
+
 		// A chapter count other than the file count is no reason to skip when
 		// the files may be cut differently; repackedAudiobookTracks decides.
 		if audiobookMatchDistance(
@@ -1392,7 +1414,12 @@ func runAudiobookCandidatePass(
 				validMatches = append(validMatches, audiobookValidMatch{
 					bestCandidates[bestCandidateIndex],
 					audiobookDistanceWithTracks(
-						bestCandidates[bestCandidateIndex], albumTitle, artist, albumTracks, dbTracks, data,
+						bestCandidates[bestCandidateIndex],
+						albumTitle,
+						artist,
+						albumTracks,
+						dbTracks,
+						data,
 					),
 					[]parser_v2.TrackInfo{tr},
 				})
@@ -1401,11 +1428,21 @@ func runAudiobookCandidatePass(
 			continue
 		}
 
-		if tr, ok := repackedAudiobookTracks(bestCandidates[bestCandidateIndex], albumTracks, dbTracks, data); ok {
+		if tr, ok := repackedAudiobookTracks(
+			bestCandidates[bestCandidateIndex],
+			albumTracks,
+			dbTracks,
+			data,
+		); ok {
 			validMatches = append(validMatches, audiobookValidMatch{
 				bestCandidates[bestCandidateIndex],
 				audiobookDistanceWithTracks(
-					bestCandidates[bestCandidateIndex], albumTitle, artist, albumTracks, dbTracks, data,
+					bestCandidates[bestCandidateIndex],
+					albumTitle,
+					artist,
+					albumTracks,
+					dbTracks,
+					data,
 				),
 				tr,
 			})
@@ -1642,7 +1679,8 @@ func selectAudiobookCandidatesWithRefresh(
 	var chaptercount int
 
 	for allMatchIndex := range allMatches {
-		if allMatches[allMatchIndex].ChapterCount != 0 || allMatches[allMatchIndex].ASIN == "" || audnexProvider == nil {
+		if allMatches[allMatchIndex].ChapterCount != 0 || allMatches[allMatchIndex].ASIN == "" ||
+			audnexProvider == nil {
 			continue
 		}
 
@@ -1694,7 +1732,8 @@ func pickSeriesAudiobookFallback(
 	}
 
 	for allMatchIndex := range allMatches {
-		if allMatches[allMatchIndex].Series != "" && allMatches[allMatchIndex].Runtime > 0 && allMatches[allMatchIndex].Runtime <= 60 {
+		if allMatches[allMatchIndex].Series != "" && allMatches[allMatchIndex].Runtime > 0 &&
+			allMatches[allMatchIndex].Runtime <= 60 {
 			logger.Logtype("info", 1).
 				Str("folder", folder).
 				Uint("id", allMatches[allMatchIndex].ID).
@@ -1777,13 +1816,19 @@ func audnexAddFoundPreFlight(
 			return false
 		}
 
-		var audnexTotalMs int64
+		// audnexSubsetMs: the first trackCount chapters, what present files
+		// of a book with missing chapters cover (as verifyASINChapterCount).
+		var audnexTotalMs, audnexSubsetMs int64
 
 		for chapterIndex := range chapters {
-			if chapters[chapterIndex].LengthMs > 0 {
-				audnexTotalMs += chapters[chapterIndex].LengthMs
-			} else {
-				audnexTotalMs += chapters[chapterIndex].Duration.Milliseconds()
+			ms := chapters[chapterIndex].LengthMs
+			if ms <= 0 {
+				ms = chapters[chapterIndex].Duration.Milliseconds()
+			}
+
+			audnexTotalMs += ms
+			if chapterIndex < trackCount {
+				audnexSubsetMs += ms
 			}
 		}
 
@@ -1807,7 +1852,16 @@ func audnexAddFoundPreFlight(
 			diff = -diff
 		}
 
-		proceed := diff <= totalToleranceMs
+		subsetDiff := localTotalMs - audnexSubsetMs
+		if subsetDiff < 0 {
+			subsetDiff = -subsetDiff
+		}
+
+		// Count mismatch: the files hold every chapter, split differently.
+		// Missing tracks: they hold the first chapters only.
+		proceed := (data.AllowCountMismatchIfTotalMatch && diff <= totalToleranceMs) ||
+			(data.AllowMissingTracks && data.ExceedToleranceIfTotalMatch &&
+				subsetDiff <= totalToleranceMs)
 		logger.Logtype("debug", 0).
 			Str("folder", folder).
 			Int("localTracks", trackCount).
@@ -2017,14 +2071,19 @@ func buildAudiobookFailureReport(
 					}
 
 					if rptTracks[rptResultIndex].TrackNumber > 0 {
-						rptResult[rptResultIndex].TrackNumber = int(rptTracks[rptResultIndex].TrackNumber)
+						rptResult[rptResultIndex].TrackNumber = int(
+							rptTracks[rptResultIndex].TrackNumber,
+						)
 					}
 
 					if rptTracks[rptResultIndex].DiscNumber > 0 {
-						rptResult[rptResultIndex].DiscNumber = int(rptTracks[rptResultIndex].DiscNumber)
+						rptResult[rptResultIndex].DiscNumber = int(
+							rptTracks[rptResultIndex].DiscNumber,
+						)
 					}
 
-					if rptResult[rptResultIndex].Title == "" && rptTracks[rptResultIndex].Title != "" {
+					if rptResult[rptResultIndex].Title == "" &&
+						rptTracks[rptResultIndex].Title != "" {
 						rptResult[rptResultIndex].Title = rptTracks[rptResultIndex].Title
 					}
 
@@ -2527,7 +2586,13 @@ func buildMusicFailureReport(
 					var bestLocalMs int64
 
 					for albumTrackIndex := range albumTracks {
-						d := trackDistance(&albumTracks[albumTrackIndex], &rptTracks[rptTrackIndex2], isVA, false, data)
+						d := trackDistance(
+							&albumTracks[albumTrackIndex],
+							&rptTracks[rptTrackIndex2],
+							isVA,
+							false,
+							data,
+						)
 						if d < bestDist {
 							bestDist = d
 							bestLocalMs = albumTracks[albumTrackIndex].RuntimeMS
@@ -3373,7 +3438,13 @@ func buildMatchedTracksWithFallback(
 					continue
 				}
 
-				d := trackDistance(&albumTracks[albumTrackIndex], &dbTracks[dbTrackIndex], isVA, isAudiobook, data)
+				d := trackDistance(
+					&albumTracks[albumTrackIndex],
+					&dbTracks[dbTrackIndex],
+					isVA,
+					isAudiobook,
+					data,
+				)
 				if d < bestDist {
 					bestDist = d
 					bestK = albumTrackIndex

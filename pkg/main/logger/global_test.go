@@ -2,6 +2,8 @@ package logger
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io/fs"
 	"testing"
 	"time"
@@ -257,10 +259,22 @@ func TestJoinStringsSep(t *testing.T) {
 		tt := tests[testIndex]
 		t.Run(tt.name, func(t *testing.T) {
 			if got := JoinStringsSep(tt.input, tt.separator); got != tt.joined {
-				t.Errorf("JoinStringsSep(%q, %q) = %q, want %q", tt.input, tt.separator, got, tt.joined)
+				t.Errorf(
+					"JoinStringsSep(%q, %q) = %q, want %q",
+					tt.input,
+					tt.separator,
+					got,
+					tt.joined,
+				)
 			}
 			if got := JoinStringsSepSkipEmpty(tt.input, tt.separator); got != tt.skipping {
-				t.Errorf("JoinStringsSepSkipEmpty(%q, %q) = %q, want %q", tt.input, tt.separator, got, tt.skipping)
+				t.Errorf(
+					"JoinStringsSepSkipEmpty(%q, %q) = %q, want %q",
+					tt.input,
+					tt.separator,
+					got,
+					tt.skipping,
+				)
 			}
 		})
 	}
@@ -632,8 +646,8 @@ func TestTrim(t *testing.T) {
 		{"Multiple cutset chars", "---test---", []rune{'-'}, "test"},
 		{"Mixed cutset chars", "-_-test-_-", []rune{'-', '_'}, "test"},
 		{"No matching cutset", "test", []rune{'x'}, "test"},
-		{"Single char string", "x", []rune{'x'}, "x"},
-		{"All cutset chars", "---", []rune{'-'}, "---"},
+		{"Single char string", "x", []rune{'x'}, ""},
+		{"All cutset chars", "---", []rune{'-'}, ""},
 	}
 
 	for testIndex := range tests {
@@ -659,8 +673,8 @@ func TestTrimLeft(t *testing.T) {
 		{"Leading chars only", "---test", []rune{'-'}, "test"},
 		{"Mixed leading chars", "-_-test", []rune{'-', '_'}, "test"},
 		{"No leading chars", "test---", []rune{'-'}, "test---"},
-		{"Single char string", "x", []rune{'x'}, "x"},
-		{"All cutset chars", "---", []rune{'-'}, "---"},
+		{"Single char string", "x", []rune{'x'}, ""},
+		{"All cutset chars", "---", []rune{'-'}, ""},
 		{"Multiple different chars", "--_test", []rune{'-', '_'}, "test"},
 	}
 
@@ -693,8 +707,8 @@ func TestTrimRight(t *testing.T) {
 		{"Trailing chars only", "test---", []rune{'-'}, "test"},
 		{"Mixed trailing chars", "test-_-", []rune{'-', '_'}, "test"},
 		{"No trailing chars", "---test", []rune{'-'}, "---test"},
-		{"Single char string", "x", []rune{'x'}, "x"},
-		{"All cutset chars", "---", []rune{'-'}, "---"},
+		{"Single char string", "x", []rune{'x'}, ""},
+		{"All cutset chars", "---", []rune{'-'}, ""},
 		{"Multiple different chars", "test--_", []rune{'-', '_'}, "test"},
 	}
 
@@ -1489,7 +1503,8 @@ func TestFieldTagHelpers(t *testing.T) {
 
 	vList := []any{nil, 42, "text"}
 	for vIndex := range vList {
-		if len(GetFieldDisplayNames(vList[vIndex])) != 0 || len(GetFieldComments(vList[vIndex])) != 0 {
+		if len(GetFieldDisplayNames(vList[vIndex])) != 0 ||
+			len(GetFieldComments(vList[vIndex])) != 0 {
 			t.Errorf("tag helpers returned entries for %T", vList[vIndex])
 		}
 	}
@@ -1592,5 +1607,67 @@ func TestGetFieldComments(t *testing.T) {
 	c := GetFieldComments(&cfg{})
 	if c["Long"] != "long one" || c["Short"] != "short only" || c["None"] != "" {
 		t.Errorf("comments: %v", c)
+	}
+}
+
+func TestModifiedWithin(t *testing.T) {
+	now := TimeGetNow()
+
+	tests := []struct {
+		name string
+		at   time.Time
+		want bool
+	}{
+		{"a second ago", now.Add(-time.Second), true},
+		{"in a second (clock skew)", now.Add(time.Second), true},
+		{"ten minutes ago", now.Add(-10 * time.Minute), false},
+		{"a bogus date far ahead", time.Date(2098, 1, 1, 0, 0, 0, 0, time.UTC), false},
+	}
+
+	for i := range tests {
+		if got := ModifiedWithin(tests[i].at, 2*time.Minute); got != tests[i].want {
+			t.Errorf("%s: got %v, want %v", tests[i].name, got, tests[i].want)
+		}
+	}
+}
+
+func TestErrorLevel(t *testing.T) {
+	wrapped := fmt.Errorf("[hydra] request failed after 1 attempts: %w", context.Canceled)
+	if got := ErrorLevel(wrapped); got != StatusDebug {
+		t.Errorf("canceled context: got %q, want debug", got)
+	}
+
+	if got := ErrorLevel(errors.New("HTTP 500")); got != "error" {
+		t.Errorf("other error: got %q, want error", got)
+	}
+}
+
+// TestIndexIAfterOtherNonASCII: capitals after a non-ASCII letter outside
+// the diacritics map are folded too.
+func TestIndexIAfterOtherNonASCII(t *testing.T) {
+	if !ContainsI("été.BluRay", "bluray") {
+		t.Error("ContainsI(été.BluRay, bluray) = false")
+	}
+
+	if got := LastIndexI("Été.BluRay", "bluray"); got != 6 {
+		t.Errorf("LastIndexI = %d, want 6", got)
+	}
+}
+
+// TestTrimAllCut: a string made only of cutset characters trims to "".
+func TestTrimAllCut(t *testing.T) {
+	for _, tc := range [][2]string{
+		{TrimSpace("   "), ""},
+		{TrimSpace(" \ta\n "), "a"},
+		{Trim("::", ':'), ""},
+		{Trim(":a:", ':'), "a"},
+		{Trim("abc", ':'), "abc"},
+		{TrimLeft("::", ':'), ""},
+		{TrimRight("a::", ':'), "a"},
+		{TrimRight("::", ':'), ""},
+	} {
+		if tc[0] != tc[1] {
+			t.Errorf("got %q, want %q", tc[0], tc[1])
+		}
 	}
 }

@@ -166,11 +166,12 @@ func probeMedia(ctx context.Context, path string) (playProbe, error) {
 	if err != nil {
 		// ffprobe says why on stderr ("<path>: Invalid data found when
 		// processing input"); the path is left out, the caller has it.
-		var ee *exec.ExitError
-
-		if errors.As(err, &ee) {
+		if ee, ok := errors.AsType[*exec.ExitError](err); ok {
 			if msg := strings.TrimSpace(
-				strings.TrimPrefix(strings.TrimSpace(string(ee.Stderr)), logger.JoinStrings(path, ":")),
+				strings.TrimPrefix(
+					strings.TrimSpace(string(ee.Stderr)),
+					logger.JoinStrings(path, ":"),
+				),
 			); msg != "" {
 				return playProbe{}, fmt.Errorf("ffprobe: %s (%w)", msg, err)
 			}
@@ -250,6 +251,7 @@ func probeMedia(ctx context.Context, path string) (playProbe, error) {
 			// high (quality class, scaling).
 			rot, _ := strconv.ParseFloat(s.Tags.Rotate, 64)
 			sds := s.SideData
+
 			for sdIndex := range sds {
 				sd := sds[sdIndex]
 				if sd.Rotation != 0 {
@@ -449,7 +451,10 @@ func playMetaOf(kind string, id *string, path string, lang string, p playProbe) 
 		)
 
 		m.Title = cmp.Or(r.A, stem)
-		m.Sub = join(r.B, logger.JoinStringsSep(strings.Fields(strings.ReplaceAll(r.C, ",", ", ")), " "))
+		m.Sub = join(
+			r.B,
+			logger.JoinStringsSep(strings.Fields(strings.ReplaceAll(r.C, ",", ", ")), " "),
+		)
 		m.Album = r.B
 		m.Cover = playCover("movie", r.D)
 		dbID = r.D
@@ -526,6 +531,7 @@ func videoProfiles() []videoProfile {
 	for entryIndex := range entries {
 		entry := entries[entryIndex]
 		parts := strings.Split(entry, "|")
+
 		if len(parts) != 4 {
 			continue
 		}
@@ -584,6 +590,10 @@ const (
 	// photo_stopped: "1" loads videos and live photos in the photo viewer
 	// stopped instead of starting them when shown.
 	settingPhotoStopped = "photo_stopped"
+
+	// photo_full: "1" loads the original in the photo viewer right away, not
+	// only when zoomed in.
+	settingPhotoFull = "photo_full"
 )
 
 // playerSizes are the choices of player_size.
@@ -622,7 +632,10 @@ func playUpscaleOf(acc *userAccess) playUpscale {
 	name := accName(acc)
 	h, _ := strconv.Atoi(database.GetUserSetting(&name, new(string(settingUpscaleVideo))))
 
-	return playUpscale{Video: h, Audio: database.GetUserSetting(&name, new(string(settingUpscaleAudio))) == "1"}
+	return playUpscale{
+		Video: h,
+		Audio: database.GetUserSetting(&name, new(string(settingUpscaleAudio))) == "1",
+	}
 }
 
 // upscaleHeights are the heights an account can upscale to: those of the
@@ -693,9 +706,9 @@ func videoFilters(p playProbe, vp videoProfile, sel playSel) string {
 
 // downmixFilter is the audio filter of converted audio: the timestamps kept
 // continuous, and surround sound mixed down to stereo made louder by
-// player_downmix_boost.
+// the account's choice, else player_downmix_boost.
 func downmixFilter(p playProbe, sel playSel) string {
-	boost := config.GetSettingsGeneral().PlayerDownmixBoost
+	boost := cmp.Or(sel.Boost, config.GetSettingsGeneral().PlayerDownmixBoost)
 	if sel.Audio < len(p.AudioTracks) && p.AudioTracks[sel.Audio].Channels > 2 && boost > 0 &&
 		boost != 1 {
 		return logger.JoinStrings(audioResync+",volume=", strconv.FormatFloat(boost, 'f', -1, 64))
@@ -826,9 +839,12 @@ func HandlePlayerInfo(c *gin.Context) {
 
 	up := playUpscaleOf(accessOf(c))
 
-	orig.Label = logger.JoinStrings(map[string]string{"direct": t("Original"), "remux": t("Original (repackaged)"), "transcode": t("Original (converted)")}[mode], kbpsLabel(
-		orig.Kbps,
-	))
+	orig.Label = logger.JoinStrings(
+		map[string]string{"direct": t("Original"), "remux": t("Original (repackaged)"), "transcode": t("Original (converted)")}[mode],
+		kbpsLabel(
+			orig.Kbps,
+		),
+	)
 
 	qualities := []playQuality{orig}
 
@@ -837,7 +853,8 @@ func HandlePlayerInfo(c *gin.Context) {
 		for kbpsIndex := range kbpsList {
 			// Not above the file's own bitrate: that adds nothing, unless
 			// the account wants it.
-			if kbpsList[kbpsIndex] > 0 && (up.Audio || p.Kbps <= 0 || kbpsList[kbpsIndex] <= p.Kbps) {
+			if kbpsList[kbpsIndex] > 0 &&
+				(up.Audio || p.Kbps <= 0 || kbpsList[kbpsIndex] <= p.Kbps) {
 				qualities = append(
 					qualities,
 					playQuality{
@@ -914,6 +931,7 @@ func HandlePlayerInfo(c *gin.Context) {
 			}](false, 50, "SELECT COALESCE(title, '') AS title, COALESCE(start_time_ms, 0) AS start_time_ms FROM dbaudiobook_chapters WHERE dbaudiobook_id = ? ORDER BY position, chapter_number", &dbID)
 			for chIndex := range ches {
 				ch := ches[chIndex]
+
 				chapters = append(
 					chapters,
 					playChapter{Title: ch.Title, Start: float64(ch.Start) / 1000},
@@ -1006,6 +1024,7 @@ func introCandidates(cfg *config.MediaTypeConfig) [][]string {
 	items := strings.Split(cfg.IntroVideo, ",")
 	for itemIndex := range items {
 		part := items[itemIndex]
+
 		var alts []string
 
 		values := strings.Split(part, "|")
@@ -1304,6 +1323,7 @@ func ffmpegArgs(
 			in = stem
 			// cache_keep_days counts an instrumental from its last play.
 			now := time.Now()
+
 			_ = os.Chtimes(stem, now, now)
 		}
 	}
@@ -1884,7 +1904,10 @@ func (b *streamBuffer) Write(p []byte) (int, error) {
 		}
 
 		if len(b.blocks) == 0 || len(*b.blocks[len(b.blocks)-1]) == streamBlockSize {
-			blk := streamBlockPool.Get().(*[]byte)
+			blk, ok := streamBlockPool.Get().(*[]byte)
+			if !ok {
+				blk = new([]byte)
+			}
 
 			*blk = (*blk)[:0]
 			b.blocks = append(b.blocks, blk)
@@ -2146,11 +2169,7 @@ func HandlePlayerBook(c *gin.Context) {
 	for idIndex2, id := range ids {
 		parts[idIndex2].ID = id
 
-		wg.Add(1)
-
-		go func() {
-			defer wg.Done()
-
+		wg.Go(func() {
 			sem <- struct{}{}
 			defer func() { <-sem }()
 
@@ -2166,7 +2185,7 @@ func HandlePlayerBook(c *gin.Context) {
 			if p, err := probeMedia(c.Request.Context(), loc); err == nil {
 				parts[idIndex2].Duration = p.Duration
 			}
-		}()
+		})
 	}
 
 	wg.Wait()
@@ -2189,6 +2208,7 @@ func HandlePlayerBook(c *gin.Context) {
 		Title string `db:"title"`
 		Start int64  `db:"start_time_ms"`
 	}](false, 100, "SELECT COALESCE(title, '') AS title, COALESCE(start_time_ms, 0) AS start_time_ms FROM dbaudiobook_chapters WHERE dbaudiobook_id = ? ORDER BY position, chapter_number", &dbID)
+
 	for chIndex := range ches {
 		ch := ches[chIndex]
 		if start := float64(ch.Start) / 1000; start < total {
@@ -2295,7 +2315,11 @@ func hlsStop(id string) {
 		return
 	}
 
-	s := v.(*hlsSession)
+	s, ok := v.(*hlsSession)
+	if !ok {
+		return
+	}
+
 	s.cancel()
 	<-s.done
 	os.RemoveAll(s.dir)
@@ -2348,7 +2372,8 @@ func hlsPlaylistReady(dir string, done <-chan struct{}) bool {
 // HandlePlayerHLSStart starts an HLS conversion of a video
 // (/library/play/:kind/:id/hls?q=&start=&prev=) and returns the
 // playlist URL once the first segment is ready; prev stops the session the
-// player used before.
+// player used before. direct=1 (the photo viewer): a file browsers play as
+// it is isn't converted, the answer is {"direct": true}.
 func HandlePlayerHLSStart(c *gin.Context) {
 	path, pk, ok := playFileFor(c)
 	if !ok {
@@ -2370,6 +2395,12 @@ func HandlePlayerHLSStart(c *gin.Context) {
 	p, err := probeMedia(c.Request.Context(), path)
 	if err != nil || pk.Audio || p.VCodec == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": t("no video to convert")})
+
+		return
+	}
+
+	if c.Query("direct") == "1" && playMode(path, pk, p) == "direct" {
+		c.JSON(http.StatusOK, gin.H{"direct": true})
 
 		return
 	}
@@ -2540,7 +2571,10 @@ func startHLS(
 			os.RemoveAll(dir)
 
 			return "", 0, http.StatusInternalServerError, errors.New(
-				logger.JoinStrings(t("the conversion didn't start: "), strings.TrimSpace(stderr.messages())),
+				logger.JoinStrings(
+					t("the conversion didn't start: "),
+					strings.TrimSpace(stderr.messages()),
+				),
 			)
 		}
 
@@ -2568,7 +2602,11 @@ func hlsOwnedBy(c *gin.Context, id string) bool {
 
 	acc := accessOf(c)
 
-	session := v.(*hlsSession)
+	session, ok := v.(*hlsSession)
+	if !ok {
+		return true
+	}
+
 	if p := currentSharePlayback(c); p != nil {
 		return session.shareID == p.link.ID && session.kind == libPlayKinds[p.kind.Type] &&
 			session.id == p.fileID()
@@ -2593,14 +2631,15 @@ func HandlePlayerHLSFile(c *gin.Context) {
 		return
 	}
 
-	v, ok := hlsSessions.Load(id)
+	v, _ := hlsSessions.Load(id)
+
+	s, ok := v.(*hlsSession)
 	if !ok || !hlsFileRe.MatchString(file) {
 		c.AbortWithStatus(http.StatusNotFound)
 
 		return
 	}
 
-	s := v.(*hlsSession)
 	s.last.Store(time.Now().Unix())
 
 	done, ok := streamGuard(c, s.kind, s.id)

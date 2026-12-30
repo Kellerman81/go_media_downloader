@@ -66,12 +66,13 @@ func (p *Provider) DownloadStates(
 
 	out := make(map[string]apiexternal_v2.DownloadState, len(resp.Torrents))
 	items := resp.Torrents
+
 	for itemIndex := range items {
 		t := items[itemIndex]
 		s := t.Stats.state()
 
 		s.Name = t.Name
-		out[apiexternal_v2.NormalizeDownloadID(t.InfoHash)] = s
+		apiexternal_v2.PutState(out, t.InfoHash, s)
 	}
 
 	return out, nil
@@ -85,5 +86,12 @@ func (p *Provider) RemoveDownload(ctx context.Context, id string, deleteData boo
 		action = "/delete"
 	}
 
-	return p.MakeRequest(ctx, http.MethodPost, logger.JoinStrings("/torrents/", id, action), nil, nil, nil)
+	return p.MakeRequest(
+		ctx,
+		http.MethodPost,
+		logger.JoinStrings("/torrents/", id, action),
+		nil,
+		nil,
+		nil,
+	)
 }

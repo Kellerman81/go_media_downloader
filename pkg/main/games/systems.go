@@ -5,8 +5,9 @@
 package games
 
 import (
-	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 	"strings"
+
+	"github.com/Kellerman81/go_media_downloader/pkg/main/logger"
 )
 
 // System is a game system: its folder names, what plays it in the browser

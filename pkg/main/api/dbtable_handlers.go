@@ -41,7 +41,7 @@ func apiAdminDropdownData(ctx *gin.Context) {
 	// Handle both GET and POST parameters
 	var search, page, idLookup, mediaConfig string
 
-	if ctx.Request.Method == "POST" {
+	if ctx.Request.Method == http.MethodPost {
 		search = ctx.PostForm("search")
 		page = ctx.DefaultPostForm("page", "1")
 		idLookup = ctx.PostForm("id")
@@ -109,7 +109,11 @@ func apiAdminDropdownData(ctx *gin.Context) {
 		case "dbserie_episodes":
 			searchFilter = " WHERE (identifier LIKE ? OR title LIKE ?)"
 
-			searchArgs = append(searchArgs, logger.JoinStrings("%", search, "%"), logger.JoinStrings("%", search, "%"))
+			searchArgs = append(
+				searchArgs,
+				logger.JoinStrings("%", search, "%"),
+				logger.JoinStrings("%", search, "%"),
+			)
 
 		case "movies":
 			searchFilter = " WHERE dbmovies.title LIKE ?"
@@ -135,7 +139,12 @@ func apiAdminDropdownData(ctx *gin.Context) {
 			} else {
 				searchFilter = " WHERE (dbserie_episodes.title LIKE ? OR dbserie_episodes.identifier LIKE ? OR dbseries.seriename LIKE ?)"
 
-				searchArgs = append(searchArgs, logger.JoinStrings("%", search, "%"), logger.JoinStrings("%", search, "%"), logger.JoinStrings("%", search, "%"))
+				searchArgs = append(
+					searchArgs,
+					logger.JoinStrings("%", search, "%"),
+					logger.JoinStrings("%", search, "%"),
+					logger.JoinStrings("%", search, "%"),
+				)
 			}
 
 		case "qualities":
@@ -237,7 +246,14 @@ func apiAdminDropdownData(ctx *gin.Context) {
 				if searchFilter == "" {
 					searchFilter = logger.JoinStrings(" WHERE ", col, " IN (?", cfgp.ListsQu, ")")
 				} else {
-					searchFilter = logger.JoinStrings(searchFilter, " AND ", col, " IN (?", cfgp.ListsQu, ")")
+					searchFilter = logger.JoinStrings(
+						searchFilter,
+						" AND ",
+						col,
+						" IN (?",
+						cfgp.ListsQu,
+						")",
+					)
 				}
 
 				for listsNameIndex := range cfgp.ListsNames {
@@ -269,6 +285,7 @@ func apiAdminDropdownData(ctx *gin.Context) {
 
 		for movyIndex := range movies {
 			movie := movies[movyIndex]
+
 			options = append(options, createSelect2Option(movie.Num, movie.Str))
 		}
 
@@ -290,6 +307,7 @@ func apiAdminDropdownData(ctx *gin.Context) {
 
 		for seriesIndex := range series {
 			serie := series[seriesIndex]
+
 			options = append(options, createSelect2Option(serie.Num, serie.Str))
 		}
 
@@ -334,6 +352,7 @@ func apiAdminDropdownData(ctx *gin.Context) {
 
 		for movyIndex2 := range movies {
 			movie := movies[movyIndex2]
+
 			options = append(options, createSelect2Option(movie.Num, movie.Str))
 		}
 
@@ -355,6 +374,7 @@ func apiAdminDropdownData(ctx *gin.Context) {
 
 		for seriesIndex2 := range series {
 			serie := series[seriesIndex2]
+
 			options = append(options, createSelect2Option(serie.Num, serie.Str))
 		}
 
@@ -376,6 +396,7 @@ func apiAdminDropdownData(ctx *gin.Context) {
 
 		for episodeIndex2 := range episodes {
 			episode := episodes[episodeIndex2]
+
 			options = append(options, createSelect2Option(episode.Num, episode.Str))
 		}
 
@@ -420,6 +441,7 @@ func apiAdminDropdownData(ctx *gin.Context) {
 
 		for qualityIndex := range qualities {
 			quality := qualities[qualityIndex]
+
 			options = append(options, createSelect2Option(quality.Num, quality.Str))
 		}
 
@@ -441,6 +463,7 @@ func apiAdminDropdownData(ctx *gin.Context) {
 
 		for entryIndex := range entries {
 			e := entries[entryIndex]
+
 			options = append(options, createSelect2Option(e.Num, e.Str))
 		}
 
@@ -463,6 +486,7 @@ func apiAdminDropdownData(ctx *gin.Context) {
 
 		for bookIndex := range books {
 			book := books[bookIndex]
+
 			options = append(options, createSelect2Option(book.Num, book.Str))
 		}
 
@@ -484,6 +508,7 @@ func apiAdminDropdownData(ctx *gin.Context) {
 
 		for entryIndex2 := range entries {
 			e := entries[entryIndex2]
+
 			options = append(options, createSelect2Option(e.Num, e.Str))
 		}
 
@@ -505,6 +530,7 @@ func apiAdminDropdownData(ctx *gin.Context) {
 
 		for authorIndex := range authors {
 			author := authors[authorIndex]
+
 			options = append(options, createSelect2Option(author.Num, author.Str))
 		}
 
@@ -526,6 +552,7 @@ func apiAdminDropdownData(ctx *gin.Context) {
 
 		for bookIndex2 := range books {
 			book := books[bookIndex2]
+
 			options = append(options, createSelect2Option(book.Num, book.Str))
 		}
 
@@ -548,6 +575,7 @@ func apiAdminDropdownData(ctx *gin.Context) {
 
 		for audiobookIndex := range audiobooks {
 			audiobook := audiobooks[audiobookIndex]
+
 			options = append(options, createSelect2Option(audiobook.Num, audiobook.Str))
 		}
 
@@ -569,6 +597,7 @@ func apiAdminDropdownData(ctx *gin.Context) {
 
 		for narratorIndex := range narrators {
 			narrator := narrators[narratorIndex]
+
 			options = append(options, createSelect2Option(narrator.Num, narrator.Str))
 		}
 
@@ -590,6 +619,7 @@ func apiAdminDropdownData(ctx *gin.Context) {
 
 		for audiobookIndex2 := range audiobooks {
 			audiobook := audiobooks[audiobookIndex2]
+
 			options = append(options, createSelect2Option(audiobook.Num, audiobook.Str))
 		}
 
@@ -612,6 +642,7 @@ func apiAdminDropdownData(ctx *gin.Context) {
 
 		for albumIndex := range albums {
 			album := albums[albumIndex]
+
 			options = append(options, createSelect2Option(album.Num, album.Str))
 		}
 
@@ -633,6 +664,7 @@ func apiAdminDropdownData(ctx *gin.Context) {
 
 		for artistIndex := range artists {
 			artist := artists[artistIndex]
+
 			options = append(options, createSelect2Option(artist.Num, artist.Str))
 		}
 
@@ -654,6 +686,7 @@ func apiAdminDropdownData(ctx *gin.Context) {
 
 		for albumIndex2 := range albums {
 			album := albums[albumIndex2]
+
 			options = append(options, createSelect2Option(album.Num, album.Str))
 		}
 
@@ -676,6 +709,7 @@ func apiAdminDropdownData(ctx *gin.Context) {
 
 		for seriesIndex3 := range series {
 			s := series[seriesIndex3]
+
 			options = append(options, createSelect2Option(s.Num, s.Str))
 		}
 
@@ -697,6 +731,7 @@ func apiAdminDropdownData(ctx *gin.Context) {
 
 		for authorIndex2 := range authors {
 			author := authors[authorIndex2]
+
 			options = append(options, createSelect2Option(author.Num, author.Str))
 		}
 
@@ -718,6 +753,7 @@ func apiAdminDropdownData(ctx *gin.Context) {
 
 		for seriesIndex4 := range series {
 			s := series[seriesIndex4]
+
 			options = append(options, createSelect2Option(s.Num, s.Str))
 		}
 
@@ -747,6 +783,7 @@ func apiAdminDropdownData(ctx *gin.Context) {
 
 		for trackIndex := range tracks {
 			track := tracks[trackIndex]
+
 			options = append(options, createSelect2Option(track.Num, track.Str))
 		}
 
@@ -768,6 +805,7 @@ func apiAdminDropdownData(ctx *gin.Context) {
 
 		for artistIndex2 := range artists {
 			artist := artists[artistIndex2]
+
 			options = append(options, createSelect2Option(artist.Num, artist.Str))
 		}
 	}
@@ -845,13 +883,6 @@ func apiAdminTableUpdate(ctx *gin.Context) {
 		return
 	}
 
-	index, err := strconv.Atoi(indexStr)
-	if err != nil {
-		sendErrorResponse(ctx, http.StatusBadRequest, "invalid index")
-
-		return
-	}
-
 	var data map[string]any
 
 	// Handle both JSON and form data
@@ -897,7 +928,7 @@ func apiAdminTableUpdate(ctx *gin.Context) {
 		}
 	}
 
-	err = updateAdminRecord(tableName, &index, data)
+	err := updateAdminRecord(tableName, indexStr, data)
 	sendOperationResult(ctx, err)
 }
 
@@ -920,14 +951,7 @@ func apiAdminTableDelete(ctx *gin.Context) {
 		return
 	}
 
-	index, err := strconv.Atoi(indexStr)
-	if err != nil {
-		sendErrorResponse(ctx, http.StatusBadRequest, "invalid index")
-
-		return
-	}
-
-	err = deleteAdminRecord(tableName, &index)
+	err := deleteAdminRecord(tableName, indexStr)
 	sendOperationResult(ctx, err)
 }
 
@@ -992,7 +1016,11 @@ func apiAdminTableDataJson(ctx *gin.Context) {
 
 	var final, total int
 
-	database.Scanrowsdyn(false, logger.JoinStrings("select Count(*) as frequency FROM ", tableName), &total)
+	database.Scanrowsdyn(
+		false,
+		logger.JoinStrings("select Count(*) as frequency FROM ", tableName),
+		&total,
+	)
 
 	var queryArgs []any
 
@@ -1043,7 +1071,9 @@ func apiAdminTableDataJson(ctx *gin.Context) {
 		row := make([]string, 0, len(columns))
 		for columnIndex := range columns {
 			v := columns[columnIndex]
+
 			v = strings.TrimSpace(v)
+
 			if logger.ContainsI(v, " as ") {
 				v = strings.Split(v, " as ")[1]
 			}
@@ -1059,7 +1089,12 @@ func apiAdminTableDataJson(ctx *gin.Context) {
 	} else {
 		database.Scanrowsdyn(
 			false,
-			logger.JoinStrings("select Count(*) as frequency FROM ", tabledefault.Table, " ", whereClause),
+			logger.JoinStrings(
+				"select Count(*) as frequency FROM ",
+				tabledefault.Table,
+				" ",
+				whereClause,
+			),
 			&final,
 			queryArgs...)
 	}
@@ -1102,8 +1137,8 @@ func tableJSONOrderBy(columns []string, sortColParam, dirParam, defaultOrderBy s
 		}
 
 		order = strings.TrimSpace(columns[orderidx])
-		if logger.ContainsI(order, " as ") {
-			order = strings.TrimSpace(strings.Split(order, " as ")[1])
+		if i := strings.LastIndex(strings.ToLower(order), " as "); i >= 0 {
+			order = strings.TrimSpace(order[i+4:])
 		}
 	}
 
@@ -1123,6 +1158,22 @@ func tableJSONWhere(conditions []string) string {
 	}
 
 	return logger.JoinStrings("WHERE (", logger.JoinStringsSep(conditions, ") AND ("), ")")
+}
+
+// dropUneditableColumns takes the columns out of an edit form's row that a
+// text field would break or that nobody may read: binary data (face
+// embeddings, passkeys, the sound profile) and the two-factor secrets.
+func dropUneditableColumns(tableName string, row map[string]any) {
+	for col, columnType := range getColumnTypes(new(tableName)) {
+		if columnType == "BLOB" {
+			delete(row, col)
+		}
+	}
+
+	if tableName == "user_twofactor" {
+		delete(row, "totp_secret")
+		delete(row, "recovery_codes")
+	}
 }
 
 func apiAdminTableDataEditForm(ctx *gin.Context) {
@@ -1148,18 +1199,21 @@ func apiAdminTableDataEditForm(ctx *gin.Context) {
 	// exposes the same fields as the add form (which uses all columns). MapScan
 	// tolerates legacy non-numeric values in numeric columns, so the per-table
 	// CAST/COALESCE scans are no longer needed.
-	rows := database.GetrowsType(nil, false, 1, logger.JoinStrings(
-		"SELECT * FROM ",
-		tableName,
-		" WHERE id = ?",
-	), &id)
-	if len(rows) == 0 {
+	key, err := parseAdminRowKey(tableName, id)
+	if err != nil {
+		sendBadRequest(ctx, err.Error())
+
+		return
+	}
+
+	rowMap := adminRecord(tableName, &key)
+	if rowMap == nil {
 		sendBadRequest(ctx, "record not found")
 
 		return
 	}
 
-	rowMap := rows[0]
+	dropUneditableColumns(tableName, rowMap)
 
 	var buf strings.Builder
 

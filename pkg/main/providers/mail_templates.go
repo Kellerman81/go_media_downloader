@@ -5,6 +5,7 @@ import (
 	"embed"
 	"errors"
 	htmltemplate "html/template"
+	"maps"
 	"mime"
 	"os"
 	"path/filepath"
@@ -227,6 +228,7 @@ func MailLangs() []string {
 	for entryIndex := range entries {
 		e := entries[entryIndex]
 		parts := strings.Split(e.Name(), ".")
+
 		if len(parts) == 3 && !slices.Contains(out, parts[1]) {
 			out = append(out, parts[1])
 		}
@@ -446,7 +448,12 @@ func mailData(
 	icon, img := mailIcon(inlineIcon)
 
 	data := map[string]any{
-		"Brand":      Brand{Name: name, Subtitle: sub, Icon: htmltemplate.URL(icon)},
+		//nolint:gosec // icon is the app's own brand icon address
+		"Brand": Brand{
+			Name:     name,
+			Subtitle: sub,
+			Icon:     htmltemplate.URL(icon),
+		},
 		"URL":        "",
 		"LoginURL":   "",
 		"AccountURL": "",
@@ -454,12 +461,19 @@ func mailData(
 	}
 
 	if base := PublicURL(); base != "" {
-		data["URL"], data["LoginURL"], data["AccountURL"] = logger.JoinStrings(base, "/"), logger.JoinStrings(base, "/login"), logger.JoinStrings(base, "/account")
+		data["URL"], data["LoginURL"], data["AccountURL"] = logger.JoinStrings(
+			base,
+			"/",
+		), logger.JoinStrings(
+			base,
+			"/login",
+		), logger.JoinStrings(
+			base,
+			"/account",
+		)
 	}
 
-	for fieldKey, v := range fields {
-		data[fieldKey] = v
-	}
+	maps.Copy(data, fields)
 
 	return data, img
 }
@@ -557,6 +571,7 @@ func mailSample(kind string) map[string]any {
 		}, []string{
 			"/data/series",
 		}
+
 	case AdminEventIncident:
 		out["Client"], out["Recovered"], out["Duration"] = "TMDb", false, ""
 	}
@@ -595,7 +610,7 @@ func PreviewMailTemplate(kind, lang, src string) (RenderedMail, error) {
 
 	// The preview is shown in the browser: the icon at its web address.
 	if b, ok := data["Brand"].(Brand); ok {
-		b.Icon = htmltemplate.URL(previewIcon())
+		b.Icon = htmltemplate.URL(previewIcon()) //nolint:gosec // the app's own brand icon address
 		data["Brand"] = b
 	}
 
@@ -750,7 +765,10 @@ func SplitMailSubject(src string) (string, string, bool) {
 		case "end":
 			if depth == 0 {
 				subject := src[loc[1] : loc[1]+mList[mIndex][0]]
-				rest := logger.JoinStrings(src[:loc[0]], strings.TrimLeft(src[loc[1]+mList[mIndex][1]:], "\n"))
+				rest := logger.JoinStrings(
+					src[:loc[0]],
+					strings.TrimLeft(src[loc[1]+mList[mIndex][1]:], "\n"),
+				)
 
 				return subject, rest, true
 			}
@@ -765,7 +783,11 @@ func SplitMailSubject(src string) (string, string, bool) {
 // JoinMailSubject puts a subject block into a template: after its leading
 // comment ({{- /* ... */ -}}), else at the start.
 func JoinMailSubject(subject, rest string) string {
-	block := logger.JoinStrings(`{{define "subject"}}`, logger.JoinStringsSep(strings.Fields(subject), " "), "{{end}}\n\n")
+	block := logger.JoinStrings(
+		`{{define "subject"}}`,
+		logger.JoinStringsSep(strings.Fields(subject), " "),
+		"{{end}}\n\n",
+	)
 
 	if strings.HasPrefix(rest, "{{- /*") || strings.HasPrefix(rest, "{{/*") {
 		if end := strings.Index(rest, "*/"); end >= 0 {

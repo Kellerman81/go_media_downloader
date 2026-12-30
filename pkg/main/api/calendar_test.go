@@ -26,7 +26,14 @@ func TestCalendarStateRange(t *testing.T) {
 		view, date, first, last, prev, next string
 	}{
 		{"month", "2026-12-17", "2026-12-01", "2026-12-31", "2026-11-01", "2027-01-01"},
-		{"week", "2026-12-17", "2026-12-13", "2026-12-19", "2026-12-10", "2026-12-24"}, // Sunday to Saturday
+		{
+			"week",
+			"2026-12-17",
+			"2026-12-13",
+			"2026-12-19",
+			"2026-12-10",
+			"2026-12-24",
+		}, // Sunday to Saturday
 		{"agenda", "2026-12-17", "2026-12-10", "2027-02-07", "2026-10-18", "2027-02-15"},
 	}
 	for testCaseIndex := range tcs {
@@ -106,6 +113,26 @@ func TestMergeCalendarEvents(t *testing.T) {
 
 	if items, n := calendarSearchItems(merged); n != 1 || items != `[{"type":"movie","id":2}]` {
 		t.Errorf("search items = %s", items)
+	}
+
+	// The new file and its frame are the second list's.
+	merged = mergeCalendarEvents([]calendarEvent{
+		{ID: 1, Type: "series", Date: d, Listname: "EN", dbKey: "7"},
+		{
+			ID: 2, Type: "series", Date: d, Listname: "DE", dbKey: "7",
+			Downloaded: true, New: true, ThumbURL: "/library/thumb/episode/2",
+		},
+	})
+	if m := merged[0]; !m.New || m.ThumbURL != "/library/thumb/episode/2" {
+		t.Errorf("new file in the second list = %+v", m)
+	}
+
+	// Without that entry (another media group) neither shows.
+	merged[0].Entries = merged[0].Entries[:1]
+	merged[0].settle(calendarToday())
+
+	if m := merged[0]; m.New || m.ThumbURL != "" {
+		t.Errorf("entry left out = %+v", m)
 	}
 
 	// An unmonitored entry without the file doesn't make it partial.
@@ -220,10 +247,22 @@ func TestCalendarImageURL(t *testing.T) {
 		base string
 		want string
 	}{
-		{str("/abc.jpg"), "https://image.tmdb.org/t/p/w342", "https://image.tmdb.org/t/p/w342/abc.jpg"},
-		{str("posters/310882-2.jpg"), "https://artworks.thetvdb.com/banners/", "https://artworks.thetvdb.com/banners/posters/310882-2.jpg"},
+		{
+			str("/abc.jpg"),
+			"https://image.tmdb.org/t/p/w342",
+			"https://image.tmdb.org/t/p/w342/abc.jpg",
+		},
+		{
+			str("posters/310882-2.jpg"),
+			"https://artworks.thetvdb.com/banners/",
+			"https://artworks.thetvdb.com/banners/posters/310882-2.jpg",
+		},
 		{str("https://m.media-amazon.com/x.jpg"), "", "https://m.media-amazon.com/x.jpg"},
-		{str("https://artworks.thetvdb.com/banners/v4/x.jpg"), "https://artworks.thetvdb.com/banners/", "https://artworks.thetvdb.com/banners/v4/x.jpg"},
+		{
+			str("https://artworks.thetvdb.com/banners/v4/x.jpg"),
+			"https://artworks.thetvdb.com/banners/",
+			"https://artworks.thetvdb.com/banners/v4/x.jpg",
+		},
 		{str("relative.jpg"), "", ""},
 		{str(""), "https://x", ""},
 		{nil, "https://x", ""},
@@ -570,7 +609,16 @@ func TestCalendarLibraryFeatures(t *testing.T) {
 	}
 
 	agenda := page("agenda")
-	wants := []string{"All media groups", "Any genre", `<option value="Horror">`, "Search overdue (2)", "2 overdue", "1 partly downloaded", `{&#34;type&#34;:&#34;movie&#34;,&#34;id&#34;:3}`, "2 new since yesterday"}
+	wants := []string{
+		"All media groups",
+		"Any genre",
+		`<option value="Horror">`,
+		"Search overdue (2)",
+		"2 overdue",
+		"1 partly downloaded",
+		`{&#34;type&#34;:&#34;movie&#34;,&#34;id&#34;:3}`,
+		"3 new since yesterday", // movie 3 through its second list
+	}
 	for wantIndex := range wants {
 		want := wants[wantIndex]
 		if !strings.Contains(agenda, want) {
@@ -638,7 +686,13 @@ func TestMovieLinksWebsite(t *testing.T) {
 func TestCalendarLegend(t *testing.T) {
 	out := renderComponentToString(renderCalendarLegend())
 
-	items := []calendarEvent{{Downloaded: true}, {Partial: true}, {Overdue: true}, {Monitored: true}, {}}
+	items := []calendarEvent{
+		{Downloaded: true},
+		{Partial: true},
+		{Overdue: true},
+		{Monitored: true},
+		{},
+	}
 	for itemIndex := range items {
 		e := items[itemIndex]
 		if !strings.Contains(out, getEventBadgeColor(e)) {
@@ -646,7 +700,14 @@ func TestCalendarLegend(t *testing.T) {
 		}
 	}
 
-	labels := []string{"Downloaded", "Partly downloaded", "Overdue", "Monitored", "Unmonitored", "New"}
+	labels := []string{
+		"Downloaded",
+		"Partly downloaded",
+		"Overdue",
+		"Monitored",
+		"Unmonitored",
+		"New",
+	}
 	for labelIndex := range labels {
 		label := labels[labelIndex]
 		if !strings.Contains(out, label) {

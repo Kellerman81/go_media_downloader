@@ -27,11 +27,18 @@ import (
 
 // Sizes of the made pictures (longest side).
 const (
-	SizeGrid = "t" // the grid
-	SizeView = "v" // the viewer
+	SizeGrid   = "t" // the grid
+	SizeView   = "v" // the viewer, of files browsers don't show
+	SizeScreen = "s" // the viewer, of big JPEGs until zoomed in
 )
 
-var sizePixels = map[string]int{SizeGrid: 480, SizeView: 2560}
+const screenPixels = 2048
+
+var sizePixels = map[string]int{SizeGrid: 480, SizeView: 2560, SizeScreen: screenPixels}
+
+// screenMin is the size from which a JPEG gets a SizeScreen picture; a
+// smaller file wouldn't load noticeably faster.
+const screenMin = 700 << 10
 
 // viewDirectMax is the largest file the viewer gets as it is.
 const viewDirectMax = 15 << 20
@@ -116,7 +123,7 @@ func Thumb(ctx context.Context, p *database.Picture, size string) (string, error
 	}
 
 	out := ThumbPath(p, size)
-	if _, err := os.Stat(out); err == nil {
+	if Made(out) {
 		return out, nil
 	}
 
@@ -132,7 +139,7 @@ func Thumb(ctx context.Context, p *database.Picture, size string) (string, error
 		thumbLocks.Delete(out)
 	}()
 
-	if _, err := os.Stat(out); err == nil {
+	if Made(out) {
 		return out, nil
 	}
 
@@ -150,20 +157,27 @@ func Thumb(ctx context.Context, p *database.Picture, size string) (string, error
 
 	tmp := logger.JoinStrings(out, ".part.webp")
 
-	if _, err := renderImage(
-		ctx,
-		p,
-		fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=decrease:flags=lanczos", px, px),
-		[]string{
-			"-c:v",
-			"libwebp",
-			"-quality",
-			map[string]string{SizeGrid: "75", SizeView: "85"}[size],
-			"-pix_fmt",
-			"yuva420p",
-			tmp,
-		},
-	); err != nil {
+	var err error
+	if size == SizeScreen {
+		err = renderScreen(ctx, p, tmp)
+	} else {
+		_, err = renderImage(
+			ctx,
+			p,
+			fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=decrease:flags=lanczos", px, px),
+			[]string{
+				"-c:v",
+				"libwebp",
+				"-quality",
+				map[string]string{SizeGrid: "75", SizeView: "85"}[size],
+				"-pix_fmt",
+				"yuva420p",
+				tmp,
+			},
+		)
+	}
+
+	if err != nil {
 		os.Remove(tmp)
 
 		if ctx.Err() == nil {
@@ -178,8 +192,30 @@ func Thumb(ctx context.Context, p *database.Picture, size string) (string, error
 
 // renderImage runs ffmpeg on the first frame of a picture turned upright,
 // with the filter chain after that and the output arguments (a file, or
-// "pipe:1" whose bytes are returned).
+// "pipe:1" whose bytes are returned). A damaged file gives what can still be
+// shown of it (damagedImage).
 func renderImage(
+	ctx context.Context,
+	p *database.Picture,
+	chain string,
+	output []string,
+) ([]byte, error) {
+	out, err := renderIntact(ctx, p, chain, output)
+	if err == nil || ctx.Err() != nil || isHEIFExt(p.Location) {
+		return out, err
+	}
+
+	ffmpeg, ffmpegErr := tags.ResolveFFmpeg()
+	if ffmpegErr != nil {
+		return nil, ffmpegErr
+	}
+
+	return damagedImage(ctx, ffmpeg, p, chain, output, err)
+}
+
+// renderIntact is renderImage for results that replace the file: a damaged
+// one is an error.
+func renderIntact(
 	ctx context.Context,
 	p *database.Picture,
 	chain string,
@@ -191,12 +227,7 @@ func renderImage(
 	}
 
 	if !isHEIFExt(p.Location) {
-		out, err := runImageFFmpeg(ctx, ffmpeg, p.Location, p.Orientation, chain, output)
-		if err == nil || ctx.Err() != nil {
-			return out, err
-		}
-
-		return damagedImage(ctx, ffmpeg, p, chain, output, err)
+		return runImageFFmpeg(ctx, ffmpeg, p.Location, p.Orientation, chain, output)
 	}
 
 	// FFmpeg can decode a grayscale auxiliary image instead of the color
@@ -363,7 +394,22 @@ func runImageFFmpeg(
 		return nil, fmt.Errorf("ffmpeg: %w: %s", err, msg)
 	}
 
+	// With decode errors ignored, ffmpeg succeeds without having written a
+	// picture (an empty file, or nothing to the pipe).
+	if target := output[len(output)-1]; target == "pipe:1" && stdout.Len() == 0 ||
+		target != "pipe:1" && !Made(target) {
+		return nil, errors.New("ffmpeg: the file has no readable picture")
+	}
+
 	return []byte(stdout.String()), nil
+}
+
+// Made reports whether a made picture is there. An empty file isn't one:
+// they were kept for damaged pictures until 2026-12-29.
+func Made(path string) bool {
+	st, err := os.Stat(path)
+
+	return err == nil && st.Size() > 0
 }
 
 // heifDecode decodes a HEIF/AVIF picture with libheif's heif-dec (older
@@ -432,6 +478,69 @@ func ViewFile(ctx context.Context, p *database.Picture) (string, error) {
 	return Thumb(ctx, p, SizeView)
 }
 
+// ScreenPicture reports whether the viewer first gets a SizeScreen picture
+// (ScreenFile) and the original only when zoomed in: big JPEGs, usually a
+// tenth of the size. Other formats may be animated or have transparency.
+func ScreenPicture(p *database.Picture) bool {
+	switch strings.ToLower(filepath.Ext(p.Location)) {
+	case ".jpg", ".jpeg", ".jpe", ".jfif":
+		return p.FileSize > screenMin
+	}
+
+	return false
+}
+
+// ScreenFile is the file the viewer shows until zoomed in: ViewFile, but the
+// SizeScreen picture of a big JPEG.
+func ScreenFile(ctx context.Context, p *database.Picture) (string, error) {
+	if ScreenPicture(p) {
+		// Browsers show more of a damaged JPEG than ffmpeg: the file then.
+		if file, err := Thumb(ctx, p, SizeScreen); err == nil || ctx.Err() != nil {
+			return file, err
+		}
+	}
+
+	return ViewFile(ctx, p)
+}
+
+// renderScreen makes the SizeScreen picture of a JPEG. ffmpeg writes no
+// color profile into WebP files; without the one of the original (Display
+// P3 on phones) the colors would be dull.
+func renderScreen(ctx context.Context, p *database.Picture, out string) error {
+	ffmpeg, err := tags.ResolveFFmpeg()
+	if err != nil {
+		return err
+	}
+
+	chain := fmt.Sprintf(
+		"scale='min(%d,iw)':'min(%d,ih)':force_original_aspect_ratio=decrease:flags=lanczos",
+		screenPixels,
+		screenPixels,
+	)
+
+	if _, err := runImageFFmpeg(ctx, ffmpeg, p.Location, p.Orientation, chain, []string{
+		"-c:v", "libwebp", "-quality", "80", "-pix_fmt", "yuv420p", out,
+	}); err != nil {
+		return err
+	}
+
+	icc := jpegICC(p.Location)
+	if icc == nil {
+		return nil
+	}
+
+	img, err := os.ReadFile(out)
+	if err != nil {
+		return err
+	}
+
+	if img = webpWithICC(img, icc); img == nil {
+		return nil
+	}
+
+	return os.WriteFile(out, img, 0o644)
+}
+
 // MakeThumbs makes the grid pictures that are missing, newest first, so
 // the Photos page shows them at once.
 func MakeThumbs(ctx context.Context) {
@@ -448,7 +557,7 @@ func MakeThumbs(ctx context.Context) {
 			return
 		}
 
-		if _, err := os.Stat(ThumbPath(&all[allIndex], SizeGrid)); err == nil {
+		if Made(ThumbPath(&all[allIndex], SizeGrid)) {
 			continue
 		}
 
@@ -481,19 +590,41 @@ func MakeThumbs(ctx context.Context) {
 
 // removeStaleThumbs deletes made pictures of files that changed or are gone.
 func removeStaleThumbs(all []database.Picture) {
-	want := make(map[string]bool, len(all)*2)
+	removeOldFiles(filepath.Join(CacheDir(), "videos"), plainVideoAge)
+
+	want := make(map[string]bool, len(all)*3)
 	for allIndex := range all {
 		want[filepath.Base(ThumbPath(&all[allIndex], SizeGrid))] = true
 		want[filepath.Base(ThumbPath(&all[allIndex], SizeView))] = true
+		want[filepath.Base(ThumbPath(&all[allIndex], SizeScreen))] = true
 	}
 
-	_ = filepath.WalkDir(CacheDir(), func(path string, d os.DirEntry, err error) error {
-		if err == nil && !d.IsDir() && strings.HasSuffix(path, ".webp") &&
-			!strings.HasSuffix(path, ".part.webp") &&
-			!want[d.Name()] {
-			os.Remove(path)
+	// Only the 00..ff folders ThumbPath writes: faces, live clips and the
+	// other folders next to them keep their own files.
+	dirs, err := os.ReadDir(CacheDir())
+	if err != nil {
+		return
+	}
+
+	for dirIndex := range dirs {
+		name := dirs[dirIndex].Name()
+		if !dirs[dirIndex].IsDir() || len(name) != 2 || strings.Trim(name, "0123456789abcdef") != "" {
+			continue
 		}
 
-		return nil
-	})
+		dir := filepath.Join(CacheDir(), name)
+
+		files, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+
+		for fileIndex := range files {
+			f := files[fileIndex].Name()
+			if !files[fileIndex].IsDir() && strings.HasSuffix(f, ".webp") &&
+				!strings.HasSuffix(f, ".part.webp") && !want[f] {
+				os.Remove(filepath.Join(dir, f))
+			}
+		}
+	}
 }

@@ -787,7 +787,7 @@ func GetTableDefaults(table string) QueryParams {
 
 	case "album_files":
 		q.Table = "album_files LEFT JOIN dbalbums ON album_files.dbalbum_id = dbalbums.id"
-		q.DefaultColumns = "album_files.id as id,album_files.created_at as created_at,album_files.updated_at as updated_at,album_files.location as location,album_files.filename as filename,album_files.extension as extension,album_files.format as format,album_files.quality_profile as quality_profile,album_files.album_id as album_id,album_files.dbalbum_id as dbalbum_id,album_files.dbtrack_id as dbtrack_id,album_files.file_size as file_size,album_files.bitrate as bitrate,album_files.sample_rate as sample_rate,album_files.bit_depth as bit_depth,album_files.runtime_ms as runtime_ms,album_files.disc_number as disc_number,album_files.track_number as track_number,album_files.acoustid as acoustid,dbalbums.title as album_title"
+		q.DefaultColumns = "album_files.id as id,album_files.created_at as created_at,album_files.updated_at as updated_at,album_files.location as location,album_files.filename as filename,album_files.extension as extension,album_files.format as format,album_files.quality_profile as quality_profile,album_files.album_id as album_id,album_files.dbalbum_id as dbalbum_id,album_files.dbtrack_id as dbtrack_id,album_files.file_size as file_size,album_files.bitrate as bitrate,album_files.sample_rate as sample_rate,album_files.bit_depth as bit_depth,album_files.runtime_ms as runtime_ms,album_files.disc_number as disc_number,album_files.track_number as track_number,album_files.acoustid as acoustid,album_files.artist as artist,dbalbums.title as album_title"
 		q.DefaultQuery = " where album_files.id like ? or album_files.location like ? or album_files.filename like ? or album_files.format like ? or album_files.album_id like ? or album_files.dbalbum_id like ?"
 		q.DefaultQueryParamCount = 6
 		q.DefaultOrderBy = " order by album_files.id desc"
@@ -1181,6 +1181,15 @@ func GetTableDefaults(table string) QueryParams {
 		q.DefaultQueryParamCount = 4
 		q.DefaultOrderBy = " order by id desc"
 		q.Object = SiteDownload{}
+
+	case "track_analysis":
+		q.Table = "track_analysis"
+		// The sound profile (binary) stays out of the grid.
+		q.DefaultColumns = "file_id,analyzed_at,status,title,artist,genre,year,bpm,energy,music_key,file_size"
+		q.DefaultQuery = " where file_id like ? or title like ? or artist like ? or genre like ?"
+		q.DefaultQueryParamCount = 4
+		q.DefaultOrderBy = " order by analyzed_at desc"
+		q.Object = TrackAnalysis{}
 
 	case "geo_places":
 		q.Table = "geo_places"
@@ -2038,6 +2047,16 @@ func GetrowsN[t any](imdb bool, size uint, querystring string, args ...any) []t 
 	return queryGenericsT[t](size, rows, querystring)
 }
 
+// textValues turns the bytes the MySQL driver returns for text columns into
+// strings, as SQLite's driver returns them.
+func textValues(row map[string]any) {
+	for col, val := range row {
+		if b, ok := val.([]byte); ok {
+			row[col] = string(b)
+		}
+	}
+}
+
 func GetrowsType(_ any, imdb bool, size uint, querystring string, args ...any) []map[string]any {
 	readWriteMu.RLock()
 	defer readWriteMu.RUnlock()
@@ -2063,6 +2082,10 @@ func GetrowsType(_ any, imdb bool, size uint, querystring string, args ...any) [
 
 		err := rows.MapScan(o)
 		if err == nil {
+			if IsMySQL() {
+				textValues(o)
+			}
+
 			result = append(result, o)
 		}
 	}
@@ -2215,6 +2238,17 @@ func ExecNid(querystring string, args ...any) (int64, error) {
 	}
 
 	return newid, nil
+}
+
+// ExecNAffected executes the given querystring and returns the number of
+// rows it changed.
+func ExecNAffected(querystring string, args ...any) (int64, error) {
+	dbresult, err := exec(querystring, args)
+	if err != nil {
+		return 0, err
+	}
+
+	return dbresult.RowsAffected()
 }
 
 // CloseInterruptedJobHistories closes job_histories rows left open by a
@@ -2555,7 +2589,10 @@ func validateImdbDBFile(path string) error {
 		return fmt.Errorf("%s: empty file", path)
 	}
 
-	db, err := sqlx.Connect("sqlite", logger.JoinStrings("file:", path, "?mode=ro&_pragma=busy_timeout(10000)"))
+	db, err := sqlx.Connect(
+		"sqlite",
+		logger.JoinStrings("file:", path, "?mode=ro&_pragma=busy_timeout(10000)"),
+	)
 	if err != nil {
 		return fmt.Errorf("%s: open: %w", path, err)
 	}
